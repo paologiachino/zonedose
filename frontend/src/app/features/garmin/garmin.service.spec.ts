@@ -1,0 +1,70 @@
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+
+import { describeGarminError, GarminService } from './garmin.service';
+
+function httpError(status: number, detail?: string): HttpErrorResponse {
+  return new HttpErrorResponse({ status, error: detail ? { detail } : null });
+}
+
+describe('describeGarminError', () => {
+  it.each([
+    [
+      httpError(422, 'api_key must be the key shown by Garmin Connect'),
+      'save',
+      'non sembra una chiave',
+    ],
+    [httpError(422, 'Garmin refused this key'), 'save', 'Garmin ha rifiutato la chiave:'],
+    [httpError(409, 'Garmin refused the key'), 'sync', 'scaduta o è stata revocata'],
+    [httpError(502), 'save', 'non è stata salvata'],
+    [httpError(502), 'sync', 'Garmin non risponde in questo momento'],
+    [httpError(404), 'sync', 'Nessuna chiave Garmin salvata'],
+    [httpError(0), 'load', 'Il server non risponde'],
+    [httpError(500), 'load', 'Operazione non riuscita'],
+    [new Error('anything'), 'save', 'Operazione non riuscita'],
+  ] as const)('translates %o while doing %s', (error, action, text) => {
+    expect(describeGarminError(error, action)).toContain(text);
+  });
+});
+
+describe('GarminService', () => {
+  let api: GarminService;
+  let backend: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    api = TestBed.inject(GarminService);
+    backend = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => backend.verify());
+
+  it('pages the activities with before', async () => {
+    const page = api.activities(30, '2026-11-01T06:30:00+00:00');
+    const req = backend.expectOne((r) => r.url === '/api/garmin/activities');
+    expect(req.request.params.get('limit')).toBe('30');
+    expect(req.request.params.get('before')).toBe('2026-11-01T06:30:00+00:00');
+    req.flush([]);
+    expect(await page).toEqual([]);
+  });
+
+  it('answers null for an activity without a track', async () => {
+    const track = api.track(42);
+    backend
+      .expectOne('/api/garmin/activities/42/track')
+      .flush({ detail: 'No track for this activity' }, { status: 404, statusText: 'Not Found' });
+    expect(await track).toBeNull();
+  });
+
+  it('sends the key once, in the body', async () => {
+    const saved = api.saveKey('synthetic-key');
+    const req = backend.expectOne('/api/garmin/key');
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual({ api_key: 'synthetic-key' });
+    req.flush({ connected: true });
+    await saved;
+  });
+});

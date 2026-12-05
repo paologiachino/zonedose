@@ -1,10 +1,12 @@
 import { Component, computed, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import { SessionService } from '../../core/session/session.service';
 
-/** Placeholder home page, replaced when there is data to show. */
+/** Home page: a greeting and the way to the activities and the Garmin connection. */
 @Component({
   selector: 'app-home',
+  imports: [RouterLink],
   templateUrl: './home.html',
 })
 export class Home {

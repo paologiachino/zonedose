@@ -36,6 +36,22 @@ export const routes: Routes = [
         loadComponent: () => import('./features/home/home').then((m) => m.Home),
       },
       {
+        path: 'activities',
+        title: 'Attività · Zonedose',
+        loadComponent: () => import('./features/activities/activities').then((m) => m.Activities),
+      },
+      {
+        path: 'activities/:id',
+        title: 'Attività · Zonedose',
+        loadComponent: () =>
+          import('./features/activities/activity-detail').then((m) => m.ActivityDetail),
+      },
+      {
+        path: 'garmin',
+        title: 'Garmin · Zonedose',
+        loadComponent: () => import('./features/garmin/garmin-key').then((m) => m.GarminKey),
+      },
+      {
         path: 'admin/users',
         title: 'Utenti · Zonedose',
         canActivate: [adminGuard],
