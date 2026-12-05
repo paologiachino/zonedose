@@ -2,6 +2,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using OrchardCore.Data.Migration;
 using OrchardCore.Modules;
+using Zonedose.Garmin.Activities;
+using Zonedose.Garmin.Api;
 using Zonedose.Garmin.Keys;
 
 namespace Zonedose.Garmin;
@@ -14,6 +16,13 @@ public sealed class Startup : StartupBase
         services.TryAddSingleton(TimeProvider.System);
 
         services.AddDataMigration<GarminKeyMigrations>();
+        services.AddDataMigration<GarminActivityMigrations>();
         services.AddSingleton<GarminKeyStore>();
+        services.AddSingleton<GarminActivityStore>();
+
+        // Options so the tests can replace the network with a fake Garmin
+        services.AddOptions<GarminOptions>();
+        services.AddSingleton<GarminClient>();
+        services.AddSingleton<GarminSync>();
     }
 }

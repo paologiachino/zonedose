@@ -5,8 +5,11 @@ using OrchardCore.Environment.Shell;
 
 namespace Zonedose.Garmin.Keys;
 
-/// <summary>When a user's Garmin key was first saved and last replaced. Never the key itself.</summary>
-public sealed record GarminKeyStatus(DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+/// <summary>
+/// When a user's Garmin key was first saved and last replaced, and how the last
+/// sync went (no error: it worked). Never the key itself.
+/// </summary>
+public sealed record GarminKeyStatus(DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? LastSyncAt, string? LastSyncError);
 
 /// <summary>
 /// Each user's Garmin Connect Personal API key, one row per user.
@@ -43,21 +46,21 @@ public sealed class GarminKeyStore : IAsyncDisposable
         await using var conn = await _dataSource.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         await SetUserAsync(conn, userId, ct);
-        await using var cmd = new NpgsqlCommand($"SELECT created_at, updated_at FROM {_table} WHERE user_id = $1", conn);
+        await using var cmd = new NpgsqlCommand($"SELECT created_at, updated_at, last_sync_at, last_sync_error FROM {_table} WHERE user_id = $1", conn);
         cmd.Parameters.AddWithValue(userId);
         GarminKeyStatus? status = null;
         await using (var reader = await cmd.ExecuteReaderAsync(ct))
         {
             if (await reader.ReadAsync(ct))
             {
-                status = new GarminKeyStatus(reader.GetFieldValue<DateTimeOffset>(0), reader.GetFieldValue<DateTimeOffset>(1));
+                status = ReadStatus(reader);
             }
         }
         await tx.CommitAsync(ct);
         return status;
     }
 
-    /// <summary>Saves the key, replacing the previous one if any.</summary>
+    /// <summary>Saves the key, replacing the previous one if any; a new key has no sync outcome yet.</summary>
     public async Task<GarminKeyStatus> SetAsync(string userId, string apiKey, CancellationToken ct)
     {
         var encrypted = _protector.Protect(Encoding.UTF8.GetBytes(apiKey));
@@ -67,8 +70,9 @@ public sealed class GarminKeyStore : IAsyncDisposable
         await SetUserAsync(conn, userId, ct);
         await using var cmd = new NpgsqlCommand($"""
             INSERT INTO {_table} (user_id, api_key, created_at, updated_at) VALUES ($1, $2, $3, $3)
-            ON CONFLICT (user_id) DO UPDATE SET api_key = EXCLUDED.api_key, updated_at = EXCLUDED.updated_at
-            RETURNING created_at, updated_at
+            ON CONFLICT (user_id) DO UPDATE SET api_key = EXCLUDED.api_key, updated_at = EXCLUDED.updated_at,
+                last_sync_at = NULL, last_sync_error = NULL
+            RETURNING created_at, updated_at, last_sync_at, last_sync_error
             """, conn);
         cmd.Parameters.AddWithValue(userId);
         cmd.Parameters.AddWithValue(encrypted);
@@ -77,7 +81,7 @@ public sealed class GarminKeyStore : IAsyncDisposable
         await using (var reader = await cmd.ExecuteReaderAsync(ct))
         {
             await reader.ReadAsync(ct);
-            status = new GarminKeyStatus(reader.GetFieldValue<DateTimeOffset>(0), reader.GetFieldValue<DateTimeOffset>(1));
+            status = ReadStatus(reader);
         }
         await tx.CommitAsync(ct);
         return status;
@@ -109,14 +113,28 @@ public sealed class GarminKeyStore : IAsyncDisposable
         return encrypted is null ? null : Encoding.UTF8.GetString(_protector.Unprotect(encrypted));
     }
 
-    private static async Task SetUserAsync(NpgsqlConnection conn, string userId, CancellationToken ct)
+    /// <summary>Records when a sync ran and, if it failed, why (a message of ours, never Garmin's answer).</summary>
+    public async Task RecordSyncAsync(string userId, DateTimeOffset at, string? error, CancellationToken ct)
     {
-        // set_config(..., true) is SET LOCAL: it ends with the transaction, so a
-        // pooled connection never carries one user's id into another request
-        await using var cmd = new NpgsqlCommand("SELECT set_config('zonedose.user_id', $1, true)", conn);
+        await using var conn = await _dataSource.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await SetUserAsync(conn, userId, ct);
+        await using var cmd = new NpgsqlCommand($"UPDATE {_table} SET last_sync_at = $2, last_sync_error = $3 WHERE user_id = $1", conn);
         cmd.Parameters.AddWithValue(userId);
+        cmd.Parameters.AddWithValue(at);
+        cmd.Parameters.AddWithValue((object?)error ?? DBNull.Value);
         await cmd.ExecuteNonQueryAsync(ct);
+        await tx.CommitAsync(ct);
     }
+
+    private static GarminKeyStatus ReadStatus(NpgsqlDataReader reader) => new(
+        reader.GetFieldValue<DateTimeOffset>(0),
+        reader.GetFieldValue<DateTimeOffset>(1),
+        reader.IsDBNull(2) ? null : reader.GetFieldValue<DateTimeOffset>(2),
+        reader.IsDBNull(3) ? null : reader.GetString(3));
+
+    private static Task SetUserAsync(NpgsqlConnection conn, string userId, CancellationToken ct) =>
+        RowSecurity.SetUserAsync(conn, userId, ct);
 
     public ValueTask DisposeAsync() => _dataSource.DisposeAsync();
 }
