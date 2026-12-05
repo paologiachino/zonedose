@@ -9,14 +9,14 @@ namespace Zonedose.Web.Tests;
 [Collection(OrchardCollection.Name)]
 public sealed class GarminKeyTests(OrchardFixture orchard)
 {
-    private sealed record KeyStatus(bool Connected, DateTimeOffset? Created_at, DateTimeOffset? Updated_at);
+    private sealed record KeyStatus(bool Connected, DateTimeOffset? Created_at, DateTimeOffset? Updated_at, DateTimeOffset? Last_sync_at, string? Last_sync_error);
 
     private const string Path = "/api/garmin/key";
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    /// <summary>Synthetic, shaped like a long random token; never a real key.</summary>
-    private static string NewKey() => "test-garmin-" + Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+    /// <summary>Synthetic, shaped like a long random token, valid on the fake Garmin; never a real key.</summary>
+    private string NewKey() => orchard.Garmin.Accept("test-garmin-" + Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"));
 
     private string Table => $"\"{orchard.ZonedoseTablePrefix}_zonedose_garmin_keys\"";
 
@@ -145,6 +145,42 @@ public sealed class GarminKeyTests(OrchardFixture orchard)
 
         var error = await Assert.ThrowsAsync<PostgresException>(() => insert.ExecuteNonQueryAsync(Token));
         Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, error.SqlState);
+    }
+
+    [Fact]
+    public async Task A_key_garmin_refuses_is_not_saved()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (user, _) = await orchard.ActiveUserAsync();
+        var unknown = "test-garmin-unknown-" + Guid.NewGuid().ToString("N");
+
+        var response = await user.SendApiAsync(HttpMethod.Put, Path, new { api_key = unknown });
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.False((await user.GetFromJsonAsync<KeyStatus>(Path, Token))!.Connected);
+        Assert.DoesNotContain(orchard.Logs.Lines, line => line.Contains(unknown, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Nothing_is_saved_while_garmin_cannot_check_the_key()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (user, _) = await orchard.ActiveUserAsync();
+        var key = NewKey();
+
+        orchard.Garmin.Down = true;
+        HttpResponseMessage response;
+        try
+        {
+            response = await user.SendApiAsync(HttpMethod.Put, Path, new { api_key = key });
+        }
+        finally
+        {
+            orchard.Garmin.Down = false;
+        }
+
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.False((await user.GetFromJsonAsync<KeyStatus>(Path, Token))!.Connected);
     }
 
     private async Task<long> VisibleRowsAsync(string? userId)

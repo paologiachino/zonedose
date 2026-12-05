@@ -35,4 +35,19 @@ public sealed class GarminKeyMigrations(ShellSettings shellSettings) : DataMigra
         await cmd.ExecuteNonQueryAsync();
         return 1;
     }
+
+    /// <summary>The outcome of the last sync, shown to the user next to the key.</summary>
+    public async Task<int> UpdateFrom1Async()
+    {
+        var table = GarminKeyTable.Name(shellSettings);
+        await using var conn = new NpgsqlConnection(shellSettings["ConnectionString"]);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand($"""
+            ALTER TABLE {table}
+                ADD COLUMN last_sync_at timestamptz,
+                ADD COLUMN last_sync_error text;
+            """, conn);
+        await cmd.ExecuteNonQueryAsync();
+        return 2;
+    }
 }

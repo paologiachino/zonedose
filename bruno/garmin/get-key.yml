@@ -18,6 +18,8 @@ settings:
 
 docs: |-
   Whether the signed-in user has saved a Garmin Connect Personal API key:
-  `connected`, `created_at`, `updated_at`. The key itself is never returned.
+  `connected`, `created_at`, `updated_at`, and the last sync's outcome:
+  `last_sync_at` and `last_sync_error` (null when it worked). The key itself
+  is never returned.
 
   `401` not signed in, `403` the account is not active.

@@ -26,9 +26,11 @@ settings:
   encodeUrl: true
 
 docs: |-
-  Saves the signed-in user's Garmin Connect Personal API key (created on
-  Garmin Connect: Settings, Personal API Key), replacing any previous one.
-  It is stored encrypted and never returned. Answers like Get key status.
+  Checks the signed-in user's Garmin Connect Personal API key (created on
+  Garmin Connect: Settings, Personal API Key) with Garmin, then saves it,
+  replacing any previous one. It is stored encrypted and never returned.
+  Answers like Get key status.
 
-  `422` not a plausible key (empty, spaces, too long), `401` not signed in,
+  `422` not a plausible key (empty, spaces, too long) or refused by Garmin,
+  `502` Garmin could not be reached (nothing saved), `401` not signed in,
   `403` the account is not active. Never put a real key in this file.

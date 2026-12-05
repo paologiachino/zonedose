@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
+using Zonedose.Garmin.Api;
 
 
 namespace Zonedose.Web.Tests;
@@ -39,6 +40,9 @@ public class OrchardFixture : IAsyncLifetime
 
     /// <summary>Google, as seen by the application.</summary>
     public FakeGoogle Google { get; } = new();
+
+    /// <summary>Garmin, as seen by the application.</summary>
+    public FakeGarmin Garmin { get; } = new();
 
     /// <summary>The application's clock, moved by the session lifetime tests.</summary>
     public FakeTimeProvider Clock { get; } = new(DateTimeOffset.UtcNow);
@@ -103,6 +107,7 @@ public class OrchardFixture : IAsyncLifetime
             {
                 services.AddSingleton<TimeProvider>(Clock);
                 services.PostConfigure<GoogleOptions>("Google", options => options.Backchannel = new HttpClient(Google));
+                services.PostConfigure<GarminOptions>(options => options.Handler = Garmin);
             });
         });
 
