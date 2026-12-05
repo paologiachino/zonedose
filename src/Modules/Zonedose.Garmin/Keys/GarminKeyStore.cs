@@ -7,9 +7,10 @@ namespace Zonedose.Garmin.Keys;
 
 /// <summary>
 /// When a user's Garmin key was first saved and last replaced, and how the last
-/// sync went (no error: it worked). Never the key itself.
+/// sync went (no error: it worked; KeyRejected: Garmin refused the key). Never the key itself.
 /// </summary>
-public sealed record GarminKeyStatus(DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? LastSyncAt, string? LastSyncError);
+public sealed record GarminKeyStatus(
+    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? LastSyncAt, string? LastSyncError, bool KeyRejected);
 
 /// <summary>
 /// Each user's Garmin Connect Personal API key, one row per user.
@@ -46,7 +47,7 @@ public sealed class GarminKeyStore : IAsyncDisposable
         await using var conn = await _dataSource.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         await SetUserAsync(conn, userId, ct);
-        await using var cmd = new NpgsqlCommand($"SELECT created_at, updated_at, last_sync_at, last_sync_error FROM {_table} WHERE user_id = $1", conn);
+        await using var cmd = new NpgsqlCommand($"SELECT created_at, updated_at, last_sync_at, last_sync_error, key_rejected FROM {_table} WHERE user_id = $1", conn);
         cmd.Parameters.AddWithValue(userId);
         GarminKeyStatus? status = null;
         await using (var reader = await cmd.ExecuteReaderAsync(ct))
@@ -71,8 +72,8 @@ public sealed class GarminKeyStore : IAsyncDisposable
         await using var cmd = new NpgsqlCommand($"""
             INSERT INTO {_table} (user_id, api_key, created_at, updated_at) VALUES ($1, $2, $3, $3)
             ON CONFLICT (user_id) DO UPDATE SET api_key = EXCLUDED.api_key, updated_at = EXCLUDED.updated_at,
-                last_sync_at = NULL, last_sync_error = NULL
-            RETURNING created_at, updated_at, last_sync_at, last_sync_error
+                last_sync_at = NULL, last_sync_error = NULL, key_rejected = false
+            RETURNING created_at, updated_at, last_sync_at, last_sync_error, key_rejected
             """, conn);
         cmd.Parameters.AddWithValue(userId);
         cmd.Parameters.AddWithValue(encrypted);
@@ -113,16 +114,20 @@ public sealed class GarminKeyStore : IAsyncDisposable
         return encrypted is null ? null : Encoding.UTF8.GetString(_protector.Unprotect(encrypted));
     }
 
-    /// <summary>Records when a sync ran and, if it failed, why (a message of ours, never Garmin's answer).</summary>
-    public async Task RecordSyncAsync(string userId, DateTimeOffset at, string? error, CancellationToken ct)
+    /// <summary>
+    /// Records when a sync ran and, if it failed, why (a message of ours, never
+    /// Garmin's answer) and whether it was because Garmin refused the key.
+    /// </summary>
+    public async Task RecordSyncAsync(string userId, DateTimeOffset at, string? error, bool keyRejected, CancellationToken ct)
     {
         await using var conn = await _dataSource.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         await SetUserAsync(conn, userId, ct);
-        await using var cmd = new NpgsqlCommand($"UPDATE {_table} SET last_sync_at = $2, last_sync_error = $3 WHERE user_id = $1", conn);
+        await using var cmd = new NpgsqlCommand($"UPDATE {_table} SET last_sync_at = $2, last_sync_error = $3, key_rejected = $4 WHERE user_id = $1", conn);
         cmd.Parameters.AddWithValue(userId);
         cmd.Parameters.AddWithValue(at);
         cmd.Parameters.AddWithValue((object?)error ?? DBNull.Value);
+        cmd.Parameters.AddWithValue(keyRejected);
         await cmd.ExecuteNonQueryAsync(ct);
         await tx.CommitAsync(ct);
     }
@@ -131,7 +136,8 @@ public sealed class GarminKeyStore : IAsyncDisposable
         reader.GetFieldValue<DateTimeOffset>(0),
         reader.GetFieldValue<DateTimeOffset>(1),
         reader.IsDBNull(2) ? null : reader.GetFieldValue<DateTimeOffset>(2),
-        reader.IsDBNull(3) ? null : reader.GetString(3));
+        reader.IsDBNull(3) ? null : reader.GetString(3),
+        reader.GetBoolean(4));
 
     private static Task SetUserAsync(NpgsqlConnection conn, string userId, CancellationToken ct) =>
         RowSecurity.SetUserAsync(conn, userId, ct);
