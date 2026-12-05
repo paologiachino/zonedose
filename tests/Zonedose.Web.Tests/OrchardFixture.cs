@@ -107,7 +107,12 @@ public class OrchardFixture : IAsyncLifetime
             {
                 services.AddSingleton<TimeProvider>(Clock);
                 services.PostConfigure<GoogleOptions>("Google", options => options.Backchannel = new HttpClient(Google));
-                services.PostConfigure<GarminOptions>(options => options.Handler = Garmin);
+                services.PostConfigure<GarminOptions>(options =>
+                {
+                    options.Handler = Garmin;
+                    // Tests run the hourly sync themselves, never in the middle of another test
+                    options.ScheduledSync = false;
+                });
             });
         });
 

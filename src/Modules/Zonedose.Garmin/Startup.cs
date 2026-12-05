@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using OrchardCore.BackgroundTasks;
 using OrchardCore.Data.Migration;
 using OrchardCore.Modules;
 using Zonedose.Garmin.Activities;
@@ -24,5 +25,9 @@ public sealed class Startup : StartupBase
         services.AddOptions<GarminOptions>();
         services.AddSingleton<GarminClient>();
         services.AddSingleton<GarminSync>();
+
+        // Every hour; scoped, because the user list comes from Orchard's session
+        services.AddScoped<GarminScheduledSync>();
+        services.AddSingleton<IBackgroundTask, GarminSyncTask>();
     }
 }

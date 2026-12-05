@@ -89,7 +89,7 @@ public sealed class GarminKeyController(UserManager<IUser> userManager, GarminKe
         !string.IsNullOrEmpty(key) && key.Length <= MaxKeyLength && key.All(c => c is > ' ' and < '\u007f');
 
     private static GarminKeyOut ToOut(GarminKeyStatus? status) =>
-        new(status is not null, status?.CreatedAt, status?.UpdatedAt, status?.LastSyncAt, status?.LastSyncError);
+        new(status is not null, status?.CreatedAt, status?.UpdatedAt, status?.LastSyncAt, status?.LastSyncError, status?.KeyRejected ?? false);
 }
 
 public sealed record GarminKeyIn(
@@ -100,4 +100,5 @@ public sealed record GarminKeyOut(
     [property: JsonPropertyName("created_at")] DateTimeOffset? CreatedAt,
     [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt,
     [property: JsonPropertyName("last_sync_at")] DateTimeOffset? LastSyncAt,
-    [property: JsonPropertyName("last_sync_error")] string? LastSyncError);
+    [property: JsonPropertyName("last_sync_error")] string? LastSyncError,
+    [property: JsonPropertyName("key_rejected")] bool KeyRejected);

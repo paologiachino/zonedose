@@ -51,6 +51,9 @@ public sealed class FakeGarmin : HttpMessageHandler
     /// <summary>Path and query of every activity list request.</summary>
     public ConcurrentQueue<string> ActivityRequests { get; } = new();
 
+    /// <summary>The key of every token request, accepted or not.</summary>
+    public ConcurrentQueue<string> TokenRequests { get; } = new();
+
     /// <summary>Every token issued, to check none reaches the logs.</summary>
     public ConcurrentQueue<string> IssuedTokens { get; } = new();
 
@@ -83,6 +86,7 @@ public sealed class FakeGarmin : HttpMessageHandler
         if (url == Base + "personalapitoken-service/personal-api/personal-api-key/token" && request.Method == HttpMethod.Post)
         {
             var auth = request.Headers.Authorization;
+            TokenRequests.Enqueue(auth?.Parameter ?? "");
             if (auth?.Scheme != "ApiKey" || auth.Parameter is null || !_accounts.ContainsKey(auth.Parameter))
             {
                 return new HttpResponseMessage(HttpStatusCode.Unauthorized);

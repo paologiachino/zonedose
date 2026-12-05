@@ -9,8 +9,8 @@ public sealed record GarminSyncResult(int Fetched, int Added, DateTimeOffset At)
 
 /// <summary>
 /// Brings a user's activities from Garmin into Zonedose. Garmin only answers
-/// when asked (no push on the personal tier), so this runs on request; a
-/// background schedule comes next.
+/// when asked (no push on the personal tier), so this runs on request
+/// (POST /api/garmin/sync) and every hour (<see cref="GarminSyncTask"/>).
 ///
 /// The first sync reads the whole history, page by page; later ones start from
 /// the day before the latest activity already stored. Rows are upserted, so
@@ -57,13 +57,13 @@ public sealed class GarminSync(
                     break;
                 }
             }
-            await keys.RecordSyncAsync(userId, at, null, ct);
+            await keys.RecordSyncAsync(userId, at, null, keyRejected: false, ct);
             logger.LogInformation("Garmin sync for user {UserId}: {Fetched} activities received, {Added} new", userId, fetched, added);
             return new GarminSyncResult(fetched, added, at);
         }
         catch (Exception exception) when (exception is GarminKeyRejectedException or GarminUnavailableException)
         {
-            await keys.RecordSyncAsync(userId, at, exception.Message, ct);
+            await keys.RecordSyncAsync(userId, at, exception.Message, exception is GarminKeyRejectedException, ct);
             logger.LogWarning("Garmin sync for user {UserId} failed: {Reason}", userId, exception.Message);
             throw;
         }
