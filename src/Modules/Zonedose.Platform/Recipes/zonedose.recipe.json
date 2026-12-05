@@ -32,7 +32,8 @@
         "OrchardCore.Media",
         "OrchardCore.Deployment",
         "Zonedose.Platform",
-        "Zonedose.Accounts"
+        "Zonedose.Accounts",
+        "Zonedose.Garmin"
       ]
     },
     {

@@ -49,6 +49,9 @@ public class OrchardFixture : IAsyncLifetime
     /// <summary>What the migrate step reported, one entry per tenant.</summary>
     public IReadOnlyList<TenantMigration> Migration { get; private set; } = [];
 
+    /// <summary>Table prefix of the zonedose tenant in this run, to look at module tables directly.</summary>
+    public string ZonedoseTablePrefix => _run + "_zonedose";
+
     public WebApplicationFactory<Program> Factory =>
         _factory ?? throw new InvalidOperationException("No test database configured.");
 

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="OrchardCore.Module.Targets" />
+    <PackageReference Include="OrchardCore.Data.Abstractions" />
+    <PackageReference Include="OrchardCore.Users.Abstractions" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The API base controller and the account rules (active user) -->
+    <ProjectReference Include="../Zonedose.Accounts/Zonedose.Accounts.csproj" />
+  </ItemGroup>
+</Project>
