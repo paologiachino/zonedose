@@ -25,3 +25,7 @@ Keep the split, for Orchard's tables too.
 - Backups must cover the Orchard tables as well (phase 2).
 
 Evidence: [spike results](../../spike/README.md), findings 3 and 4.
+
+## Update (phase 6, 2026-12-05)
+
+The database is not in `sportlab-postgres`: the homelab runs a PostGIS container dedicated to Zonedose (`zonedose-db`, in the `homelab` repository's `zonedose` stack), created with the same roles and grants. The rest of the decision stands; the migrate step runs as a one-shot container before every deploy.

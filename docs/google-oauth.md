@@ -12,9 +12,9 @@ One OAuth client per environment, of type **Web application**, with no JavaScrip
 | --- | --- |
 | Development, through the Angular server (the usual way) | `http://localhost:4200/api/auth/google/callback` |
 | Development, Orchard alone | `http://localhost:8080/api/auth/google/callback` |
-| Staging, production | `https://<site host>/api/auth/google/callback`, hosts chosen in phase 6 |
+| Homelab | `https://zonedose.lacrete.casa/api/auth/google/callback` |
 
-The redirect URI is built from the host the browser used, so it must match the console **exactly**: scheme, host, port, path, no trailing slash. Behind the reverse proxy (phase 6) the forwarded host and scheme must reach the application.
+The redirect URI is built from the host the browser used, so it must match the console **exactly**: scheme, host, port, path, no trailing slash. Behind the reverse proxy the forwarded scheme must reach the application: the homelab stack sets `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`, and Traefik keeps the browser's host.
 
 Scopes: `openid`, `email` and `profile` (Google's defaults for this client), nothing else. From Google the application keeps only the account id (`sub`), the verified email address and the display name; it stores no Google token.
 
