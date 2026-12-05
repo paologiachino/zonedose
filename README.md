@@ -61,7 +61,7 @@ The project was born as Sportlab (FastAPI and Angular, in the `sportlab` reposit
 | `src/Zonedose.Web` | Orchard host. Tenant layout in `appsettings.json`; secrets and hostnames from `ZONEDOSE_*` variables. |
 | `src/Modules/Zonedose.Platform` | Shared module: `/api/health`, CSRF check, API-only site hosts, and the setup recipes (`zonedose-host`, `zonedose`). |
 | `src/Modules/Zonedose.Accounts` | Google sign-in, account approval, server-side sessions, `/api/auth/*` and `/api/admin/users`. |
-| `src/Modules/Zonedose.Garmin` | Garmin Connect Personal API: each user's key, encrypted and checked with Garmin (`/api/garmin/key`); activity sync every hour and on request into a table under RLS (`/api/garmin/sync`, `/api/garmin/activities`). |
+| `src/Modules/Zonedose.Garmin` | Garmin Connect Personal API: each user's key, encrypted and checked with Garmin (`/api/garmin/key`); activity sync every hour and on request into a table under RLS (`/api/garmin/sync`, `/api/garmin/activities`), GPS tracks in PostGIS from the original FIT files (`/api/garmin/activities/{id}/track`). |
 | `bruno/` | API requests for [Bruno](https://www.usebruno.com/), kept in sync with the code by a test. |
 | `tests/Zonedose.Web.Tests` | Integration tests: the real application set up against PostgreSQL. |
 | `docker/dev/postgres-init` | Development database and its migrator/app roles. |

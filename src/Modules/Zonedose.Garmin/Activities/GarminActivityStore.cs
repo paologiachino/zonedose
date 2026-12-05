@@ -18,7 +18,8 @@ public sealed record StoredActivity(
     double? MaxHeartRate,
     double? Calories,
     double? StartLatitude,
-    double? StartLongitude);
+    double? StartLongitude,
+    bool HasTrack);
 
 /// <summary>
 /// Each user's Garmin activities. Every query runs in a transaction that sets
@@ -107,7 +108,7 @@ public sealed class GarminActivityStore : IAsyncDisposable
         await RowSecurity.SetUserAsync(conn, userId, ct);
         await using var cmd = new NpgsqlCommand($"""
             SELECT activity_id, name, type_key, start_time, duration_s, distance_m, elevation_gain_m,
-                   average_hr, max_hr, calories, start_lat, start_lon
+                   average_hr, max_hr, calories, start_lat, start_lon, track_status = 'stored'
             FROM {_table}
             WHERE user_id = $1 AND ($2::timestamptz IS NULL OR start_time < $2)
             ORDER BY start_time DESC, activity_id DESC
@@ -123,7 +124,8 @@ public sealed class GarminActivityStore : IAsyncDisposable
             {
                 list.Add(new StoredActivity(
                     r.GetInt64(0), Text(r, 1), Text(r, 2), r.GetFieldValue<DateTimeOffset>(3),
-                    Number(r, 4), Number(r, 5), Number(r, 6), Number(r, 7), Number(r, 8), Number(r, 9), Number(r, 10), Number(r, 11)));
+                    Number(r, 4), Number(r, 5), Number(r, 6), Number(r, 7), Number(r, 8), Number(r, 9), Number(r, 10), Number(r, 11),
+                    !r.IsDBNull(12) && r.GetBoolean(12)));
             }
         }
         await tx.CommitAsync(ct);

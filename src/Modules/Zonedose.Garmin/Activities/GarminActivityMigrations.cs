@@ -1,6 +1,7 @@
 using Npgsql;
 using OrchardCore.Data.Migration;
 using OrchardCore.Environment.Shell;
+using Zonedose.Garmin.Tracks;
 
 namespace Zonedose.Garmin.Activities;
 
@@ -49,5 +50,51 @@ public sealed class GarminActivityMigrations(ShellSettings shellSettings) : Data
             """, conn);
         await cmd.ExecuteNonQueryAsync();
         return 1;
+    }
+
+    /// <summary>
+    /// GPS tracks, one per activity, in PostGIS (enabled when the database is
+    /// created: the extension needs a superuser). Here rather than in a class of
+    /// their own so they are created after the activities they reference: Orchard
+    /// orders the versions of one migration class, not different classes.
+    ///
+    /// The track is a <c>LineStringM</c> in WGS 84 (SRID 4326): longitude and
+    /// latitude, with M the seconds since <c>started_at</c>, so pace can be
+    /// computed from the geometry alone. Altitude and heart rate, which can be
+    /// missing at any point, go in arrays aligned with the points. A GiST index
+    /// makes "activities near here" cheap later on. Same RLS as the activities;
+    /// deleting an activity deletes its track.
+    /// </summary>
+    public async Task<int> UpdateFrom1Async()
+    {
+        var table = GarminTrackTable.Name(shellSettings);
+        var activities = GarminActivityTable.Name(shellSettings);
+        var index = GarminTrackTable.Quoted(shellSettings, "zonedose_garmin_tracks_geom");
+        await using var conn = new NpgsqlConnection(shellSettings["ConnectionString"]);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand($"""
+            CREATE TABLE {table} (
+                user_id      text NOT NULL,
+                activity_id  bigint NOT NULL,
+                started_at   timestamptz NOT NULL,
+                track        geometry(LineStringM, 4326) NOT NULL,
+                altitudes_m  double precision[] NOT NULL,
+                heart_rates  integer[] NOT NULL,
+                created_at   timestamptz NOT NULL,
+                PRIMARY KEY (user_id, activity_id),
+                FOREIGN KEY (user_id, activity_id) REFERENCES {activities} (user_id, activity_id) ON DELETE CASCADE
+            );
+            CREATE INDEX {index} ON {table} USING gist (track);
+            ALTER TABLE {table} ENABLE ROW LEVEL SECURITY;
+            CREATE POLICY garmin_track_owner ON {table}
+                USING (user_id = current_setting('zonedose.user_id', true))
+                WITH CHECK (user_id = current_setting('zonedose.user_id', true));
+
+            -- Where each activity's track stands: NULL not fetched yet, 'stored',
+            -- 'none' (no GPS points or no file), 'unreadable' (not retried)
+            ALTER TABLE {activities} ADD COLUMN track_status text;
+            """, conn);
+        await cmd.ExecuteNonQueryAsync();
+        return 2;
     }
 }

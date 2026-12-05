@@ -22,7 +22,9 @@ settings:
 docs: |-
   Brings the signed-in user's new activities from Garmin now: the whole
   history the first time, then from the day before the latest one stored.
-  Answers `fetched` (received from Garmin), `added` (new) and `synced_at`.
+  Then downloads the GPS tracks of up to 10 activities, newest first (the
+  hourly sync downloads up to 100). Answers `fetched` (received from
+  Garmin), `added` (new), `tracks_added` and `synced_at`.
 
   `404` no Garmin key saved, `409` Garmin refused the key (expired or
   revoked: save a new one), `502` Garmin could not be reached, `401` not

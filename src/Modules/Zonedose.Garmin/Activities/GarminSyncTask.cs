@@ -57,7 +57,7 @@ public sealed class GarminScheduledSync(
             }
             try
             {
-                await sync.SyncAsync(user.UserId, ct);
+                await sync.SyncAsync(user.UserId, GarminSync.TracksPerScheduledSync, ct);
                 synced++;
             }
             catch (Exception exception) when (exception is GarminKeyRejectedException or GarminUnavailableException)

@@ -1,0 +1,17 @@
+using OrchardCore.Environment.Shell;
+
+namespace Zonedose.Garmin.Tracks;
+
+/// <summary>The module-owned table of GPS tracks, named like Orchard's tables for this tenant.</summary>
+public static class GarminTrackTable
+{
+    public static string Name(ShellSettings settings) => Quoted(settings, "zonedose_garmin_tracks");
+
+    /// <summary>Another name with the tenant's prefix (an index), quoted.</summary>
+    public static string Quoted(ShellSettings settings, string name)
+    {
+        var prefix = settings["TablePrefix"];
+        var full = string.IsNullOrEmpty(prefix) ? name : $"{prefix}_{name}";
+        return $"\"{full.Replace("\"", "", StringComparison.Ordinal)}\"";
+    }
+}

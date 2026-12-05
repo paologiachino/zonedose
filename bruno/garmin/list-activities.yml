@@ -20,7 +20,7 @@ docs: |-
   The signed-in user's synced activities, newest first: `id` (Garmin's),
   `name`, `type`, `start_time` (UTC), `duration_s`, `distance_m`,
   `elevation_gain_m`, `average_hr`, `max_hr`, `calories`, `start_lat`,
-  `start_lon`.
+  `start_lon`, `has_track` (see Get track).
 
   `limit` 1 to 200 (default 50); `before` a start time, to page back with
   the `start_time` of the last item. `422` bad limit, `401` not signed in,
