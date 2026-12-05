@@ -4,7 +4,7 @@ Working rules for Claude Code in this repository. The owner is Paolo, who valida
 
 ## Project
 
-Zonedose is a platform built on Orchard Core (headless) that hosts several sites as tenants. The first is the Zonedose sports site. Zonedose replaces Sportlab entirely: the Angular frontend moved here (`frontend/`, with its history), the backend is rebuilt on Orchard Core, and the `sportlab` repository is archived at the cut-over (phase 7); no new work goes there. A blog and a recipes site come later. The migration plan is in `docs/orchard-migration-plan.md`, decisions in `docs/decisions/`. Current phase: phase 4 done (the Angular frontend moved into `frontend/` and runs on this API). Next: phase 5, the Garmin module.
+Zonedose is a platform built on Orchard Core (headless) that hosts several sites as tenants. The first is the Zonedose sports site. Zonedose replaces Sportlab entirely: the Angular frontend moved here (`frontend/`, with its history), the backend is rebuilt on Orchard Core, and the `sportlab` repository is archived at the cut-over (phase 7); no new work goes there. A blog and a recipes site come later. The migration plan is in `docs/orchard-migration-plan.md`, decisions in `docs/decisions/`. Current phase: phases 1 to 4 done; phase 6 in progress (Zonedose runs on the homelab at `zonedose.lacrete.casa`, LAN only, deployed from `main` by the `homelab` repository). Next: phase 5, the Garmin module.
 
 `spike/` is the throwaway phase 0 spike: reference only, not built by CI, never extended.
 
@@ -12,7 +12,7 @@ Zonedose is a platform built on Orchard Core (headless) that hosts several sites
 
 - Orchard Core 3.0 on .NET 10, PostgreSQL with PostGIS (one database, tenants by table prefix).
 - Frontend: Angular, TypeScript, Tailwind CSS, in `frontend/` (its own README).
-- Containers: Docker, deployed on the homelab from phase 6.
+- Containers: Docker, deployed on the homelab by the `homelab` repository (`stacks/zonedose`): a merge to `main` reaches `zonedose.lacrete.casa` within 5 minutes.
 
 ## Working method
 
