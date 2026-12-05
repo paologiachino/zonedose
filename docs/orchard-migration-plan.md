@@ -83,6 +83,9 @@ Status: done (2026-11-22). The API kept Sportlab's contract, so session service,
 
 ### Phase 5: Garmin module (the original backend step 3)
 
+Status: in progress. Access is the official Garmin Connect Personal API ([decision 0003](decisions/0003-garmin-sync-placement.md), update): a personal key per user, pull only. Step 1 (2026-12-05): the `Zonedose.Garmin` module stores each user's key encrypted, in a module table with RLS. Next: the sync of activities, then tracks in PostGIS.
+
+
 - Module-owned tables with `user_id` and RLS; Garmin keys encrypted; activity summaries and tracks (PostGIS), comparison endpoints.
 - Sync: a .NET background task in the module; a separate Python worker writing to the tables under RLS only if Garmin access needs a Python-only library ([decision 0003](decisions/0003-garmin-sync-placement.md)). Note: no Python sync exists yet.
 

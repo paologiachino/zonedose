@@ -64,14 +64,28 @@ public static class GoogleSession
         client.GetFromJsonAsync<Me>("/api/auth/me");
 
     /// <summary>A state-changing request as the Angular app sends it (with the CSRF header).</summary>
-    public static Task<HttpResponseMessage> PostAsync(this HttpClient client, string path, object? body = null)
+    public static Task<HttpResponseMessage> PostAsync(this HttpClient client, string path, object? body = null) =>
+        client.SendApiAsync(HttpMethod.Post, path, body);
+
+    /// <summary>Any state-changing request as the Angular app sends it (with the CSRF header).</summary>
+    public static Task<HttpResponseMessage> SendApiAsync(this HttpClient client, HttpMethod method, string path, object? body = null)
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, path)
+        var request = new HttpRequestMessage(method, path)
         {
             Content = body is null ? null : JsonContent.Create(body),
         };
         request.Headers.Add("X-Requested-With", "XMLHttpRequest");
         return client.SendAsync(request);
+    }
+
+    /// <summary>A new Google account, approved by the administrator: an active user.</summary>
+    public static async Task<(HttpClient Client, string Id)> ActiveUserAsync(this OrchardFixture orchard)
+    {
+        var admin = await orchard.AdminAsync();
+        var client = await orchard.SignedInAsync(GoogleUser.New());
+        var id = (await client.MeAsync())!.Id;
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync($"/api/admin/users/{id}/approve")).StatusCode);
+        return (client, id);
     }
 
     private static string Location(HttpResponseMessage response)

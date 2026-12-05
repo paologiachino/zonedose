@@ -31,7 +31,7 @@ public sealed partial class BrunoCollectionTests
 
     private static IEnumerable<string> CodeEndpoints()
     {
-        var assemblies = new[] { typeof(Zonedose.Accounts.Startup).Assembly, typeof(Zonedose.Platform.Startup).Assembly };
+        var assemblies = new[] { typeof(Zonedose.Accounts.Startup).Assembly, typeof(Zonedose.Platform.Startup).Assembly, typeof(Zonedose.Garmin.Startup).Assembly };
         foreach (var controller in assemblies.SelectMany(a => a.GetTypes()).Where(t => typeof(ControllerBase).IsAssignableFrom(t) && !t.IsAbstract))
         {
             var prefix = controller.GetCustomAttribute<RouteAttribute>()?.Template ?? "";
