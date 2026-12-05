@@ -26,6 +26,10 @@ public sealed class GarminClient : IDisposable
 {
     public const string TokenPath = "personalapitoken-service/personal-api/personal-api-key/token";
     public const string ActivitiesPath = "activitylist-service/activities/search/activities";
+    public const string DownloadPath = "download-service/files/activity/";
+
+    /// <summary>Largest answer read into memory: a zipped FIT file is far smaller.</summary>
+    public const long MaxResponseBytes = 64L * 1024 * 1024;
 
     private readonly HttpClient _http;
     private readonly ILogger<GarminClient> _logger;
@@ -38,6 +42,7 @@ public sealed class GarminClient : IDisposable
             : new HttpClient(o.Handler, disposeHandler: false);
         _http.BaseAddress = o.BaseAddress;
         _http.Timeout = o.Timeout;
+        _http.MaxResponseContentBufferSize = MaxResponseBytes;
         _logger = logger;
     }
 
@@ -83,7 +88,28 @@ public sealed class GarminClient : IDisposable
         }
     }
 
-    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, string what, CancellationToken ct)
+    /// <summary>
+    /// The original file of an activity, as Garmin stores it: a zip with the FIT
+    /// file the watch recorded. Null if Garmin has no file for it (404).
+    /// </summary>
+    public async Task<byte[]?> DownloadActivityAsync(string token, long activityId, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, DownloadPath + activityId.ToString(CultureInfo.InvariantCulture));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Accept.ParseAdd("application/zip, application/x-zip-compressed, application/octet-stream");
+        using var response = await SendAsync(request, "download", ct, notFoundIsNull: true);
+        if (response is null)
+        {
+            return null;
+        }
+        var bytes = await response.Content.ReadAsByteArrayAsync(ct);
+        return bytes.Length == 0 ? null : bytes;
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, string what, CancellationToken ct) =>
+        (await SendAsync(request, what, ct, notFoundIsNull: false))!;
+
+    private async Task<HttpResponseMessage?> SendAsync(HttpRequestMessage request, string what, CancellationToken ct, bool notFoundIsNull)
     {
         HttpResponseMessage response;
         try
@@ -101,6 +127,10 @@ public sealed class GarminClient : IDisposable
         }
         var status = response.StatusCode;
         response.Dispose();
+        if (notFoundIsNull && status == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
         // The body is not read: it is Garmin's, and could echo what was sent
         _logger.LogWarning("Garmin {Request} request answered {Status}", what, (int)status);
         throw status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
