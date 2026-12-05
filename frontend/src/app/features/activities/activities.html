@@ -1,0 +1,76 @@
+<main class="mx-auto flex max-w-5xl flex-col gap-4 p-6">
+  <div class="flex items-center justify-between gap-4">
+    <h1 class="text-2xl font-semibold">Attività</h1>
+    <a routerLink="/garmin" class="text-sm text-indigo-700 hover:underline">Collegamento Garmin</a>
+  </div>
+
+  @if (error(); as message) {
+    <p role="alert" class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+      {{ message }}
+    </p>
+  }
+
+  @if (loading()) {
+    <p class="text-slate-500">Caricamento…</p>
+  } @else if (activities().length === 0) {
+    <p class="text-slate-600">
+      Ancora nessuna attività.
+      <a routerLink="/garmin" class="text-indigo-700 underline">Collega Garmin</a> e sincronizza: le
+      attività arrivano anche da sole, ogni ora.
+    </p>
+  } @else {
+    <ul class="divide-y divide-slate-200 rounded-md border border-slate-200 bg-white">
+      @for (a of activities(); track a.id) {
+        <li>
+          <a
+            [routerLink]="['/activities', a.id]"
+            [state]="{ activity: a }"
+            class="flex flex-col gap-1 p-4 hover:bg-slate-50 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div class="min-w-0">
+              <p class="truncate font-medium">{{ a.name || typeLabel(a.type) }}</p>
+              <p class="text-sm text-slate-600">
+                {{ a.start_time | date: 'EEE d MMM y, HH:mm' }} · {{ typeLabel(a.type) }}
+                @if (a.has_track) {
+                  · <span class="text-indigo-700">percorso</span>
+                }
+              </p>
+            </div>
+            <dl class="flex gap-4 text-sm text-slate-700">
+              <div>
+                <dt class="sr-only">Distanza</dt>
+                <dd>{{ distance(a.distance_m) }}</dd>
+              </div>
+              <div>
+                <dt class="sr-only">Durata</dt>
+                <dd>{{ duration(a.duration_s) }}</dd>
+              </div>
+              @if (a.type?.includes('running')) {
+                <div>
+                  <dt class="sr-only">Passo</dt>
+                  <dd>{{ pace(a.duration_s, a.distance_m) }}</dd>
+                </div>
+              }
+              @if (a.average_hr) {
+                <div>
+                  <dt class="sr-only">Frequenza cardiaca media</dt>
+                  <dd>{{ a.average_hr }} bpm</dd>
+                </div>
+              }
+            </dl>
+          </a>
+        </li>
+      }
+    </ul>
+    @if (hasMore()) {
+      <button
+        type="button"
+        class="self-center rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50"
+        [disabled]="loadingMore()"
+        (click)="more()"
+      >
+        {{ loadingMore() ? 'Caricamento…' : 'Mostra attività precedenti' }}
+      </button>
+    }
+  }
+</main>

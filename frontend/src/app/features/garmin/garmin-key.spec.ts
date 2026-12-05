@@ -1,0 +1,170 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+
+import { provideFakeSession, USERS } from '../../../testing/fake-session';
+import { routes } from '../../app.routes';
+import { Confirm } from '../../core/confirm';
+import { GarminKeyStatus } from './garmin.service';
+
+const NOT_CONNECTED: GarminKeyStatus = {
+  connected: false,
+  created_at: null,
+  updated_at: null,
+  last_sync_at: null,
+  last_sync_error: null,
+  key_rejected: false,
+};
+
+const CONNECTED: GarminKeyStatus = {
+  connected: true,
+  created_at: '2026-11-01T10:00:00Z',
+  updated_at: '2026-11-01T10:00:00Z',
+  last_sync_at: '2026-12-05T08:15:00Z',
+  last_sync_error: null,
+  key_rejected: false,
+};
+
+async function settle(harness: RouterTestingHarness): Promise<void> {
+  for (let i = 0; i < 5; i++) {
+    await Promise.resolve();
+  }
+  await harness.fixture.whenStable();
+}
+
+describe('GarminKey', () => {
+  let backend: HttpTestingController;
+  let harness: RouterTestingHarness;
+  let confirmAnswer: boolean;
+
+  beforeEach(() => {
+    confirmAnswer = true;
+    const [session] = provideFakeSession(USERS.active);
+    TestBed.configureTestingModule({
+      providers: [
+        session,
+        provideRouter(routes, withComponentInputBinding()),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: Confirm, useValue: { ask: () => confirmAnswer } },
+      ],
+    });
+    backend = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => backend.verify());
+
+  async function open(status: GarminKeyStatus): Promise<HTMLElement> {
+    harness = await RouterTestingHarness.create();
+    const navigation = harness.navigateByUrl('/garmin');
+    await settle(harness);
+    backend.expectOne('/api/garmin/key').flush(status);
+    await navigation;
+    await settle(harness);
+    return harness.routeNativeElement as HTMLElement;
+  }
+
+  function button(page: HTMLElement, label: string): HTMLButtonElement {
+    const found = [...page.querySelectorAll('button')].find((b) => b.textContent?.includes(label));
+    if (!found) {
+      throw new Error(`No "${label}" button`);
+    }
+    return found;
+  }
+
+  async function typeKey(page: HTMLElement, key: string): Promise<void> {
+    const input = page.querySelector<HTMLInputElement>('#garmin-api-key')!;
+    input.value = key;
+    input.dispatchEvent(new Event('input'));
+    await settle(harness);
+  }
+
+  it('explains how to create a key when not connected, in a password field', async () => {
+    const page = await open(NOT_CONNECTED);
+
+    expect(page.textContent).toContain('Collega il tuo account Garmin');
+    expect(page.querySelector('a[href*="connect.garmin.com"]')).toBeTruthy();
+    expect(page.querySelector<HTMLInputElement>('#garmin-api-key')!.type).toBe('password');
+  });
+
+  it('saves the key trimmed, then forgets it', async () => {
+    const page = await open(NOT_CONNECTED);
+    await typeKey(page, '  synthetic-key \n');
+
+    button(page, 'Salva chiave').click();
+    await settle(harness);
+    const req = backend.expectOne('/api/garmin/key');
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual({ api_key: 'synthetic-key' });
+    req.flush({ ...CONNECTED, last_sync_at: null });
+    await settle(harness);
+
+    expect(page.querySelector('[role=status]')?.textContent).toContain('verificata con Garmin');
+    expect(page.textContent).toContain('Collegato');
+    expect(page.querySelector('#garmin-api-key')).toBeNull();
+  });
+
+  it('shows why Garmin refused the key, and keeps the form', async () => {
+    const page = await open(NOT_CONNECTED);
+    await typeKey(page, 'synthetic-wrong-key');
+
+    button(page, 'Salva chiave').click();
+    await settle(harness);
+    backend
+      .expectOne('/api/garmin/key')
+      .flush({ detail: 'Garmin refused this key' }, { status: 422, statusText: 'Unprocessable' });
+    await settle(harness);
+
+    expect(page.querySelector('[role=alert]')?.textContent).toContain(
+      'Garmin ha rifiutato la chiave',
+    );
+    expect(page.querySelector('#garmin-api-key')).toBeTruthy();
+  });
+
+  it('syncs now and reports what arrived', async () => {
+    const page = await open(CONNECTED);
+
+    button(page, 'Sincronizza ora').click();
+    await settle(harness);
+    backend
+      .expectOne('/api/garmin/sync')
+      .flush({ fetched: 3, added: 2, tracks_added: 1, synced_at: '2026-12-05T09:00:00Z' });
+    await settle(harness);
+    backend.expectOne('/api/garmin/key').flush(CONNECTED);
+    await settle(harness);
+
+    expect(page.querySelector('[role=status]')?.textContent).toContain(
+      '2 nuove attività, 1 traccia GPS',
+    );
+  });
+
+  it('asks for a new key when Garmin refused the saved one', async () => {
+    const page = await open({ ...CONNECTED, key_rejected: true, last_sync_error: 'refused' });
+
+    expect(page.textContent).toContain('sincronizzazione è sospesa');
+    expect(button(page, 'Sincronizza ora').disabled).toBe(true);
+  });
+
+  it('disconnects only after confirmation', async () => {
+    const page = await open(CONNECTED);
+    confirmAnswer = false;
+    button(page, 'Scollega').click();
+    await settle(harness);
+    backend.expectNone('/api/garmin/key');
+
+    confirmAnswer = true;
+    button(page, 'Scollega').click();
+    await settle(harness);
+    const req = backend.expectOne('/api/garmin/key');
+    expect(req.request.method).toBe('DELETE');
+    req.flush(null, { status: 204, statusText: 'No Content' });
+    await settle(harness);
+    backend.expectOne('/api/garmin/key').flush(NOT_CONNECTED);
+    await settle(harness);
+
+    expect(page.textContent).toContain('Garmin scollegato');
+    expect(page.querySelector('#garmin-api-key')).toBeTruthy();
+  });
+});

@@ -4,7 +4,7 @@ Zonedose is a multi-user web site for sports activities and health data. Each pe
 
 It is built for personal and family use on a homelab, and designed so that it can become a public site later.
 
-> Status: phase 4 of the [migration plan](docs/orchard-migration-plan.md) done: the Angular frontend lives in this repository and runs on the Orchard backend, with Google sign-in, account approval, server-side sessions and user administration. Next: phase 5, the Garmin module.
+> Status: phase 5 of the [migration plan](docs/orchard-migration-plan.md) in progress: on top of Google sign-in, account approval, server-side sessions and user administration, each person connects Garmin with a personal API key; activities and GPS tracks (PostGIS) sync every hour and are shown in a list and on a map. Next: comparisons between activities.
 
 ## What it does
 
