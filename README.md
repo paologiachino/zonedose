@@ -50,7 +50,7 @@ The project was born as Sportlab (FastAPI and Angular, in the `sportlab` reposit
 | 3 | Authentication: Google, approval, roles, sessions | done |
 | 4 | Angular frontend on the new API, moved into this repository | done |
 | 5 | Garmin module: keys, sync, tracks, comparisons | next |
-| 6 | Staging and production on the homelab | |
+| 6 | Deploy on the homelab (`zonedose.lacrete.casa`, LAN only, follows `main`) | in progress |
 | 7 | Cut-over: archive the `sportlab` repository; then blog and recipes | |
 
 ## Layout
@@ -132,7 +132,7 @@ Every pull request runs: structure check, NuGet and npm dependency audits, `dotn
 
 ## Branches
 
-Work happens on `feature/...`, `fix/...` or `chore/...` branches and reaches `staging` through a pull request; `staging` reaches `main` through another pull request. Both are protected by GitHub rulesets: the CI checks must pass, `main` also needs an approval, and force pushes and deletion are blocked. Deploys from these branches arrive in phase 6.
+Work happens on `feature/...`, `fix/...` or `chore/...` branches and reaches `staging` through a pull request; `staging` reaches `main` through another pull request. Both are protected by GitHub rulesets: the CI checks must pass, `main` also needs an approval, and force pushes and deletion are blocked. A merge to `main` is deployed to the homelab within 5 minutes (the `homelab` repository's `deploy-on-main` timer); `staging` is not deployed.
 
 ## Licence
 

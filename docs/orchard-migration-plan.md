@@ -4,7 +4,7 @@ Status: phase 0 done (2026-11-21), decision: go. Results in [spike/README.md](..
 
 Naming: the sports site formerly called Sportlab is now **Zonedose** (name and available domain). In this plan "Zonedose" is the site and the platform.
 
-**Zonedose replaces Sportlab entirely** (owner's decision, 2026-11-22): the Angular frontend moved into this repository in phase 4 with its git history, nothing new goes into the `sportlab` repository, and it is archived (read-only) at the cut-over. The infrastructure names (`sportlab-infra`, `sportlab-postgres`) are renamed in phase 6.
+**Zonedose replaces Sportlab entirely** (owner's decision, 2026-11-22): the Angular frontend moved into this repository in phase 4 with its git history, nothing new goes into the `sportlab` repository, and it is archived (read-only) at the cut-over. The infrastructure moved to the `homelab` repository in phase 6 (stack `zonedose`, own PostGIS); `sportlab-infra` and the `sportlab-postgres` container are retired at the cut-over.
 
 ## 1. Goal
 
@@ -62,10 +62,10 @@ Status: done (2026-11-21). Not yet in place: branch protection on `main` (a manu
 
 ### Phase 2: platform base
 
-Status: done in this repository (2026-11-22): migrate step, app role, admin hostnames, hostnames per environment. Database creation in `sportlab-postgres` and the backup are specified in [operations.md](operations.md) and applied with the infrastructure in phase 6.
+Status: done in this repository (2026-11-22): migrate step, app role, admin hostnames, hostnames per environment. Database creation and the backup are specified in [operations.md](operations.md) and were applied with the infrastructure in phase 6.
 
 - Tenants: `zonedose` (one login per site, [decision 0001](decisions/0001-auth-model.md)); hostnames per environment.
-- PostgreSQL in `sportlab-postgres` with the agreed role model ([decision 0002](decisions/0002-database-role-model.md): table prefixes, separate migrate step); backup procedure extended to the Orchard databases.
+- PostgreSQL with PostGIS (in phase 6: a dedicated container of the homelab stack) with the agreed role model ([decision 0002](decisions/0002-database-role-model.md): table prefixes, separate migrate step); backup procedure extended to the Orchard databases.
 - Admin UI on a separate hostname.
 
 ### Phase 3: authentication parity
@@ -88,11 +88,18 @@ Status: done (2026-11-22). The API kept Sportlab's contract, so session service,
 
 ### Phase 6: infrastructure
 
-- `sportlab-infra`: Orchard service in the staging and production compose files, migrate step, image tags, deploy and rollback procedure, backup before production migrations. Deploy to staging first, with synthetic data only.
+Status: in progress. Done (2026-12-05): Zonedose runs on the homelab at `https://zonedose.lacrete.casa`, LAN and VPN only, from the `homelab` repository (stack `stacks/zonedose`, its chapter 16) instead of `sportlab-infra`:
+
+- a dedicated PostGIS container (`postgis/postgis:17-3.7`) with the database `zonedose_prod` and its migrator and app roles; the homelab's shared PostgreSQL has no PostGIS;
+- every deploy runs db → migrate (one-shot, migrator role) → web (app role, healthy only with no pending migration) → frontend (the Angular build served by nginx; Traefik sends `/api` to Orchard);
+- the server follows `main`: a merge reaches it within 5 minutes through the homelab's `deploy-on-main` timer, which goes back to the previous commit if the new one does not build, migrate or become healthy;
+- the nightly backup dumps the database and copies App_Data (restic).
+
+Still open: the Google OAuth client of this environment, a restore test of database and App_Data together, and whether a separate staging environment is needed. Until the site is declared production-ready it holds test data only.
 
 ### Phase 7: cut-over and new sites
 
-- Parity checklist signed off on staging, then retire the FastAPI backend and archive the `sportlab` repository (read-only, kept for its history); rename the remaining Sportlab containers to Zonedose.
+- Parity checklist signed off on staging, then retire the FastAPI backend and archive the `sportlab` repository (read-only, kept for its history); retire `sportlab-infra` and the `sportlab-postgres` container (empty Sportlab databases).
 - Blog and recipes as new tenants.
 
 ## 5. Order relative to the current roadmap
