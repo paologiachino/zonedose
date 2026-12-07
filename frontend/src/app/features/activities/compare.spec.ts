@@ -6,6 +6,7 @@ import {
   CompareSide,
   curveRows,
   orderPair,
+  overlayCharts,
   rangeRows,
   summaryRows,
   tone,
@@ -280,5 +281,37 @@ describe('curveRows', () => {
       { seconds: 5, a: 600, b: null, delta: null, tone: 'neutral' },
       { seconds: 60, a: 350, b: 340, delta: 10, tone: 'better' },
     ]);
+  });
+});
+
+describe('overlayCharts', () => {
+  it('draws both by time when one track lacks distance', () => {
+    const a = side(detail(2, 'running'), track(2, [140, 150, 160]));
+    const noDistance = { ...track(1, [130, 140]), distance_m: [null, null] };
+    const charts = overlayCharts(a, side(detail(1, 'running'), noDistance));
+    const hr = charts.find((c) => c.key === 'heart_rate')!;
+    expect(hr.a.axis.label).toBe('min');
+    expect(hr.b?.axis.label).toBe('min');
+  });
+
+  it('draws both by distance when both have it', () => {
+    const a = side(detail(2, 'running'), track(2, [140, 150]));
+    const b = side(detail(1, 'running'), track(1, [130, 140]));
+    expect(overlayCharts(a, b)[0].a.axis.label).toBe('km');
+  });
+
+  it('keeps a measure present on one side only', () => {
+    const withPower = { ...track(2, [140, 150]), power_w: [200, 210] };
+    const charts = overlayCharts(
+      side(detail(2, 'running'), withPower),
+      side(detail(1, 'running'), track(1, [130, 140])),
+    );
+    const power = charts.find((c) => c.key === 'power')!;
+    expect(power.a.series.values).toEqual([200, 210]);
+    expect(power.b).toBeNull();
+  });
+
+  it('is empty when the newer activity has no track', () => {
+    expect(overlayCharts(side(detail(2, 'running')), side(detail(1, 'running'), track(1, [1])))).toEqual([]);
   });
 });

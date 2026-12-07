@@ -5,7 +5,16 @@
  */
 
 import type { GarminActivityDetail, GarminTrack } from '../garmin/garmin.service';
-import { formatDistance, formatDuration, formatNumber, usesPace } from './format';
+import {
+  Axis,
+  formatDistance,
+  formatDuration,
+  formatNumber,
+  hasDistance,
+  Series,
+  trackCharts,
+  usesPace,
+} from './format';
 
 export type Tone = 'better' | 'worse' | 'neutral';
 
@@ -365,6 +374,35 @@ export function curveRows(
       b: vb,
       delta: va === null || vb === null ? null : va - vb,
       tone: tone('curve', va, vb, ctx),
+    };
+  });
+}
+
+/** One chart of the comparison: the newer activity's line, and the older's when it has one. */
+export interface OverlayChart {
+  key: Series['key'];
+  a: { axis: Axis; series: Series };
+  b: { axis: Axis; series: Series } | null;
+}
+
+/**
+ * The detail page's charts with both activities: by distance when both tracks
+ * have it, otherwise both by time. Empty when the newer activity has no track.
+ */
+export function overlayCharts(a: CompareSide, b: CompareSide): OverlayChart[] {
+  if (!a.track) {
+    return [];
+  }
+  const by = b.track && hasDistance(a.track) && hasDistance(b.track) ? 'distance' : 'time';
+  const sport = a.detail.activity.sport;
+  const ca = trackCharts(a.track, sport, by);
+  const cb = b.track ? trackCharts(b.track, sport, by) : null;
+  return ca.series.map((series) => {
+    const other = cb?.series.find((s) => s.key === series.key);
+    return {
+      key: series.key,
+      a: { axis: ca.axis, series },
+      b: cb && other ? { axis: cb.axis, series: other } : null,
     };
   });
 }

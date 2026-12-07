@@ -142,6 +142,13 @@ describe('format', () => {
     expect(linePath(xs, { values: [null], inverted: false }, null)).toBe('');
   });
 
+  it('leaves room on the right when the x range is wider than the line', () => {
+    const bounds = { min: 0, max: 10 };
+    expect(linePath([0, 1], { values: [0, 10], inverted: false }, bounds, { min: 0, max: 2 })).toBe(
+      'M0.0 136.0L300.0 4.0',
+    );
+  });
+
   it('turns the chosen period into dates counted back from today', () => {
     const today = new Date(2026, 11, 7);
     const none = { q: '', sport: '' as const, type: '', period: '' as const, from: '', to: '' };
