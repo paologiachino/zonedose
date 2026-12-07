@@ -132,6 +132,8 @@ export class Activities {
   /** `?compare=<id>`: the activity to compare with, fixed at the top; one tick opens the comparison. */
   protected readonly compareId = signal<number | null>(null);
   protected readonly pinned = signal<GarminActivity | null>(null);
+  /** Why the fixed activity is not shown: still loading, not found, or an error's message. */
+  protected readonly pinnedProblem = signal<string | null>(null);
   protected readonly pair = computed(() => {
     const [x, y] = this.picked();
     return x && y ? compareQuery(x, y) : null;
@@ -247,30 +249,36 @@ export class Activities {
   }
 
   private readCompare(value: string | null): void {
-    const id = value === null ? NaN : Number(value);
-    const next = Number.isSafeInteger(id) ? id : null;
+    // Only a plain positive number is an id: "", "-3" or "abc" mean no compare mode
+    const next = value !== null && /^\d+$/.test(value) && Number(value) > 0 ? Number(value) : null;
     if (next === this.compareId()) {
       return;
     }
     this.compareId.set(next);
     this.pinned.set(null);
+    this.pinnedProblem.set(null);
     if (next !== null) {
       void this.loadPinned(next);
     }
   }
 
   private async loadPinned(id: number): Promise<void> {
+    this.pinnedProblem.set('loading');
     try {
       const found = await this.api.activity(id);
       if (this.compareId() === id) {
         this.pinned.set(found?.activity ?? null);
-        if (!found) {
-          this.error.set("L'attività da confrontare non è stata trovata.");
-        }
+        this.pinnedProblem.set(found ? null : 'missing');
       }
     } catch (error) {
-      this.error.set(describeGarminError(error, 'load'));
+      if (this.compareId() === id) {
+        this.pinnedProblem.set(describeGarminError(error, 'load'));
+      }
     }
+  }
+
+  protected unpick(activity: GarminActivity): void {
+    this.picked.update((list) => list.filter((a) => a.id !== activity.id));
   }
 
   protected async more(): Promise<void> {

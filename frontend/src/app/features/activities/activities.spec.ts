@@ -394,6 +394,122 @@ describe('activities pages', () => {
     backend.match((r) => r.url.startsWith('/api/garmin/activities/'));
   });
 
+  async function openCompareMode(
+    url: string,
+    list: GarminActivity[],
+    pinned: (req: ReturnType<HttpTestingController['expectOne']>) => void,
+  ): Promise<HTMLElement> {
+    harness = await RouterTestingHarness.create();
+    void harness.navigateByUrl(url);
+    await settle(harness);
+    backend.expectOne('/api/garmin/sports').flush(SPORTS);
+    listRequest().flush(list);
+    pinned(backend.expectOne('/api/garmin/activities/5'));
+    await settle(harness);
+    return harness.routeNativeElement as HTMLElement;
+  }
+
+  it('puts a newer ticked activity as a, even in compare mode', async () => {
+    const page = await openCompareMode(
+      '/activities?compare=5',
+      [activity(9, '2026-12-01T06:30:00Z')],
+      (r) => r.flush(detail(5)),
+    );
+    tick(page, 9).click();
+    await settle(harness);
+    expect(TestBed.inject(Router).url).toBe('/activities/compare?a=9&b=5');
+    backend.match((r) => r.url.startsWith('/api/garmin/activities/'));
+  });
+
+  it('says when the activity to compare with is missing, and keeps saying it', async () => {
+    const page = await openCompareMode(
+      '/activities?compare=5',
+      [activity(3, '2026-11-01T06:30:00Z')],
+      (r) => r.flush({ detail: 'No such activity' }, { status: 404, statusText: 'Not Found' }),
+    );
+    expect(page.textContent).toContain("L'attività da confrontare non è stata trovata");
+    expect(page.textContent).not.toContain("Caricamento dell'attività da confrontare");
+
+    button(page, 'Corsa').click();
+    await settle(harness);
+    listRequest().flush([activity(3, '2026-11-01T06:30:00Z')]);
+    await settle(harness);
+    expect(page.textContent).toContain("L'attività da confrontare non è stata trovata");
+    expect(button(page, 'Annulla')).toBeDefined();
+  });
+
+  it('keeps compare mode when the filters are cleared', async () => {
+    const page = await openCompareMode(
+      '/activities?compare=5&sport=running',
+      [activity(3, '2026-11-01T06:30:00Z')],
+      (r) => r.flush(detail(5)),
+    );
+    button(page, 'Azzera filtri').click();
+    await settle(harness);
+    listRequest().flush([]);
+    await settle(harness);
+    expect(TestBed.inject(Router).url).toBe('/activities?compare=5');
+  });
+
+  it('ignores a failure of the activity to compare with once compare mode is left', async () => {
+    let pending: ReturnType<HttpTestingController['expectOne']> | undefined;
+    const page = await openCompareMode(
+      '/activities?compare=5',
+      [activity(3, '2026-11-01T06:30:00Z')],
+      (r) => (pending = r),
+    );
+    button(page, 'Annulla').click();
+    await settle(harness);
+    listRequest().flush([activity(3, '2026-11-01T06:30:00Z')]);
+    pending!.flush({ detail: 'Server error' }, { status: 500, statusText: 'Server Error' });
+    await settle(harness);
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('treats a compare value that is not an id as no compare mode', async () => {
+    for (const url of [
+      '/activities?compare=abc',
+      '/activities?compare=',
+      '/activities?compare=-3',
+    ]) {
+      harness = undefined!;
+      TestBed.resetTestingModule();
+      const [session] = provideFakeSession(USERS.active);
+      TestBed.configureTestingModule({
+        providers: [
+          session,
+          provideRouter(routes, withComponentInputBinding()),
+          provideHttpClient(),
+          provideHttpClientTesting(),
+        ],
+      });
+      backend = TestBed.inject(HttpTestingController);
+      vi.spyOn(TestBed.inject(GarminStatusStore), 'load').mockResolvedValue(undefined);
+      const page = await openList([activity(3, '2026-11-01T06:30:00Z')], url);
+      expect(page.textContent).not.toContain('Confronta con');
+      backend.verify();
+    }
+  });
+
+  it('unticks a pick that the filters hide', async () => {
+    const page = await openList([
+      activity(1, '2026-10-01T06:30:00Z'),
+      activity(2, '2026-11-01T06:30:00Z'),
+    ]);
+    tick(page, 1).click();
+    tick(page, 2).click();
+    await settle(harness);
+    button(page, 'Ciclismo').click();
+    await settle(harness);
+    listRequest().flush([activity(7, '2026-08-01T07:00:00Z', { sport: 'cycling' })]);
+    await settle(harness);
+    expect(tick(page, 7).disabled).toBe(true);
+
+    page.querySelector<HTMLButtonElement>('button[aria-label="Togli Synthetic run 1"]')!.click();
+    await settle(harness);
+    expect(tick(page, 7).disabled).toBe(false);
+  });
+
   it('leaves compare mode', async () => {
     harness = await RouterTestingHarness.create();
     void harness.navigateByUrl('/activities?compare=5');
