@@ -58,8 +58,8 @@ export class Login {
     { name: 'Ciclismo', image: '/images/sport-cycling.webp' },
     { name: 'Corsa', image: '/images/sport-running.webp' },
     { name: 'Escursionismo', image: '/images/sport-hiking.webp' },
-    { name: 'Sci di fondo', image: null },
-    { name: 'Padel', image: null },
+    { name: 'Sci di fondo', image: '/images/sport-xc-skiing.webp' },
+    { name: 'Padel', image: '/images/sport-padel.webp' },
   ];
 
   private readonly featuresSection = viewChild.required<ElementRef<HTMLElement>>('featuresSection');

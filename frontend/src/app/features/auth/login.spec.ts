@@ -50,6 +50,16 @@ describe('Login', () => {
     images.forEach((img) => expect(img.getAttribute('src')).toMatch(/^\/images\//));
   });
 
+  it('shows a photo for every example sport', async () => {
+    const tiles = [...(await render()).querySelectorAll('section li')].filter((li) =>
+      ['Ciclismo', 'Corsa', 'Escursionismo', 'Sci di fondo', 'Padel'].some((name) =>
+        li.textContent?.includes(name),
+      ),
+    );
+    expect(tiles.length).toBe(5);
+    tiles.forEach((li) => expect(li.querySelector('img')).not.toBeNull());
+  });
+
   it('shows the footer with the approval note', async () => {
     expect((await render()).querySelector('app-site-footer')?.textContent).toContain(
       'Accesso su approvazione',
