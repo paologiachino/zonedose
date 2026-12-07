@@ -1,12 +1,13 @@
 using Microsoft.Extensions.Logging;
 using Zonedose.Garmin.Api;
+using Zonedose.Garmin.Daily;
 using Zonedose.Garmin.Keys;
 using Zonedose.Garmin.Tracks;
 
 namespace Zonedose.Garmin.Activities;
 
-/// <summary>What one sync did: activities received from Garmin, how many were new, tracks stored, when it ran.</summary>
-public sealed record GarminSyncResult(int Fetched, int Added, int TracksAdded, DateTimeOffset At);
+/// <summary>What one sync did: activities received from Garmin, how many were new, tracks stored, days of health metrics saved, when it ran.</summary>
+public sealed record GarminSyncResult(int Fetched, int Added, int TracksAdded, int DaysSynced, DateTimeOffset At);
 
 /// <summary>
 /// Brings a user's activities from Garmin into Zonedose. Garmin only answers
@@ -21,11 +22,14 @@ public sealed record GarminSyncResult(int Fetched, int Added, int TracksAdded, D
 /// only a few per sync, newest first; the hourly sync catches up on the
 /// history. If Garmin stops answering, the remaining tracks wait for the next
 /// sync and the activities already synced stay.
+///
+/// Last, the daily health metrics (<see cref="GarminDailySync"/>).
 /// </summary>
 public sealed class GarminSync(
     GarminKeyStore keys,
     GarminActivityStore activities,
     GarminTrackStore tracks,
+    GarminDailySync daily,
     GarminClient garmin,
     TimeProvider time,
     ILogger<GarminSync> logger)
@@ -71,10 +75,11 @@ public sealed class GarminSync(
                 }
             }
             var tracksAdded = await SyncTracksAsync(userId, token, maxTracks, at, ct);
+            var days = await daily.SyncAsync(userId, token, at, ct);
             await keys.RecordSyncAsync(userId, at, null, keyRejected: false, ct);
-            logger.LogInformation("Garmin sync for user {UserId}: {Fetched} activities received, {Added} new, {Tracks} tracks stored",
-                userId, fetched, added, tracksAdded);
-            return new GarminSyncResult(fetched, added, tracksAdded, at);
+            logger.LogInformation("Garmin sync for user {UserId}: {Fetched} activities received, {Added} new, {Tracks} tracks stored, {Days} days of metrics",
+                userId, fetched, added, tracksAdded, days);
+            return new GarminSyncResult(fetched, added, tracksAdded, days, at);
         }
         catch (Exception exception) when (exception is GarminKeyRejectedException or GarminUnavailableException)
         {

@@ -24,7 +24,9 @@ docs: |-
   history the first time, then from the day before the latest one stored.
   Then downloads the GPS tracks of up to 10 activities, newest first (the
   hourly sync downloads up to 100). Answers `fetched` (received from
-  Garmin), `added` (new), `tracks_added` and `synced_at`.
+  Garmin), `added` (new), `tracks_added`, `days_synced` (days of health
+  metrics saved, summed over the sources: see Get daily metrics) and
+  `synced_at`.
 
   `404` no Garmin key saved, `409` Garmin refused the key (expired or
   revoked: save a new one), `502` Garmin could not be reached, `401` not

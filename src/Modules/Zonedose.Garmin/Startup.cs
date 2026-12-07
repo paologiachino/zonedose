@@ -5,6 +5,7 @@ using OrchardCore.Data.Migration;
 using OrchardCore.Modules;
 using Zonedose.Garmin.Activities;
 using Zonedose.Garmin.Api;
+using Zonedose.Garmin.Daily;
 using Zonedose.Garmin.Keys;
 using Zonedose.Garmin.Tracks;
 
@@ -22,6 +23,9 @@ public sealed class Startup : StartupBase
         services.AddSingleton<GarminKeyStore>();
         services.AddSingleton<GarminActivityStore>();
         services.AddSingleton<GarminTrackStore>();
+        services.AddDataMigration<GarminDailyMigrations>();
+        services.AddSingleton<GarminDailyStore>();
+        services.AddSingleton<GarminDailySync>();
 
         // Options so the tests can replace the network with a fake Garmin
         services.AddOptions<GarminOptions>();

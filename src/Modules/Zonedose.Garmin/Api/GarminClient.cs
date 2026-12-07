@@ -106,6 +106,35 @@ public sealed class GarminClient : IDisposable
         return bytes.Length == 0 ? null : bytes;
     }
 
+    /// <summary>
+    /// Any read of the user's data, as JSON. Null when Garmin has nothing (404,
+    /// or an empty answer).
+    /// </summary>
+    public async Task<JsonDocument?> GetJsonAsync(string token, string pathAndQuery, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, pathAndQuery);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Accept.ParseAdd("application/json");
+        using var response = await SendAsync(request, "data", ct, notFoundIsNull: true);
+        if (response is null)
+        {
+            return null;
+        }
+        var bytes = await response.Content.ReadAsByteArrayAsync(ct);
+        if (bytes.Length == 0)
+        {
+            return null;
+        }
+        try
+        {
+            return JsonDocument.Parse(bytes);
+        }
+        catch (JsonException exception)
+        {
+            throw new GarminUnavailableException("Garmin's answer could not be read", exception);
+        }
+    }
+
     private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, string what, CancellationToken ct) =>
         (await SendAsync(request, what, ct, notFoundIsNull: false))!;
 
