@@ -72,12 +72,7 @@ const LOWER_IS_BETTER = new Set(['pace_avg', 'pace_max']);
 const TIMES = new Set(['duration', 'moving']);
 
 /** Green, red or grey for one figure; grey whenever better or worse is not plain. */
-export function tone(
-  key: string,
-  a: number | null,
-  b: number | null,
-  ctx: CompareContext,
-): Tone {
+export function tone(key: string, a: number | null, b: number | null, ctx: CompareContext): Tone {
   if (!ctx.sameSport || a === null || b === null || a === b) {
     return 'neutral';
   }
@@ -111,10 +106,7 @@ export function compareContext(a: CompareSide, b: CompareSide): CompareContext {
   return {
     sameSport: da.activity.sport === db.activity.sport,
     similarDistance:
-      distA !== null &&
-      distB !== null &&
-      distB > 0 &&
-      Math.abs(distA - distB) / distB <= TOLERANCE,
+      distA !== null && distB !== null && distB > 0 && Math.abs(distA - distB) / distB <= TOLERANCE,
     effortNotWorse: bothPower
       ? notWorse(da.power.average_w, db.power.average_w)
       : notWorse(da.speed.average_mps, db.speed.average_mps),
@@ -156,7 +148,10 @@ const present = (rows: (CompareRow | null)[]): CompareRow[] =>
 const duration: Format = (v) => formatDuration(v);
 const distance: Format = (v) => formatDistance(v);
 const metres: Format = (v) => formatNumber(v, 'm');
-const plain = (digits: number): Format => (v) => formatNumber(v, '', digits);
+const plain =
+  (digits: number): Format =>
+  (v) =>
+    formatNumber(v, '', digits);
 
 /** Durations, distance, elevation, calories, Training Effect and load. */
 export function summaryRows(a: CompareSide, b: CompareSide): CompareRow[] {
@@ -315,15 +310,29 @@ export function rangeRows(a: CompareSide, b: CompareSide): CompareRow[] {
   return present([
     ...rangeOf('hr', 'Frequenza cardiaca', sa.hr, sb.hr, bpm, ctx, ['min', 'avg', 'max']),
     ...(pace
-      ? rangeOf('pace', 'Passo', sa.pace, sb.pace, (v) => `${formatDuration(v)} /km`, ctx, ['avg', 'max'], {
-          min: 'minimo',
-          avg: 'medio',
-          max: 'migliore',
-        })
-      : rangeOf('speed', 'Velocità', sa.speed, sb.speed, (v) => formatNumber(v * 3.6, 'km/h', 1), ctx, [
-          'avg',
-          'max',
-        ])),
+      ? rangeOf(
+          'pace',
+          'Passo',
+          sa.pace,
+          sb.pace,
+          (v) => `${formatDuration(v)} /km`,
+          ctx,
+          ['avg', 'max'],
+          {
+            min: 'minimo',
+            avg: 'medio',
+            max: 'migliore',
+          },
+        )
+      : rangeOf(
+          'speed',
+          'Velocità',
+          sa.speed,
+          sb.speed,
+          (v) => formatNumber(v * 3.6, 'km/h', 1),
+          ctx,
+          ['avg', 'max'],
+        )),
     ...rangeOf('power', 'Potenza', sa.power, sb.power, watts, ctx, ['avg']),
     row('power_np', 'Potenza normalizzata', sa.normalized, sb.normalized, watts, ctx),
     ...rangeOf('power', 'Potenza', sa.power, sb.power, watts, ctx, ['max']),

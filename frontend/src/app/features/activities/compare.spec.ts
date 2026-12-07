@@ -192,9 +192,9 @@ describe('compareContext', () => {
   });
 
   it('knows when the sports differ', () => {
-    expect(
-      compareContext(side(detail(2, 'running')), side(detail(1, 'cycling'))).sameSport,
-    ).toBe(false);
+    expect(compareContext(side(detail(2, 'running')), side(detail(1, 'cycling'))).sameSport).toBe(
+      false,
+    );
   });
 });
 
@@ -312,6 +312,8 @@ describe('overlayCharts', () => {
   });
 
   it('is empty when the newer activity has no track', () => {
-    expect(overlayCharts(side(detail(2, 'running')), side(detail(1, 'running'), track(1, [1])))).toEqual([]);
+    expect(
+      overlayCharts(side(detail(2, 'running')), side(detail(1, 'running'), track(1, [1]))),
+    ).toEqual([]);
   });
 });

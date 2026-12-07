@@ -1,0 +1,177 @@
+<main class="mx-auto flex max-w-5xl flex-col gap-6 p-6">
+  <app-page-header [trail]="['Allenamento', 'Attività', 'Confronto']" heading="Confronto">
+    @if (sides()) {
+      <a
+        routerLink="/activities/compare"
+        [queryParams]="{ a: b(), b: a() }"
+        class="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50"
+        >Scambia</a
+      >
+    }
+  </app-page-header>
+
+  @if (error(); as message) {
+    <p role="alert" class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+      {{ message }}
+    </p>
+  }
+
+  @if (sameActivity()) {
+    <p class="text-slate-600">
+      Scegli due attività diverse da confrontare.
+      <a routerLink="/activities" class="text-indigo-700 underline">Torna alle attività</a>
+    </p>
+  } @else if (loading()) {
+    <p class="text-slate-500">Caricamento…</p>
+  } @else if (sides(); as s) {
+    <div class="grid gap-3 sm:grid-cols-2">
+      @for (side of s; track side.detail.activity.id; let i = $index) {
+        <a
+          [routerLink]="['/activities', side.detail.activity.id]"
+          class="rounded-md border border-slate-200 bg-white p-3 hover:bg-slate-50"
+        >
+          <span
+            class="mb-1 inline-block h-0.5 w-6"
+            [class.bg-indigo-600]="i === 0"
+            [class.bg-orange-500]="i === 1"
+          ></span>
+          <span class="block font-medium">{{ side.detail.activity.name ?? 'Attività' }}</span>
+          <span class="block text-sm text-slate-600">
+            {{ side.detail.activity.start_time | date: 'EEEE d MMMM y, HH:mm' }} ·
+            {{ sportLabels[side.detail.activity.sport] }}
+          </span>
+        </a>
+      }
+    </div>
+
+    @if (!context()?.sameSport) {
+      <p class="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+        Sport diversi: i valori non sono colorati.
+      </p>
+    }
+
+    @for (
+      table of [
+        { id: 'summary', title: 'Riepilogo', rows: summary() },
+        { id: 'ranges', title: 'Valori minimi, medi, massimi', rows: ranges() },
+      ];
+      track table.id
+    ) {
+      @if (table.rows.length > 0) {
+        <section [attr.aria-labelledby]="table.id + '-title'" class="flex flex-col gap-2">
+          <h2 [id]="table.id + '-title'" class="text-lg font-semibold">{{ table.title }}</h2>
+          <div class="overflow-x-auto rounded-md border border-slate-200 bg-white">
+            <table class="w-full text-sm">
+              <thead class="text-left text-xs text-slate-500">
+                <tr>
+                  <th class="p-2 font-normal"></th>
+                  <th class="p-2 font-normal">{{ labels()[0] }}</th>
+                  <th class="p-2 font-normal">{{ labels()[1] }}</th>
+                  <th class="p-2 text-right font-normal">Differenza</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (r of table.rows; track r.key) {
+                  <tr class="border-t border-slate-100">
+                    <th class="p-2 text-left font-normal text-slate-600">{{ r.label }}</th>
+                    <td class="p-2 tabular-nums">{{ r.a }}</td>
+                    <td class="p-2 tabular-nums">{{ r.b }}</td>
+                    <td class="p-2 text-right tabular-nums {{ tones[r.tone] }}">{{ r.delta }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      }
+    }
+
+    @if (zones().length > 0) {
+      <section aria-labelledby="zones-title" class="flex flex-col gap-2">
+        <h2 id="zones-title" class="text-lg font-semibold">Tempo nelle zone</h2>
+        <div class="grid gap-4 sm:grid-cols-2">
+          @for (group of zones(); track group.title) {
+            @if (group.rows; as rows) {
+              <div class="rounded-md border border-slate-200 bg-white p-3">
+                <h3 class="mb-2 text-sm font-medium">{{ group.title }}</h3>
+                <ul class="flex flex-col gap-2">
+                  @for (z of rows; track z.zone) {
+                    <li class="grid grid-cols-[2.5rem_1fr_5rem] items-center gap-2 text-sm">
+                      <span class="text-slate-600">Z{{ z.zone }}</span>
+                      <span class="flex flex-col gap-0.5">
+                        <span
+                          class="block h-2 rounded bg-indigo-600"
+                          [style.width.%]="share(z.a, rows)"
+                          [attr.title]="duration(z.a)"
+                        ></span>
+                        <span
+                          class="block h-2 rounded bg-orange-500"
+                          [style.width.%]="share(z.b, rows)"
+                          [attr.title]="duration(z.b)"
+                        ></span>
+                      </span>
+                      <span class="text-right tabular-nums text-slate-500">
+                        {{ signedDuration(z.delta) }}
+                      </span>
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+          }
+        </div>
+      </section>
+    }
+
+    @if (curve().length > 0) {
+      <section aria-labelledby="curve-title" class="flex flex-col gap-2">
+        <h2 id="curve-title" class="text-lg font-semibold">Curva di potenza</h2>
+        <div class="overflow-x-auto rounded-md border border-slate-200 bg-white">
+          <table class="w-full text-sm">
+            <thead class="text-left text-xs text-slate-500">
+              <tr>
+                <th class="p-2 font-normal">Durata</th>
+                <th class="p-2 font-normal">{{ labels()[0] }}</th>
+                <th class="p-2 font-normal">{{ labels()[1] }}</th>
+                <th class="p-2 text-right font-normal">Differenza</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (p of curve(); track p.seconds) {
+                <tr class="border-t border-slate-100">
+                  <th class="p-2 text-left font-normal text-slate-600">{{ span(p.seconds) }}</th>
+                  <td class="p-2 tabular-nums">{{ watts(p.a) }}</td>
+                  <td class="p-2 tabular-nums">{{ watts(p.b) }}</td>
+                  <td class="p-2 text-right tabular-nums {{ tones[p.tone] }}">
+                    {{ signedWatts(p.delta) }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+
+    @if (charts().length > 0) {
+      <section aria-labelledby="charts-title" class="flex flex-col gap-2">
+        <h2 id="charts-title" class="text-lg font-semibold">Grafici</h2>
+        <div class="grid gap-3 md:grid-cols-2">
+          @for (c of charts(); track c.key) {
+            <app-line-chart
+              [axis]="c.a.axis"
+              [series]="c.a.series"
+              [firstLabel]="labels()[0]"
+              [second]="c.b ? { axis: c.b.axis, series: c.b.series, label: labels()[1] } : null"
+            />
+          }
+        </div>
+      </section>
+    }
+  } @else {
+    <p class="text-slate-600">
+      Attività non trovata.
+      <a routerLink="/activities" class="text-indigo-700 underline">Torna alle attività</a>
+    </p>
+  }
+</main>
