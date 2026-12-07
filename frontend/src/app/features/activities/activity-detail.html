@@ -1,20 +1,5 @@
-<main class="mx-auto flex max-w-5xl flex-col gap-4 p-6">
+<main class="mx-auto flex max-w-5xl flex-col gap-6 p-6">
   <a routerLink="/activities" class="text-sm text-indigo-700 hover:underline">← Attività</a>
-
-  @if (activity(); as a) {
-    <div>
-      <h1 class="text-2xl font-semibold">{{ a.name || typeLabel(a.type) }}</h1>
-      <p class="text-slate-600">
-        {{ a.start_time | date: 'EEEE d MMMM y, HH:mm' }} · {{ typeLabel(a.type) }}
-      </p>
-    </div>
-  } @else if (track(); as t) {
-    <h1 class="text-2xl font-semibold">
-      Attività del {{ t.started_at | date: 'd MMMM y, HH:mm' }}
-    </h1>
-  } @else {
-    <h1 class="text-2xl font-semibold">Attività</h1>
-  }
 
   @if (error(); as message) {
     <p role="alert" class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
@@ -23,33 +8,150 @@
   }
 
   @if (loading()) {
-    <p class="text-slate-500">Caricamento del percorso…</p>
-  } @else if (track(); as t) {
-    @if (figures(); as f) {
-      <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <p class="text-slate-500">Caricamento…</p>
+  } @else if (detail(); as d) {
+    <div>
+      <p>
+        <span class="rounded px-1.5 py-0.5 text-xs {{ sportBadges[d.activity.sport] }}">
+          {{ sportLabels[d.activity.sport] }}
+        </span>
+      </p>
+      <h1 class="mt-1 text-2xl font-semibold">
+        {{ d.activity.name || typeLabel(d.activity.type) }}
+      </h1>
+      <p class="text-slate-600">
+        {{ d.activity.start_time | date: 'EEEE d MMMM y, HH:mm' }} ·
+        {{ typeLabel(d.activity.type) }}
+      </p>
+    </div>
+
+    <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      @for (f of main(); track f.label) {
         <div class="rounded-md border border-slate-200 bg-white p-3">
-          <dt class="text-xs text-slate-500">Distanza</dt>
-          <dd class="text-lg font-medium">{{ f.distance }}</dd>
+          <dt class="text-xs text-slate-500">{{ f.label }}</dt>
+          <dd class="text-lg font-medium">{{ f.value }}</dd>
         </div>
-        <div class="rounded-md border border-slate-200 bg-white p-3">
-          <dt class="text-xs text-slate-500">Durata</dt>
-          <dd class="text-lg font-medium">{{ f.duration }}</dd>
-        </div>
-        <div class="rounded-md border border-slate-200 bg-white p-3">
-          <dt class="text-xs text-slate-500">Passo medio</dt>
-          <dd class="text-lg font-medium">{{ f.pace }}</dd>
-        </div>
-        <div class="rounded-md border border-slate-200 bg-white p-3">
-          <dt class="text-xs text-slate-500">Frequenza cardiaca media</dt>
-          <dd class="text-lg font-medium">{{ f.heartRate }}</dd>
-        </div>
-      </dl>
+      }
+    </dl>
+
+    @if (training().length > 0) {
+      <section aria-labelledby="training-title" class="flex flex-col gap-2">
+        <h2 id="training-title" class="text-lg font-semibold">Allenamento</h2>
+        <dl class="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          @for (f of training(); track f.label) {
+            <div class="rounded-md border border-slate-200 bg-white p-3">
+              <dt class="text-xs text-slate-500">{{ f.label }}</dt>
+              <dd class="text-lg font-medium">{{ f.value }}</dd>
+            </div>
+          }
+        </dl>
+      </section>
     }
-    <app-track-map [coordinates]="t.coordinates" />
+
+    @if (heartRateZones() || powerZones()) {
+      <section aria-labelledby="zones-title" class="flex flex-col gap-2">
+        <h2 id="zones-title" class="text-lg font-semibold">Tempo nelle zone</h2>
+        <div class="grid gap-4 sm:grid-cols-2">
+          @for (
+            group of [
+              { title: 'Frequenza cardiaca', zones: heartRateZones() },
+              { title: 'Potenza', zones: powerZones() },
+            ];
+            track group.title
+          ) {
+            @if (group.zones; as list) {
+              <div class="rounded-md border border-slate-200 bg-white p-3">
+                <h3 class="mb-2 text-sm font-medium">{{ group.title }}</h3>
+                <ul class="flex flex-col gap-1">
+                  @for (z of list; track z.zone) {
+                    <li class="grid grid-cols-[3rem_1fr_6rem] items-center gap-2 text-sm">
+                      <span class="text-slate-600">Z{{ z.zone }}</span>
+                      <span class="h-3 rounded bg-slate-100">
+                        <span
+                          class="block h-3 rounded bg-indigo-500"
+                          [style.width.%]="z.percent"
+                        ></span>
+                      </span>
+                      <span class="text-right tabular-nums">
+                        {{ duration(z.seconds) }} · {{ z.percent.toFixed(0) }}%
+                      </span>
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+          }
+        </div>
+      </section>
+    }
+
+    @if (power().length > 0) {
+      <section aria-labelledby="power-title" class="flex flex-col gap-2">
+        <h2 id="power-title" class="text-lg font-semibold">Potenza</h2>
+        <dl class="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          @for (f of power(); track f.label) {
+            <div class="rounded-md border border-slate-200 bg-white p-3">
+              <dt class="text-xs text-slate-500">{{ f.label }}</dt>
+              <dd class="text-lg font-medium">{{ f.value }}</dd>
+            </div>
+          }
+        </dl>
+        @if (powerCurve().length > 0) {
+          <table class="w-full max-w-md text-sm">
+            <caption class="text-left text-sm text-slate-600">
+              Miglior potenza media per durata
+            </caption>
+            <tbody>
+              @for (p of powerCurve(); track p.seconds) {
+                <tr class="border-b border-slate-100">
+                  <th scope="row" class="py-1 text-left font-normal text-slate-600">
+                    {{ span(p.seconds) }}
+                  </th>
+                  <td class="py-1 text-right tabular-nums">{{ p.watts }} W</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      </section>
+    }
+
+    @if (form().length > 0) {
+      <section aria-labelledby="form-title" class="flex flex-col gap-2">
+        <h2 id="form-title" class="text-lg font-semibold">Cadenza e tecnica</h2>
+        <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          @for (f of form(); track f.label) {
+            <div class="rounded-md border border-slate-200 bg-white p-3">
+              <dt class="text-xs text-slate-500">{{ f.label }}</dt>
+              <dd class="text-lg font-medium">{{ f.value }}</dd>
+            </div>
+          }
+        </dl>
+      </section>
+    }
+
+    @if (track(); as t) {
+      <section aria-labelledby="track-title" class="flex flex-col gap-2">
+        <h2 id="track-title" class="text-lg font-semibold">Percorso</h2>
+        <app-track-map [coordinates]="t.coordinates" />
+        @if (charts(); as c) {
+          <div class="grid gap-3 sm:grid-cols-2">
+            @for (s of c.series; track s.key) {
+              <app-line-chart [axis]="c.axis" [series]="s" />
+            }
+          </div>
+        }
+      </section>
+    } @else {
+      <p class="text-slate-600">
+        Nessun percorso GPS per questa attività: è al chiuso, oppure la traccia non è ancora stata
+        scaricata (arriva con le prossime sincronizzazioni).
+      </p>
+    }
   } @else if (!error()) {
+    <h1 class="text-2xl font-semibold">Attività non trovata</h1>
     <p class="text-slate-600">
-      Nessun percorso GPS per questa attività: è al chiuso, oppure la traccia non è ancora stata
-      scaricata (arriva con le prossime sincronizzazioni).
+      Non c'è un'attività con questo indirizzo: forse è stata cancellata su Garmin.
     </p>
   }
 </main>

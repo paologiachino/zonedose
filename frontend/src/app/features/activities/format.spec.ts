@@ -1,11 +1,40 @@
+import { GarminTrack } from '../garmin/garmin.service';
+import { toFilter } from './activities';
 import {
   activityTypeLabel,
   average,
   formatDistance,
   formatDuration,
   formatPace,
+  formatPaceFromSpeed,
+  formatSpan,
+  formatSpeed,
+  sampleIndexes,
+  trackCharts,
   trackLength,
+  trainingEffectLabel,
+  zones,
 } from './format';
+import { linePath } from './line-chart';
+
+/** A synthetic track of four points, one every 10 s, about 33 m apart. */
+const TRACK: GarminTrack = {
+  activity_id: 1,
+  started_at: '2026-11-01T06:30:00Z',
+  coordinates: [
+    [7.68, 45.07],
+    [7.6803, 45.0703],
+    [7.6806, 45.0706],
+    [7.6809, 45.0709],
+  ],
+  seconds: [0, 10, 20, 30],
+  altitude_m: [240, 241, null, 243],
+  heart_rate: [140, 145, 150, 155],
+  distance_m: [0, 33, 66, 100],
+  speed_mps: [3.3, 3.3, 0.5, 3.4],
+  power_w: [null, null, null, null],
+  cadence_rpm: [85, 86, 0, 87.5],
+};
 
 describe('format', () => {
   it('writes distances in km with an Italian comma, metres below 1 km', () => {
@@ -45,5 +74,87 @@ describe('format', () => {
   it('averages what was recorded, skipping gaps', () => {
     expect(average([140, null, 150])).toBe(145);
     expect(average([null, null])).toBeNull();
+  });
+
+  it('writes speed in km/h and pace from a speed', () => {
+    expect(formatSpeed(3.33)).toBe('12,0 km/h');
+    expect(formatSpeed(null)).toBe('—');
+    expect(formatPaceFromSpeed(3.3333333)).toBe('5:00 /km');
+    expect(formatPaceFromSpeed(0)).toBe('—');
+  });
+
+  it('names Training Effect benefits and power curve spans in Italian', () => {
+    expect(trainingEffectLabel('LACTATE_THRESHOLD')).toBe('Soglia del lattato');
+    expect(trainingEffectLabel('SOMETHING_NEW')).toBe('something new');
+    expect(trainingEffectLabel(null)).toBe('—');
+    expect([5, 60, 1200, 3600].map(formatSpan)).toEqual(['5 s', '1 min', '20 min', '1 h']);
+  });
+
+  it('turns seconds in zone into shares, and nothing into null', () => {
+    expect(zones([300, 900, null, 300, 0])).toEqual([
+      { zone: 1, seconds: 300, percent: 20 },
+      { zone: 2, seconds: 900, percent: 60 },
+      { zone: 3, seconds: 0, percent: 0 },
+      { zone: 4, seconds: 300, percent: 20 },
+      { zone: 5, seconds: 0, percent: 0 },
+    ]);
+    expect(zones([null, null])).toBeNull();
+    expect(zones(null)).toBeNull();
+  });
+
+  it('samples long tracks evenly, keeping the first and last point', () => {
+    expect(sampleIndexes(5, 10)).toEqual([0, 1, 2, 3, 4]);
+    expect(sampleIndexes(101, 5)).toEqual([0, 25, 50, 75, 100]);
+  });
+
+  it('charts a run by distance: pace without the stops, cadence in steps, no empty power', () => {
+    const { axis, series } = trackCharts(TRACK, 'running');
+
+    expect(axis.label).toBe('km');
+    expect(axis.values).toEqual([0, 0.033, 0.066, 0.1]);
+    expect(series.map((s) => s.key)).toEqual(['heart_rate', 'pace', 'cadence', 'altitude']);
+    const pace = series.find((s) => s.key === 'pace')!;
+    expect(pace.inverted).toBe(true);
+    expect(pace.values[2]).toBeNull(); // 0.5 m/s: standing more than moving
+    expect(pace.format(300)).toBe('5:00 /km');
+    expect(series.find((s) => s.key === 'cadence')!.values).toEqual([170, 172, 0, 175]);
+  });
+
+  it('charts a ride by time when the watch gave no distance, with speed and cadence in rpm', () => {
+    const ride = { ...TRACK, distance_m: [0, null, 66, 100] };
+    const { axis, series } = trackCharts(ride, 'cycling');
+
+    expect(axis.label).toBe('min');
+    expect(axis.format(axis.values.at(-1)!)).toBe('0:30');
+    expect(series.find((s) => s.key === 'speed')!.values[0]).toBeCloseTo(11.88);
+    expect(series.find((s) => s.key === 'cadence')!.format(85)).toBe('85 rpm');
+  });
+
+  it('draws a line with a new segment after each gap, pace upside down', () => {
+    const xs = [0, 1, 2, 3];
+    const bounds = { min: 0, max: 10 };
+    expect(linePath(xs, { values: [0, 10, null, 5], inverted: false }, bounds)).toBe(
+      'M0.0 136.0L200.0 4.0M600.0 70.0',
+    );
+    expect(linePath(xs, { values: [0, null, null, 10], inverted: true }, bounds)).toBe(
+      'M0.0 4.0M600.0 136.0',
+    );
+    expect(linePath(xs, { values: [null], inverted: false }, null)).toBe('');
+  });
+
+  it('turns the chosen period into dates counted back from today', () => {
+    const today = new Date(2026, 11, 7);
+    const none = { q: '', sport: '' as const, type: '', period: '' as const, from: '', to: '' };
+
+    expect(toFilter(none, today)).toEqual({});
+    expect(toFilter({ ...none, q: '  lungo ', sport: 'running', period: '7d' }, today)).toEqual({
+      q: 'lungo',
+      sport: 'running',
+      from: '2026-12-01',
+    });
+    expect(toFilter({ ...none, period: 'year' }, today)).toEqual({ from: '2026-01-01' });
+    expect(
+      toFilter({ ...none, period: 'custom', from: '2026-03-01', to: '2026-03-31' }, today),
+    ).toEqual({ from: '2026-03-01', to: '2026-03-31' });
   });
 });

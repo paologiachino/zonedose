@@ -1,5 +1,7 @@
 /** Formatting and simple measures for activities and tracks, kept pure for the tests. */
 
+import type { GarminTrack, Sport } from '../garmin/garmin.service';
+
 /** 10512 m -> "10,51 km"; short distances in metres. */
 export function formatDistance(meters: number | null): string {
   if (meters === null) {
@@ -81,4 +83,215 @@ export function average(values: readonly (number | null)[]): number | null {
   return present.length === 0
     ? null
     : Math.round(present.reduce((a, b) => a + b, 0) / present.length);
+}
+
+/** Zonedose's sport categories, as the list shows them. */
+export const SPORT_LABELS: Record<Sport, string> = {
+  running: 'Corsa',
+  cycling: 'Ciclismo',
+  swimming: 'Nuoto',
+  walking: 'Camminata ed escursionismo',
+  fitness: 'Palestra e fitness',
+  water: "Sport d'acqua",
+  winter: 'Sport invernali',
+  other: 'Altro',
+};
+
+/** Badge colours of each sport (Tailwind classes, spelled out so the build keeps them). */
+export const SPORT_BADGES: Record<Sport, string> = {
+  running: 'bg-orange-100 text-orange-800',
+  cycling: 'bg-sky-100 text-sky-800',
+  swimming: 'bg-cyan-100 text-cyan-800',
+  walking: 'bg-lime-100 text-lime-800',
+  fitness: 'bg-violet-100 text-violet-800',
+  water: 'bg-teal-100 text-teal-800',
+  winter: 'bg-slate-200 text-slate-800',
+  other: 'bg-slate-100 text-slate-700',
+};
+
+/** Sports where pace (min/km) says more than speed (km/h). */
+export function usesPace(sport: Sport | undefined): boolean {
+  return sport === 'running' || sport === 'walking';
+}
+
+/** 3.33 m/s -> "12,0 km/h". */
+export function formatSpeed(metersPerSecond: number | null): string {
+  if (metersPerSecond === null || metersPerSecond <= 0) {
+    return '—';
+  }
+  return `${(metersPerSecond * 3.6).toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km/h`;
+}
+
+/** 3.33 m/s -> "5:00 /km". */
+export function formatPaceFromSpeed(metersPerSecond: number | null): string {
+  return metersPerSecond === null || metersPerSecond <= 0
+    ? '—'
+    : formatPace(1000 / metersPerSecond, 1000);
+}
+
+/** A number with its unit, Italian style, or a dash when missing. */
+export function formatNumber(value: number | null, unit = '', digits = 0): string {
+  if (value === null) {
+    return '—';
+  }
+  const text = value.toLocaleString('it-IT', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+  return unit ? `${text} ${unit}` : text;
+}
+
+/** Garmin's Training Effect labels, in Italian. */
+const EFFECT_LABELS: Record<string, string> = {
+  RECOVERY: 'Recupero',
+  BASE: 'Base',
+  TEMPO: 'Tempo',
+  LACTATE_THRESHOLD: 'Soglia del lattato',
+  VO2MAX: 'VO2 max',
+  ANAEROBIC_CAPACITY: 'Capacità anaerobica',
+  SPEED: 'Velocità',
+  NO_BENEFIT: 'Nessun beneficio',
+};
+
+export function trainingEffectLabel(label: string | null): string {
+  if (!label) {
+    return '—';
+  }
+  return EFFECT_LABELS[label] ?? label.replaceAll('_', ' ').toLowerCase();
+}
+
+/** One zone: its number, time in it and share of the time in all zones. */
+export interface Zone {
+  zone: number;
+  seconds: number;
+  percent: number;
+}
+
+/** Seconds in each zone as bars; null when Garmin counted none. */
+export function zones(seconds: readonly (number | null)[] | null): Zone[] | null {
+  if (!seconds) {
+    return null;
+  }
+  const values = seconds.map((s) => s ?? 0);
+  const total = values.reduce((a, b) => a + b, 0);
+  if (total <= 0) {
+    return null;
+  }
+  return values.map((s, i) => ({ zone: i + 1, seconds: s, percent: (s / total) * 100 }));
+}
+
+/** 5 -> "5 s", 60 -> "1 min", 1200 -> "20 min", 3600 -> "1 h". */
+export function formatSpan(seconds: number): string {
+  if (seconds < 60) {
+    return `${seconds} s`;
+  }
+  if (seconds < 3600) {
+    return `${seconds / 60} min`;
+  }
+  return `${seconds / 3600} h`;
+}
+
+/** A line of a chart along the activity: one value per point, null where missing. */
+export interface Series {
+  key: 'heart_rate' | 'pace' | 'speed' | 'power' | 'cadence' | 'altitude';
+  label: string;
+  values: (number | null)[];
+  /** How a value reads (axis labels). */
+  format: (value: number) => string;
+  /** Lower is better and drawn higher (pace). */
+  inverted: boolean;
+}
+
+/** The x axis of the charts: kilometres when the watch measured distance, else minutes. */
+export interface Axis {
+  values: number[];
+  label: string;
+  format: (value: number) => string;
+}
+
+/** At most this many points per chart: more adds nothing on a screen. */
+export const MAX_CHART_POINTS = 600;
+
+/** Every n-th index so that at most `max` remain, the last one included. */
+export function sampleIndexes(length: number, max = MAX_CHART_POINTS): number[] {
+  if (length <= max) {
+    return Array.from({ length }, (_, i) => i);
+  }
+  const step = (length - 1) / (max - 1);
+  return Array.from({ length: max }, (_, i) => Math.round(i * step));
+}
+
+/**
+ * The charts of a track: what the watch measured, sampled for the screen.
+ * Running cadence is doubled to steps per minute, as Garmin Connect shows it;
+ * pace slower than 20 min/km (standing still) is left out.
+ */
+export function trackCharts(
+  track: GarminTrack,
+  sport: Sport | undefined,
+): { axis: Axis; series: Series[] } {
+  const picked = sampleIndexes(track.seconds.length);
+  const pick = <T>(values: readonly T[]) => picked.map((i) => values[i] ?? null);
+  const distances = pick(track.distance_m ?? []);
+  const byDistance = distances.length > 0 && distances.every((d) => d !== null);
+  const axis: Axis = byDistance
+    ? {
+        values: distances.map((d) => (d as number) / 1000),
+        label: 'km',
+        format: (v) => formatNumber(v, 'km', 1),
+      }
+    : {
+        values: pick(track.seconds).map((s) => (s ?? 0) / 60),
+        label: 'min',
+        format: (v) => formatDuration(v * 60),
+      };
+  const speeds = pick(track.speed_mps ?? []);
+  const steps = sport === 'running' || sport === 'walking' ? 2 : 1;
+  const candidates: Series[] = [
+    {
+      key: 'heart_rate',
+      label: 'Frequenza cardiaca',
+      values: pick(track.heart_rate),
+      format: (v) => `${Math.round(v)} bpm`,
+      inverted: false,
+    },
+    usesPace(sport)
+      ? {
+          key: 'pace',
+          label: 'Passo',
+          values: speeds.map((v) => (v !== null && v > 1000 / 1200 ? 1000 / v : null)),
+          format: (v) => `${formatDuration(v)} /km`,
+          inverted: true,
+        }
+      : {
+          key: 'speed',
+          label: 'Velocità',
+          values: speeds.map((v) => (v === null ? null : v * 3.6)),
+          format: (v) => `${formatNumber(v, 'km/h', 1)}`,
+          inverted: false,
+        },
+    {
+      key: 'power',
+      label: 'Potenza',
+      values: pick(track.power_w ?? []),
+      format: (v) => `${Math.round(v)} W`,
+      inverted: false,
+    },
+    {
+      key: 'cadence',
+      label: 'Cadenza',
+      values: pick(track.cadence_rpm ?? []).map((v) => (v === null ? null : v * steps)),
+      format: (v) => `${Math.round(v)} ${steps === 2 ? 'passi/min' : 'rpm'}`,
+      inverted: false,
+    },
+    {
+      key: 'altitude',
+      label: 'Quota',
+      values: pick(track.altitude_m),
+      format: (v) => `${Math.round(v)} m`,
+      inverted: false,
+    },
+  ];
+  // A chart with nothing to draw (no power meter, say) is left out
+  return { axis, series: candidates.filter((s) => s.values.some((v) => v !== null)) };
 }

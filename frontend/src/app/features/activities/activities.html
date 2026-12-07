@@ -4,6 +4,117 @@
     <a routerLink="/garmin" class="text-sm text-indigo-700 hover:underline">Collegamento Garmin</a>
   </div>
 
+  @if (sports().length > 0) {
+    <section
+      aria-label="Filtri"
+      class="flex flex-col gap-3 rounded-md border border-slate-200 bg-white p-4"
+    >
+      <div class="flex flex-wrap gap-2" role="group" aria-label="Sport">
+        <button
+          type="button"
+          class="rounded-full border px-3 py-1 text-sm"
+          [class.border-indigo-600]="!query().sport"
+          [class.bg-indigo-50]="!query().sport"
+          [class.border-slate-300]="query().sport"
+          [attr.aria-pressed]="!query().sport"
+          (click)="chooseSport('')"
+        >
+          Tutti <span class="text-slate-500">{{ total() }}</span>
+        </button>
+        @for (s of sports(); track s.sport) {
+          <button
+            type="button"
+            class="rounded-full border px-3 py-1 text-sm"
+            [class.border-indigo-600]="query().sport === s.sport"
+            [class.bg-indigo-50]="query().sport === s.sport"
+            [class.border-slate-300]="query().sport !== s.sport"
+            [attr.aria-pressed]="query().sport === s.sport"
+            (click)="chooseSport(s.sport)"
+          >
+            {{ sportLabels[s.sport] }} <span class="text-slate-500">{{ s.count }}</span>
+          </button>
+        }
+      </div>
+
+      <div class="flex flex-wrap items-end gap-3">
+        <label class="flex grow flex-col gap-1 text-sm">
+          <span class="text-slate-600">Cerca nel titolo</span>
+          <input
+            id="activity-search"
+            type="search"
+            class="rounded-md border border-slate-300 px-2 py-1.5"
+            placeholder="Es. lungo, ripetute, Superga"
+            maxlength="100"
+            [value]="query().q"
+            (input)="search($any($event.target).value)"
+          />
+        </label>
+        @if (types().length > 0) {
+          <label class="flex flex-col gap-1 text-sm">
+            <span class="text-slate-600">Tipo</span>
+            <select
+              id="activity-type"
+              class="rounded-md border border-slate-300 px-2 py-1.5"
+              (change)="change({ type: $any($event.target).value })"
+            >
+              <option value="" [selected]="!query().type">Tutti</option>
+              @for (t of types(); track t.type) {
+                <option [value]="t.type" [selected]="query().type === t.type">
+                  {{ typeLabel(t.type) }} ({{ t.count }})
+                </option>
+              }
+            </select>
+          </label>
+        }
+        <label class="flex flex-col gap-1 text-sm">
+          <span class="text-slate-600">Periodo</span>
+          <select
+            id="activity-period"
+            class="rounded-md border border-slate-300 px-2 py-1.5"
+            (change)="change({ period: $any($event.target).value })"
+          >
+            @for (p of periods; track p.key) {
+              <option [value]="p.key" [selected]="query().period === p.key">{{ p.label }}</option>
+            }
+          </select>
+        </label>
+        @if (query().period === 'custom') {
+          <label class="flex flex-col gap-1 text-sm">
+            <span class="text-slate-600">Dal</span>
+            <input
+              id="activity-from"
+              type="date"
+              class="rounded-md border border-slate-300 px-2 py-1.5"
+              [value]="query().from"
+              [max]="query().to || null"
+              (change)="change({ from: $any($event.target).value })"
+            />
+          </label>
+          <label class="flex flex-col gap-1 text-sm">
+            <span class="text-slate-600">Al</span>
+            <input
+              id="activity-to"
+              type="date"
+              class="rounded-md border border-slate-300 px-2 py-1.5"
+              [value]="query().to"
+              [min]="query().from || null"
+              (change)="change({ to: $any($event.target).value })"
+            />
+          </label>
+        }
+        @if (filtered()) {
+          <button
+            type="button"
+            class="py-1.5 text-sm text-indigo-700 hover:underline"
+            (click)="clear()"
+          >
+            Azzera filtri
+          </button>
+        }
+      </div>
+    </section>
+  }
+
   @if (error(); as message) {
     <p role="alert" class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
       {{ message }}
@@ -12,6 +123,8 @@
 
   @if (loading()) {
     <p class="text-slate-500">Caricamento…</p>
+  } @else if (activities().length === 0 && filtered()) {
+    <p class="text-slate-600">Nessuna attività con questi filtri.</p>
   } @else if (activities().length === 0) {
     <p class="text-slate-600">
       Ancora nessuna attività.
@@ -24,11 +137,15 @@
         <li>
           <a
             [routerLink]="['/activities', a.id]"
-            [state]="{ activity: a }"
             class="flex flex-col gap-1 p-4 hover:bg-slate-50 sm:flex-row sm:items-center sm:justify-between"
           >
             <div class="min-w-0">
-              <p class="truncate font-medium">{{ a.name || typeLabel(a.type) }}</p>
+              <p class="flex items-center gap-2">
+                <span class="rounded px-1.5 py-0.5 text-xs {{ sportBadges[a.sport] }}">{{
+                  sportLabels[a.sport]
+                }}</span>
+                <span class="truncate font-medium">{{ a.name || typeLabel(a.type) }}</span>
+              </p>
               <p class="text-sm text-slate-600">
                 {{ a.start_time | date: 'EEE d MMM y, HH:mm' }} · {{ typeLabel(a.type) }}
                 @if (a.has_track) {
@@ -45,11 +162,18 @@
                 <dt class="sr-only">Durata</dt>
                 <dd>{{ duration(a.duration_s) }}</dd>
               </div>
-              @if (a.type?.includes('running')) {
-                <div>
-                  <dt class="sr-only">Passo</dt>
-                  <dd>{{ pace(a.duration_s, a.distance_m) }}</dd>
-                </div>
+              @if (a.distance_m && a.duration_s) {
+                @if (usesPace(a.sport)) {
+                  <div>
+                    <dt class="sr-only">Passo</dt>
+                    <dd>{{ pace(a.duration_s, a.distance_m) }}</dd>
+                  </div>
+                } @else if (a.sport === 'cycling') {
+                  <div>
+                    <dt class="sr-only">Velocità media</dt>
+                    <dd>{{ speed(a.distance_m / a.duration_s) }}</dd>
+                  </div>
+                }
               }
               @if (a.average_hr) {
                 <div>
