@@ -22,3 +22,6 @@ frontend/dist/
 
 # Local state of Claude Code tools (brainstorming companion and the like)
 .superpowers/
+
+# Brainstorming mockups and plan workspaces (superpowers)
+.superpowers/

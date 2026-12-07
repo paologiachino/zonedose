@@ -1,8 +1,16 @@
-<main class="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 p-6">
-  <h1 class="text-2xl font-semibold">{{ message.title }}</h1>
-  <p class="text-slate-600">{{ message.text }}</p>
-  @if (email(); as email) {
-    <p class="text-sm text-slate-500">Hai effettuato l’accesso come {{ email }}.</p>
-  }
-  <div><app-logout-button /></div>
-</main>
+<div class="flex min-h-screen flex-col bg-pearl text-navy">
+  <header class="mx-auto w-full max-w-md px-6 pt-8">
+    <app-logo />
+  </header>
+  <main class="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-6 py-10">
+    <div class="flex flex-col gap-4 rounded-2xl bg-white p-8 shadow-sm ring-1 ring-navy/10">
+      <h1 class="font-display text-2xl font-semibold tracking-tight">{{ message.title }}</h1>
+      <p class="text-navy/75">{{ message.text }}</p>
+      @if (email(); as email) {
+        <p class="text-sm text-navy/60">Hai effettuato l’accesso come {{ email }}.</p>
+      }
+      <div><app-logout-button /></div>
+    </div>
+  </main>
+  <app-site-footer />
+</div>

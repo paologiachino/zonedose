@@ -2,7 +2,9 @@ import { Component, computed, inject } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 
 import { SessionService } from '../../core/session/session.service';
+import { Logo } from '../../shared/logo';
 import { LogoutButton } from '../../shared/logout-button';
+import { SiteFooter } from '../../shared/site-footer';
 
 const MESSAGES = {
   pending: {
@@ -18,7 +20,7 @@ const MESSAGES = {
 /** Page for a signed-in account that cannot use the site yet (pending) or anymore (disabled). */
 @Component({
   selector: 'app-account-status',
-  imports: [LogoutButton],
+  imports: [Logo, LogoutButton, SiteFooter],
   templateUrl: './account-status.html',
 })
 export class AccountStatus {
