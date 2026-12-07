@@ -1,0 +1,346 @@
+import { signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { provideFakeSession, USERS } from '../../../testing/fake-session';
+import { GarminState, GarminStatusStore } from '../garmin/garmin-status.store';
+import { GarminActivity, GarminDaily, GarminService } from '../garmin/garmin.service';
+import { greeting, Home } from './home';
+
+/** A day with nothing measured; tests fill in what they need. */
+function day(date: string, values: Partial<GarminDaily> = {}): GarminDaily {
+  return {
+    date,
+    resting_hr: null,
+    stress_avg: null,
+    body_battery_high: null,
+    body_battery_low: null,
+    body_battery_charged: null,
+    body_battery_drained: null,
+    steps: null,
+    hrv_status: null,
+    hrv_last_night: null,
+    hrv_weekly_avg: null,
+    hrv_balanced_low: null,
+    hrv_balanced_high: null,
+    sleep_score: null,
+    sleep_quality: null,
+    sleep_s: null,
+    deep_sleep_s: null,
+    light_sleep_s: null,
+    rem_sleep_s: null,
+    awake_s: null,
+    vo2max: null,
+    ...values,
+  };
+}
+
+/** Synthetic week ending today (2026-12-07). */
+const WEEK: GarminDaily[] = [
+  ...['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'].map((d) =>
+    day(d, { resting_hr: 50, hrv_last_night: 58, body_battery_high: 80 }),
+  ),
+  day('2026-12-06', {
+    resting_hr: 50,
+    hrv_last_night: 60,
+    body_battery_high: 85,
+    body_battery_low: 26,
+    body_battery_drained: 58,
+    stress_avg: 27,
+    steps: 11482,
+  }),
+  day('2026-12-07', {
+    resting_hr: 48,
+    hrv_status: 'BALANCED',
+    hrv_last_night: 62,
+    hrv_weekly_avg: 58,
+    hrv_balanced_low: 52,
+    hrv_balanced_high: 68,
+    sleep_score: 84,
+    sleep_quality: 'GOOD',
+    sleep_s: 27120,
+    deep_sleep_s: 4860,
+    light_sleep_s: 14100,
+    rem_sleep_s: 6540,
+    awake_s: 1620,
+    body_battery_high: 88,
+    body_battery_charged: 62,
+    vo2max: 54,
+  }),
+];
+
+function activity(id: number, values: Partial<GarminActivity> = {}): GarminActivity {
+  return {
+    id,
+    name: `Uscita ${id}`,
+    type: 'running',
+    sport: 'running',
+    start_time: '2026-12-06T12:00:00Z',
+    duration_s: 3000,
+    distance_m: 10000,
+    elevation_gain_m: 120,
+    average_hr: 145,
+    max_hr: 170,
+    calories: 600,
+    start_lat: null,
+    start_lon: null,
+    has_track: false,
+    ...values,
+  };
+}
+
+const ACTIVITIES = [1, 2, 3, 4, 5].map((id) => activity(id));
+
+/** A promise the test resolves when it chooses. */
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+}
+
+describe('greeting', () => {
+  it.each([
+    [4, 'Buonasera'],
+    [5, 'Buongiorno'],
+    [11, 'Buongiorno'],
+    [12, 'Buon pomeriggio'],
+    [17, 'Buon pomeriggio'],
+    [18, 'Buonasera'],
+  ])('greets at %i as %s', (hour, expected) => {
+    expect(greeting(hour)).toBe(expected);
+  });
+});
+
+describe('Home', () => {
+  let api: { daily: ReturnType<typeof vi.fn>; activities: ReturnType<typeof vi.fn> };
+  let state: ReturnType<typeof signal<GarminState>>;
+  let fixture: ComponentFixture<Home>;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 7, 9, 0));
+    api = {
+      daily: vi.fn().mockResolvedValue(WEEK),
+      activities: vi.fn().mockResolvedValue(ACTIVITIES),
+    };
+    state = signal<GarminState>('synced');
+    const [session] = provideFakeSession(USERS.active);
+    TestBed.configureTestingModule({
+      providers: [
+        session,
+        provideRouter([]),
+        { provide: GarminService, useValue: api },
+        { provide: GarminStatusStore, useValue: { state, load: vi.fn() } },
+      ],
+    });
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  async function settle(): Promise<void> {
+    for (let i = 0; i < 5; i++) {
+      await Promise.resolve();
+    }
+    await fixture.whenStable();
+  }
+
+  async function render(): Promise<HTMLElement> {
+    fixture = TestBed.createComponent(Home);
+    await settle();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  function button(page: HTMLElement, label: string): HTMLButtonElement {
+    const found = [...page.querySelectorAll('button')].find((b) => b.textContent?.includes(label));
+    if (!found) {
+      throw new Error(`No "${label}" button`);
+    }
+    return found;
+  }
+
+  function cards(page: HTMLElement): HTMLElement[] {
+    return [...page.querySelectorAll<HTMLElement>('app-metric-card')];
+  }
+
+  it('greets the user by first name in the page header', async () => {
+    const page = await render();
+    expect(page.querySelector('app-page-header h1')?.textContent).toContain('Buongiorno, Ada');
+    expect(page.textContent).toContain('Recupero e allenamento degli ultimi 7 giorni');
+  });
+
+  it('asks for the chosen period', async () => {
+    const page = await render();
+    expect(api.daily).toHaveBeenCalledTimes(1);
+    expect(api.daily).toHaveBeenCalledWith('2026-12-01', '2026-12-07');
+    expect(button(page, '7 giorni').getAttribute('aria-pressed')).toBe('true');
+
+    button(page, '30 giorni').click();
+    await settle();
+
+    expect(api.daily).toHaveBeenLastCalledWith('2026-11-08', '2026-12-07');
+    expect(button(page, '30 giorni').getAttribute('aria-pressed')).toBe('true');
+    expect(button(page, '7 giorni').getAttribute('aria-pressed')).toBe('false');
+    expect(page.textContent).toContain('Recupero e allenamento degli ultimi 30 giorni');
+    expect(api.activities).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a stale period response', async () => {
+    const week = deferred<GarminDaily[]>();
+    const month = deferred<GarminDaily[]>();
+    api.daily.mockReturnValueOnce(week.promise).mockReturnValueOnce(month.promise);
+    const page = await render();
+
+    button(page, '30 giorni').click();
+    await settle();
+    month.resolve(WEEK);
+    await settle();
+    week.resolve([day('2026-12-07', { hrv_last_night: 99 })]);
+    await settle();
+
+    expect(cards(page)[0].textContent).toContain('62');
+    expect(page.textContent).not.toContain('99');
+  });
+
+  it('keeps the previous values, faded, while another period loads', async () => {
+    const month = deferred<GarminDaily[]>();
+    const page = await render();
+    api.daily.mockReturnValueOnce(month.promise);
+
+    button(page, '90 giorni').click();
+    await settle();
+
+    expect(cards(page)[0].textContent).toContain('62');
+    expect(page.querySelector('.opacity-60')).toBeTruthy();
+    month.resolve(WEEK);
+    await settle();
+    expect(page.querySelector('.opacity-60')).toBeNull();
+  });
+
+  it('shows the four cards with values and badges', async () => {
+    const page = await render();
+    const [hrv, sleep, battery, resting] = cards(page);
+
+    expect(hrv.textContent).toContain('62');
+    expect(hrv.textContent).toContain('Bilanciato');
+    expect(hrv.textContent).toContain('media 7g 58 · fascia 52–68');
+    expect(hrv.textContent).toContain('oggi');
+    expect(sleep.textContent).toContain('84');
+    expect(sleep.textContent).toContain('Buono');
+    expect(sleep.textContent).toContain('7h 32m · profondo 1h 21m · REM 1h 49m');
+    expect(battery.textContent).toContain('88');
+    expect(battery.textContent).toContain('+62 notte');
+    expect(battery.textContent).toContain('minimo 26 · consumata 58 · ieri');
+    expect(resting.textContent).toContain('48');
+    expect(resting.textContent).toContain('↓ 2');
+    expect(resting.textContent).toContain('media 7g 50');
+    expect(page.textContent).toContain('Stress medio');
+    expect(page.textContent).toContain('11.482');
+    expect(page.textContent).toContain('VO2max');
+    expect(page.textContent).toContain('HRV notturno');
+    expect(page.textContent).toContain('Sonno per notte');
+    expect(page.textContent).not.toContain('Nessun dato nel periodo');
+  });
+
+  it('shows dashes without data', async () => {
+    api.daily.mockResolvedValue([]);
+    const page = await render();
+
+    expect(cards(page)).toHaveLength(4);
+    for (const card of cards(page)) {
+      expect(card.textContent).toContain('—');
+    }
+    expect(page.textContent).toContain('Nessun dato nel periodo');
+    expect(page.textContent).not.toContain('Bilanciato');
+  });
+
+  it('says so when the daily metrics cannot be read', async () => {
+    api.daily.mockRejectedValue(new Error('offline'));
+    const page = await render();
+
+    expect(page.textContent).toContain('Non riesco a leggere i dati di salute. Riprova più tardi.');
+    expect(page.textContent).toContain('Uscita 1');
+  });
+
+  it('lists the last five activities with links', async () => {
+    const page = await render();
+
+    expect(api.activities).toHaveBeenCalledWith(5);
+    const links = [...page.querySelectorAll<HTMLAnchorElement>('tbody a')];
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      '/activities/1',
+      '/activities/2',
+      '/activities/3',
+      '/activities/4',
+      '/activities/5',
+    ]);
+    expect(page.querySelector('thead')?.textContent).toContain('Dislivello');
+    const row = page.querySelector('tbody tr')!.textContent!;
+    expect(row).toContain('ieri');
+    expect(row).toContain('10,00 km');
+    expect(row).toContain('145 bpm');
+    expect(row).toContain('120 m');
+    expect(page.querySelector('a[href="/activities"]')?.textContent).toContain(
+      'Tutte le attività →',
+    );
+  });
+
+  it('names an untitled activity by its type and dashes missing figures', async () => {
+    api.activities.mockResolvedValue([
+      activity(9, { name: '', distance_m: null, average_hr: null, elevation_gain_m: null }),
+    ]);
+    const page = await render();
+
+    const row = page.querySelector('tbody tr')!.textContent!;
+    expect(row).toContain('Corsa');
+    expect(row.match(/—/g)).toHaveLength(3);
+  });
+
+  it('says when there are no activities, or they cannot be read', async () => {
+    api.activities.mockResolvedValueOnce([]);
+    let page = await render();
+    expect(page.textContent).toContain('Nessuna attività ancora');
+
+    fixture.destroy();
+    api.activities.mockRejectedValueOnce(new Error('offline'));
+    page = await render();
+    expect(page.textContent).toContain('Non riesco a leggere le attività.');
+    expect(page.textContent).toContain('62');
+  });
+
+  it('asks to connect Garmin when disconnected', async () => {
+    state.set('disconnected');
+    const page = await render();
+
+    expect(page.textContent).toContain('Collega il tuo Garmin per vedere recupero e attività');
+    expect(page.querySelector('a[href="/garmin"]')?.textContent).toContain('Collega Garmin');
+    expect(cards(page)).toHaveLength(0);
+    expect(api.daily).not.toHaveBeenCalled();
+    expect(api.activities).not.toHaveBeenCalled();
+  });
+
+  it('warns when the Garmin sync failed but still shows data', async () => {
+    state.set('error');
+    const page = await render();
+
+    const banner = page.querySelector('[role=alert]');
+    expect(banner?.textContent).toContain('Sincronizzazione Garmin non riuscita');
+    expect(banner?.querySelector('a[href="/garmin"]')).toBeTruthy();
+    expect(cards(page)[0].textContent).toContain('62');
+  });
+
+  it('shows skeletons while the Garmin status loads', async () => {
+    state.set('loading');
+    const page = await render();
+
+    expect(page.textContent).not.toContain('Collega il tuo Garmin');
+    expect(page.querySelector('[aria-busy=true]')).toBeTruthy();
+    expect(api.daily).not.toHaveBeenCalled();
+
+    state.set('synced');
+    await settle();
+    expect(api.daily).toHaveBeenCalledTimes(1);
+    expect(api.activities).toHaveBeenCalledTimes(1);
+    expect(cards(page)[0].textContent).toContain('62');
+  });
+});

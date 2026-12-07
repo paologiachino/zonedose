@@ -56,6 +56,8 @@ describe('routes', () => {
   it('greets an active user by first name inside the sidebar frame', async () => {
     const { page } = await open(USERS.active, '/');
     expect(page.querySelector('aside')?.textContent).toContain('Ada Example');
-    expect(page.querySelector('h1')?.textContent).toContain('Ciao, Ada');
+    expect(page.querySelector('h1')?.textContent).toMatch(
+      /(Buongiorno|Buon pomeriggio|Buonasera), Ada/,
+    );
   });
 });
