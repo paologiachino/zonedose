@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Npgsql;
 using NpgsqlTypes;
 using OrchardCore.Environment.Shell;
@@ -100,6 +101,11 @@ public sealed class GarminActivityStore : IAsyncDisposable
         return added;
     }
 
+    private const string Columns = """
+        activity_id, name, type_key, start_time, duration_s, distance_m, elevation_gain_m,
+        average_hr, max_hr, calories, start_lat, start_lon, track_status = 'stored'
+        """;
+
     /// <summary>The user's activities, newest first, started before <paramref name="before"/> if given.</summary>
     public async Task<IReadOnlyList<StoredActivity>> ListAsync(string userId, DateTimeOffset? before, int limit, CancellationToken ct)
     {
@@ -107,8 +113,7 @@ public sealed class GarminActivityStore : IAsyncDisposable
         await using var tx = await conn.BeginTransactionAsync(ct);
         await RowSecurity.SetUserAsync(conn, userId, ct);
         await using var cmd = new NpgsqlCommand($"""
-            SELECT activity_id, name, type_key, start_time, duration_s, distance_m, elevation_gain_m,
-                   average_hr, max_hr, calories, start_lat, start_lon, track_status = 'stored'
+            SELECT {Columns}
             FROM {_table}
             WHERE user_id = $1 AND ($2::timestamptz IS NULL OR start_time < $2)
             ORDER BY start_time DESC, activity_id DESC
@@ -122,15 +127,40 @@ public sealed class GarminActivityStore : IAsyncDisposable
         {
             while (await r.ReadAsync(ct))
             {
-                list.Add(new StoredActivity(
-                    r.GetInt64(0), Text(r, 1), Text(r, 2), r.GetFieldValue<DateTimeOffset>(3),
-                    Number(r, 4), Number(r, 5), Number(r, 6), Number(r, 7), Number(r, 8), Number(r, 9), Number(r, 10), Number(r, 11),
-                    !r.IsDBNull(12) && r.GetBoolean(12)));
+                list.Add(Read(r));
             }
         }
         await tx.CommitAsync(ct);
         return list;
     }
+
+    /// <summary>One of the user's activities with Garmin's whole summary; null if there is none with that id.</summary>
+    public async Task<(StoredActivity Activity, JsonElement Summary)?> GetAsync(string userId, long activityId, CancellationToken ct)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await RowSecurity.SetUserAsync(conn, userId, ct);
+        await using var cmd = new NpgsqlCommand(
+            $"SELECT {Columns}, summary FROM {_table} WHERE user_id = $1 AND activity_id = $2", conn, tx);
+        cmd.Parameters.AddWithValue(userId);
+        cmd.Parameters.AddWithValue(activityId);
+        (StoredActivity, JsonElement)? found = null;
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        {
+            if (await r.ReadAsync(ct))
+            {
+                using var summary = JsonDocument.Parse(r.GetString(13));
+                found = (Read(r), summary.RootElement.Clone());
+            }
+        }
+        await tx.CommitAsync(ct);
+        return found;
+    }
+
+    private static StoredActivity Read(NpgsqlDataReader r) => new(
+        r.GetInt64(0), Text(r, 1), Text(r, 2), r.GetFieldValue<DateTimeOffset>(3),
+        Number(r, 4), Number(r, 5), Number(r, 6), Number(r, 7), Number(r, 8), Number(r, 9), Number(r, 10), Number(r, 11),
+        !r.IsDBNull(12) && r.GetBoolean(12));
 
     private static string? Text(NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
 

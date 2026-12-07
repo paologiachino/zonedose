@@ -15,6 +15,9 @@ public sealed record FakeActivity(long Id, string Name, DateTime StartUtc, strin
     /// <summary>Indoor: no start position in the summary, so no track is ever asked for.</summary>
     public bool Indoor { get; init; }
 
+    /// <summary>With a power meter: power, power zones and the power curve in the summary.</summary>
+    public bool Power { get; init; } = true;
+
     /// <summary>"fit" (a zipped FIT file), "missing" (404) or "corrupt" (not a zip).</summary>
     public string File { get; init; } = "fit";
 
@@ -47,6 +50,38 @@ public sealed record FakeActivity(long Id, string Name, DateTime StartUtc, strin
         startLatitude = Indoor ? (double?)null : 45.07,
         startLongitude = Indoor ? (double?)null : 7.68,
         manufacturer = "GARMIN",
+        movingDuration = 2950.0,
+        elapsedDuration = 3100.0,
+        elevationLoss = 118.0,
+        averageSpeed = 3.33,
+        maxSpeed = 4.8,
+        averageRunningCadenceInStepsPerMinute = 172.0,
+        maxRunningCadenceInStepsPerMinute = 190.0,
+        avgStrideLength = 116.2,
+        avgGroundContactTime = 245.0,
+        aerobicTrainingEffect = 3.4,
+        anaerobicTrainingEffect = 1.2,
+        trainingEffectLabel = "TEMPO",
+        activityTrainingLoad = 145.2,
+        vO2MaxValue = 53.0,
+        hrTimeInZone_1 = 300.0,
+        hrTimeInZone_2 = 900.0,
+        hrTimeInZone_3 = 1200.0,
+        hrTimeInZone_4 = 500.0,
+        hrTimeInZone_5 = 100.5,
+        avgPower = Power ? 260.0 : (double?)null,
+        maxPower = Power ? 480.0 : (double?)null,
+        normPower = Power ? 272.0 : (double?)null,
+        powerTimeInZone_1 = Power ? 100.0 : (double?)null,
+        powerTimeInZone_2 = Power ? 200.0 : (double?)null,
+        powerTimeInZone_3 = Power ? 900.0 : (double?)null,
+        powerTimeInZone_4 = Power ? 1300.0 : (double?)null,
+        powerTimeInZone_5 = Power ? 400.0 : (double?)null,
+        powerTimeInZone_6 = Power ? 80.0 : (double?)null,
+        powerTimeInZone_7 = Power ? 20.0 : (double?)null,
+        maxAvgPower_5 = Power ? 450.0 : (double?)null,
+        maxAvgPower_60 = Power ? 360.0 : (double?)null,
+        maxAvgPower_1200 = Power ? 275.0 : (double?)null,
     };
 }
 
