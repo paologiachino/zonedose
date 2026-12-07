@@ -57,6 +57,10 @@ export class Shell {
   protected readonly pending = inject(PendingUsersStore);
 
   protected readonly isAdmin = this.session.isAdmin;
+  // Colours are chosen per state, never stacked: two utilities for the same property
+  // would be decided by Tailwind's CSS order, and a hover variant would beat bg-pearl.
+  protected readonly activeClasses = 'bg-pearl text-navy';
+  protected readonly idleClasses = 'text-white/80 hover:bg-white/10';
   protected readonly menuOpen = signal(false);
   protected readonly name = computed(() => {
     const user = this.session.user();

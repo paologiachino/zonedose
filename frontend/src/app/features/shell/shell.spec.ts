@@ -49,6 +49,27 @@ const linkTexts = (el: HTMLElement) =>
   Array.from(el.querySelectorAll('aside a')).map((a) => a.textContent?.trim());
 
 describe('Shell', () => {
+  it.each([
+    ['/', 'Dashboard', 'Attività'],
+    ['/activities/1', 'Attività', 'Dashboard'],
+  ])('marks only the current entry active at %s', async (url, active, idle) => {
+    const { fixture, el } = setup(USERS.active);
+    await TestBed.inject(Router).navigateByUrl(url);
+    fixture.detectChanges();
+    const link = (label: string) =>
+      Array.from(el.querySelectorAll('aside nav a')).find((a) =>
+        a.textContent?.includes(label),
+      ) as HTMLElement;
+    const on = link(active);
+    expect(on.classList).toContain('bg-pearl');
+    expect(on.classList).toContain('text-navy');
+    expect(on.classList).not.toContain('text-white/80');
+    expect(on.classList).not.toContain('hover:bg-white/10');
+    const off = link(idle);
+    expect(off.classList).not.toContain('bg-pearl');
+    expect(off.classList).toContain('text-white/80');
+  });
+
   it('shows the training and account groups to a user, without administration', () => {
     const { el, garmin, pending } = setup(USERS.active);
     const aside = el.querySelector('aside') as HTMLElement;
@@ -137,7 +158,7 @@ describe('Shell', () => {
     const { el } = setup(USERS.active);
     const aside = el.querySelector('aside') as HTMLElement;
     expect(aside.textContent).toContain('Ada Example');
-    expect(aside.textContent).toContain('A');
+    expect(aside.querySelector('[data-testid=user-initial]')?.textContent?.trim()).toBe('A');
     expect(aside.querySelector('app-logout-button')).not.toBeNull();
   });
 });

@@ -10,10 +10,11 @@
             <li>
               <a
                 [routerLink]="item.link"
-                routerLinkActive="bg-pearl text-navy"
+                routerLinkActive
                 [routerLinkActiveOptions]="{ exact: item.exact }"
                 #rla="routerLinkActive"
-                class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-white/80 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
+                [class]="rla.isActive ? activeClasses : idleClasses"
+                class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
               >
                 <span
                   class="h-1.5 w-1.5 shrink-0 rounded-full"
@@ -39,6 +40,7 @@
     <div class="flex items-center gap-2.5 px-1">
       <span
         class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-coral text-sm font-semibold text-navy"
+        data-testid="user-initial"
         aria-hidden="true"
         >{{ initial() }}</span
       >
