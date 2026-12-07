@@ -61,4 +61,32 @@ describe('charts', () => {
     expect(el.textContent).toContain('profondo');
     expect(el.querySelector('svg')?.getAttribute('aria-label')).toBe('Sonno per notte, 2 notti');
   });
+
+  it('sparkline keeps the last-point dot, with its radius, inside the viewBox', () => {
+    const el = render(Sparkline, { values: [1, 5, 3, 9], label: 'x' });
+    const dot = el.querySelector('circle');
+    const cx = Number(dot?.getAttribute('cx'));
+    const cy = Number(dot?.getAttribute('cy'));
+    const r = Number(dot?.getAttribute('r'));
+    expect(cx - r).toBeGreaterThanOrEqual(0);
+    expect(cx + r).toBeLessThanOrEqual(120);
+    expect(cy - r).toBeGreaterThanOrEqual(0);
+    expect(cy + r).toBeLessThanOrEqual(30);
+  });
+
+  it('a null breaks the line into two segments', () => {
+    const el = render(Sparkline, { values: [1, 2, null, 4, 5], label: 'x' });
+    expect(el.querySelector('path')?.getAttribute('d')?.match(/M/g)).toHaveLength(2);
+  });
+
+  it('an isolated point is drawn as a zero-length segment', () => {
+    const cases: [Type<unknown>, Record<string, unknown>][] = [
+      [Sparkline, { values: [1, null, 3, null, 5], label: 'x' }],
+      [HrvTrend, { values: [50, null, 60, null, 55], dates: [] }],
+    ];
+    for (const [Chart, inputs] of cases) {
+      const d = render(Chart, inputs).querySelector('path[fill="none"]')?.getAttribute('d') ?? '';
+      expect(d.match(/M(\S+ \S+)L\1(?=M|$)/g)).toHaveLength(3);
+    }
+  });
 });

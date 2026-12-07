@@ -5,6 +5,7 @@ import { pointsPath, seriesPoints } from './sparkline';
 /** Drawing area of the chart, in its own units (it scales to the width). */
 const WIDTH = 400;
 const HEIGHT = 140;
+/** Keeps the 2.5px stroke inside the viewBox (the band and average still run edge to edge). */
 const MARGIN = 8;
 
 /**
@@ -54,12 +55,6 @@ const MARGIN = 8;
         />
       }
     </svg>
-    @if (firstDate(); as first) {
-      <div class="mt-1 flex justify-between text-[11px] text-navy/50">
-        <span>{{ first }}</span>
-        <span>{{ lastDate() }}</span>
-      </div>
-    }
   `,
 })
 export class HrvTrend {
@@ -67,6 +62,7 @@ export class HrvTrend {
   readonly low = input<number | null>();
   readonly high = input<number | null>();
   readonly weeklyAvg = input<number | null>();
+  /** Not drawn (ISO dates would clash with the Italian UI); kept so callers pass the days along. */
   readonly dates = input.required<readonly string[]>();
 
   protected readonly width = WIDTH;
@@ -81,9 +77,6 @@ export class HrvTrend {
       : `HRV notturno: da ${present[0]} a ${present.at(-1)} ms`;
   });
 
-  protected readonly firstDate = computed(() => this.dates()[0] ?? null);
-  protected readonly lastDate = computed(() => this.dates().at(-1) ?? null);
-
   protected readonly chart = computed(() => {
     const present = this.present();
     if (present.length === 0) {
@@ -96,9 +89,9 @@ export class HrvTrend {
     const extremes = [...present, ...(hasBand ? [low, high] : []), ...(avg !== null ? [avg] : [])];
     const min = Math.min(...extremes);
     const max = Math.max(...extremes);
-    const yOf = (v: number) => seriesPoints([v], 0, HEIGHT, MARGIN, min, max)[0]?.y ?? 0;
+    const yOf = (v: number) => seriesPoints([v], 0, HEIGHT, 0, MARGIN, min, max)[0]?.y ?? 0;
 
-    const points = seriesPoints(this.values(), WIDTH, HEIGHT, MARGIN, min, max);
+    const points = seriesPoints(this.values(), WIDTH, HEIGHT, MARGIN, MARGIN, min, max);
     // One closed shape per run of consecutive points, down to the bottom edge
     const area: string[] = [];
     let run: { x: number; y: number }[] = [];

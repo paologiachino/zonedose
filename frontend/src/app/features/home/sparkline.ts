@@ -3,6 +3,7 @@ import { Component, computed, input } from '@angular/core';
 /** Drawing area of the sparkline, in its own units (it scales to the width). */
 const WIDTH = 120;
 const HEIGHT = 30;
+/** Keeps the 2px line and the r=2.5 end dot inside the viewBox. */
 const MARGIN = 3;
 
 /** One point of a series on a drawing area. */
@@ -20,31 +21,39 @@ export function seriesPoints(
   values: readonly (number | null)[],
   width: number,
   height: number,
-  margin: number,
+  xMargin: number,
+  yMargin: number,
   min: number,
   max: number,
 ): (Point | null)[] {
   const ySpan = max - min || 1;
-  const xStep = values.length > 1 ? width / (values.length - 1) : 0;
+  const xStep = values.length > 1 ? (width - 2 * xMargin) / (values.length - 1) : 0;
   return values.map((v, i) =>
     v === null
       ? null
-      : { x: i * xStep, y: margin + (1 - (v - min) / ySpan) * (height - 2 * margin) },
+      : { x: xMargin + i * xStep, y: yMargin + (1 - (v - min) / ySpan) * (height - 2 * yMargin) },
   );
 }
 
-/** The SVG path through the points: a new segment ("M") after every gap. */
+/** The SVG path through the points: a new segment ("M") after every gap;
+ * an isolated point is a zero-length segment so it still shows. */
 export function pointsPath(points: readonly (Point | null)[]): string {
   let path = '';
-  let pen = false;
-  for (const p of points) {
+  points.forEach((p, i) => {
     if (p === null) {
-      pen = false;
-      continue;
+      return;
     }
-    path += `${pen ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
-    pen = true;
-  }
+    const at = `${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
+    if (points[i - 1]) {
+      path += `L${at}`;
+    } else {
+      path += `M${at}`;
+      // A zero-length segment: the round line cap draws an isolated point as a dot
+      if (!points[i + 1]) {
+        path += `L${at}`;
+      }
+    }
+  });
   return path;
 }
 
@@ -92,6 +101,7 @@ export class Sparkline {
       this.values(),
       WIDTH,
       HEIGHT,
+      MARGIN,
       MARGIN,
       Math.min(...present),
       Math.max(...present),
