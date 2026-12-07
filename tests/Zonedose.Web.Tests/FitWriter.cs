@@ -4,7 +4,8 @@ using System.IO.Compression;
 namespace Zonedose.Web.Tests;
 
 /// <summary>A synthetic GPS point, for the fake Garmin and the FIT tests.</summary>
-public sealed record FakePoint(DateTimeOffset Time, double Latitude, double Longitude, double? Altitude = null, int? HeartRate = null);
+public sealed record FakePoint(DateTimeOffset Time, double Latitude, double Longitude, double? Altitude = null, int? HeartRate = null,
+    double? Distance = null, double? Speed = null, int? Power = null, double? Cadence = null);
 
 /// <summary>
 /// Writes small synthetic FIT files, byte by byte as the protocol describes
@@ -16,7 +17,7 @@ public sealed class FitWriter
     private const double SemicirclesPerDegree = 2147483648.0 / 180.0;
 
     private readonly List<byte> _data = [];
-    private readonly Dictionary<byte, (bool BigEndian, bool Timestamp, byte DeveloperBytes)> _records = [];
+    private readonly Dictionary<byte, (bool BigEndian, bool Timestamp, byte DeveloperBytes, bool LegacySpeed)> _records = [];
 
     /// <summary>A file_id message (global 0), which the decoder must step over.</summary>
     public FitWriter FileId(byte local)
@@ -33,9 +34,11 @@ public sealed class FitWriter
 
     /// <summary>
     /// A record definition (global 20): timestamp (unless the messages will use
-    /// compressed timestamp headers), lat, long, enhanced_altitude, heart_rate.
+    /// compressed timestamp headers), lat, long, enhanced_altitude, heart_rate,
+    /// distance, enhanced_speed (or the older 16-bit speed), power, cadence and
+    /// fractional_cadence.
     /// </summary>
-    public FitWriter DefineRecord(byte local, bool bigEndian = false, bool timestamp = true, byte developerBytes = 0)
+    public FitWriter DefineRecord(byte local, bool bigEndian = false, bool timestamp = true, byte developerBytes = 0, bool legacySpeed = false)
     {
         _data.Add((byte)(0x40 | (developerBytes > 0 ? 0x20 : 0) | local));
         _data.Add(0);
@@ -57,33 +60,40 @@ public sealed class FitWriter
         fields.Add([1, 4, 0x85]);
         fields.Add([78, 4, 0x86]);
         fields.Add([3, 1, 0x02]);
+        fields.Add([5, 4, 0x86]);
+        fields.Add(legacySpeed ? [6, 2, 0x84] : [73, 4, 0x86]);
+        fields.Add([7, 2, 0x84]);
+        fields.Add([4, 1, 0x02]);
+        fields.Add([53, 1, 0x02]);
         _data.Add((byte)fields.Count);
         fields.ForEach(_data.AddRange);
         if (developerBytes > 0)
         {
             _data.AddRange([1, 0, developerBytes, 0]); // one developer field: number 0, its size, data index 0
         }
-        _records[local] = (bigEndian, timestamp, developerBytes);
+        _records[local] = (bigEndian, timestamp, developerBytes, legacySpeed);
         return this;
     }
 
     /// <summary>A record message with a normal header; a null position leaves it invalid (no fix).</summary>
     public FitWriter Record(byte local, DateTimeOffset time, double? latitude, double? longitude, double? altitude = null, int? heartRate = null)
-    {
-        _data.Add(local);
-        WriteRecord(local, (uint)(time - Epoch).TotalSeconds, latitude, longitude, altitude, heartRate);
-        return this;
-    }
+        => Point(local, new FakePoint(time, latitude ?? double.NaN, longitude ?? double.NaN, altitude, heartRate));
 
     /// <summary>A record message with a compressed timestamp header (5-bit offset).</summary>
     public FitWriter CompressedRecord(byte local, int offset, double latitude, double longitude)
     {
         _data.Add((byte)(0x80 | (local << 5) | (offset & 0x1F)));
-        WriteRecord(local, null, latitude, longitude, null, null);
+        WriteRecord(local, null, new FakePoint(default, latitude, longitude));
         return this;
     }
 
-    public FitWriter Point(byte local, FakePoint p) => Record(local, p.Time, p.Latitude, p.Longitude, p.Altitude, p.HeartRate);
+    /// <summary>A record message with a normal header; a NaN position leaves it invalid (no fix).</summary>
+    public FitWriter Point(byte local, FakePoint p)
+    {
+        _data.Add(local);
+        WriteRecord(local, (uint)(p.Time - Epoch).TotalSeconds, p);
+        return this;
+    }
 
     /// <summary>The file: 14-byte header, the messages, a CRC (zero: the decoder does not check it).</summary>
     public byte[] Build()
@@ -121,21 +131,47 @@ public sealed class FitWriter
         return writer.Build();
     }
 
-    private void WriteRecord(byte local, uint? timestamp, double? latitude, double? longitude, double? altitude, int? heartRate)
+    private void WriteRecord(byte local, uint? timestamp, FakePoint p)
     {
-        var (bigEndian, hasTimestamp, developerBytes) = _records[local];
+        var (bigEndian, hasTimestamp, developerBytes, legacySpeed) = _records[local];
         if (hasTimestamp)
         {
             Add32(timestamp!.Value, bigEndian);
         }
-        Add32(latitude is { } la ? (uint)(int)Math.Round(la * SemicirclesPerDegree) : 0x7FFFFFFF, bigEndian);
-        Add32(longitude is { } lo ? (uint)(int)Math.Round(lo * SemicirclesPerDegree) : 0x7FFFFFFF, bigEndian);
-        Add32(altitude is { } al ? (uint)Math.Round((al + 500) * 5) : uint.MaxValue, bigEndian);
-        _data.Add(heartRate is { } hr ? (byte)hr : byte.MaxValue);
+        Add32(double.IsNaN(p.Latitude) ? 0x7FFFFFFF : (uint)(int)Math.Round(p.Latitude * SemicirclesPerDegree), bigEndian);
+        Add32(double.IsNaN(p.Longitude) ? 0x7FFFFFFF : (uint)(int)Math.Round(p.Longitude * SemicirclesPerDegree), bigEndian);
+        Add32(p.Altitude is { } al ? (uint)Math.Round((al + 500) * 5) : uint.MaxValue, bigEndian);
+        _data.Add(p.HeartRate is { } hr ? (byte)hr : byte.MaxValue);
+        Add32(p.Distance is { } d ? (uint)Math.Round(d * 100) : uint.MaxValue, bigEndian);
+        if (legacySpeed)
+        {
+            Add16(p.Speed is { } v ? (ushort)Math.Round(v * 1000) : ushort.MaxValue, bigEndian);
+        }
+        else
+        {
+            Add32(p.Speed is { } v ? (uint)Math.Round(v * 1000) : uint.MaxValue, bigEndian);
+        }
+        Add16(p.Power is { } w ? (ushort)w : ushort.MaxValue, bigEndian);
+        _data.Add(p.Cadence is { } c ? (byte)Math.Floor(c) : byte.MaxValue);
+        _data.Add(p.Cadence is { } f ? (byte)Math.Round((f - Math.Floor(f)) * 128) : byte.MaxValue);
         for (var i = 0; i < developerBytes; i++)
         {
             _data.Add(0xAB);
         }
+    }
+
+    private void Add16(ushort value, bool bigEndian)
+    {
+        var bytes = new byte[2];
+        if (bigEndian)
+        {
+            BinaryPrimitives.WriteUInt16BigEndian(bytes, value);
+        }
+        else
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(bytes, value);
+        }
+        _data.AddRange(bytes);
     }
 
     private void Add32(uint value, bool bigEndian)

@@ -18,10 +18,14 @@ settings:
 
 docs: |-
   The signed-in user's synced activities, newest first: `id` (Garmin's),
-  `name`, `type`, `start_time` (UTC), `duration_s`, `distance_m`,
+  `name`, `type` (Garmin's key), `sport` (Zonedose's category: running,
+  cycling, swimming, walking, fitness, water, winter, other), `start_time` (UTC), `duration_s`, `distance_m`,
   `elevation_gain_m`, `average_hr`, `max_hr`, `calories`, `start_lat`,
   `start_lon`, `has_track` (see Get track).
 
   `limit` 1 to 200 (default 50); `before` a start time, to page back with
-  the `start_time` of the last item. `422` bad limit, `401` not signed in,
+  the `start_time` of the last item. Filters, all optional: `q` a piece of
+  the name (case ignored, at most 100 characters), `sport` a category, `type`
+  a Garmin type key, `from` and `to` local start dates (YYYY-MM-DD,
+  inclusive). `422` bad limit, sport, search or dates, `401` not signed in,
   `403` the account is not active.

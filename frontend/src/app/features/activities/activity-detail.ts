@@ -1,30 +1,50 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 
 import {
   describeGarminError,
-  GarminActivity,
+  GarminActivityDetail,
   GarminService,
   GarminTrack,
 } from '../garmin/garmin.service';
 import {
   activityTypeLabel,
-  average,
   formatDistance,
   formatDuration,
+  formatNumber,
   formatPace,
-  trackLength,
+  formatPaceFromSpeed,
+  formatSpan,
+  formatSpeed,
+  SPORT_BADGES,
+  SPORT_LABELS,
+  trackCharts,
+  trainingEffectLabel,
+  usesPace,
+  zones,
 } from './format';
+import { LineChart } from './line-chart';
 import { TrackMap } from './track-map';
 
+/** A figure of the page: a label and its value, already formatted. */
+interface Figure {
+  label: string;
+  value: string;
+}
+
+/** Only the figures the watch recorded: a dash in every box says nothing. */
+function present(figures: Figure[]): Figure[] {
+  return figures.filter((f) => f.value !== '—');
+}
+
 /**
- * One activity: its summary (handed over by the list when coming from it) and
- * its GPS track on a map.
+ * One activity: Garmin's figures (zones, power, Training Effect, load,
+ * running dynamics), the GPS track on a map, and the measures along it.
  */
 @Component({
   selector: 'app-activity-detail',
-  imports: [DatePipe, RouterLink, TrackMap],
+  imports: [DatePipe, RouterLink, LineChart, TrackMap],
   templateUrl: './activity-detail.html',
 })
 export class ActivityDetail {
@@ -33,37 +53,114 @@ export class ActivityDetail {
   /** `:id` in the address, bound by the router. */
   readonly id = input.required<string>();
 
-  /** The summary from the list; absent when the page is opened directly. */
-  protected readonly activity = signal<GarminActivity | null>(
-    ((inject(Router).currentNavigation()?.extras.state ?? globalThis.history?.state)?.[
-      'activity'
-    ] as GarminActivity | undefined) ?? null,
-  );
+  protected readonly detail = signal<GarminActivityDetail | null>(null);
   protected readonly track = signal<GarminTrack | null>(null);
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
 
   protected readonly typeLabel = activityTypeLabel;
+  protected readonly sportLabels = SPORT_LABELS;
+  protected readonly sportBadges = SPORT_BADGES;
+  protected readonly duration = formatDuration;
+  protected readonly span = formatSpan;
 
-  /**
-   * The figures shown above the map: Garmin's summary when the list handed it
-   * over (it counts pauses as Garmin does), otherwise measured on the track.
-   */
-  protected readonly figures = computed(() => {
-    const track = this.track();
-    if (!track) {
-      return null;
+  protected readonly main = computed(() => {
+    const d = this.detail();
+    if (!d) {
+      return [];
     }
-    const summary = this.activity();
-    const meters = summary?.distance_m ?? trackLength(track.coordinates);
-    const seconds = summary?.duration_s ?? track.seconds.at(-1) ?? 0;
-    const heartRate = summary?.average_hr ?? average(track.heart_rate);
-    return {
-      distance: formatDistance(meters),
-      duration: formatDuration(seconds),
-      pace: formatPace(seconds, meters),
-      heartRate: heartRate === null ? '—' : `${Math.round(heartRate)} bpm`,
-    };
+    const a = d.activity;
+    const moving = d.durations.moving_s ?? a.duration_s;
+    return present([
+      { label: 'Distanza', value: a.distance_m ? formatDistance(a.distance_m) : '—' },
+      { label: 'Durata', value: formatDuration(a.duration_s) },
+      { label: 'Tempo in movimento', value: formatDuration(d.durations.moving_s) },
+      usesPace(a.sport)
+        ? { label: 'Passo medio', value: formatPace(moving, a.distance_m) }
+        : { label: 'Velocità media', value: formatSpeed(d.speed.average_mps) },
+      usesPace(a.sport)
+        ? {
+            label: 'Passo corretto per pendenza',
+            value: formatPaceFromSpeed(d.speed.grade_adjusted_mps),
+          }
+        : { label: 'Velocità massima', value: formatSpeed(d.speed.max_mps) },
+      { label: 'Frequenza cardiaca media', value: formatNumber(a.average_hr, 'bpm') },
+      { label: 'Frequenza cardiaca massima', value: formatNumber(a.max_hr, 'bpm') },
+      { label: 'Dislivello positivo', value: formatNumber(a.elevation_gain_m, 'm') },
+      { label: 'Dislivello negativo', value: formatNumber(d.elevation.loss_m, 'm') },
+      { label: 'Calorie', value: formatNumber(a.calories, 'kcal') },
+    ]);
+  });
+
+  protected readonly training = computed(() => {
+    const t = this.detail()?.training;
+    if (!t) {
+      return [];
+    }
+    return present([
+      { label: 'Effetto aerobico', value: formatNumber(t.aerobic_effect, '', 1) },
+      { label: 'Effetto anaerobico', value: formatNumber(t.anaerobic_effect, '', 1) },
+      { label: 'Beneficio principale', value: trainingEffectLabel(t.effect_label) },
+      { label: 'Carico di allenamento', value: formatNumber(t.load) },
+      { label: 'VO2 max', value: formatNumber(t.vo2max) },
+    ]);
+  });
+
+  protected readonly power = computed(() => {
+    const p = this.detail()?.power;
+    if (!p) {
+      return [];
+    }
+    return present([
+      { label: 'Potenza media', value: formatNumber(p.average_w, 'W') },
+      { label: 'Potenza normalizzata', value: formatNumber(p.normalized_w, 'W') },
+      { label: 'Potenza massima', value: formatNumber(p.max_w, 'W') },
+      { label: 'TSS', value: formatNumber(p.training_stress_score) },
+      { label: 'Intensity factor', value: formatNumber(p.intensity_factor, '', 2) },
+    ]);
+  });
+
+  protected readonly form = computed(() => {
+    const d = this.detail();
+    if (!d) {
+      return [];
+    }
+    const c = d.cadence;
+    const r = d.running_dynamics;
+    return present([
+      {
+        label: 'Cadenza media',
+        value:
+          c.run_average_spm !== null
+            ? formatNumber(c.run_average_spm, 'passi/min')
+            : formatNumber(c.bike_average_rpm, 'rpm'),
+      },
+      {
+        label: 'Cadenza massima',
+        value:
+          c.run_max_spm !== null
+            ? formatNumber(c.run_max_spm, 'passi/min')
+            : formatNumber(c.bike_max_rpm, 'rpm'),
+      },
+      {
+        label: 'Lunghezza del passo',
+        value: r.stride_length_cm === null ? '—' : formatNumber(r.stride_length_cm / 100, 'm', 2),
+      },
+      { label: 'Tempo di contatto al suolo', value: formatNumber(r.ground_contact_ms, 'ms') },
+      { label: 'Oscillazione verticale', value: formatNumber(r.vertical_oscillation_cm, 'cm', 1) },
+      { label: 'Rapporto verticale', value: formatNumber(r.vertical_ratio, '%', 1) },
+      { label: 'Respirazione media', value: formatNumber(d.respiration_avg, 'resp/min') },
+      { label: 'Body Battery', value: formatNumber(d.body_battery_change) },
+    ]);
+  });
+
+  protected readonly heartRateZones = computed(() => zones(this.detail()?.hr_zones_s ?? null));
+  protected readonly powerZones = computed(() => zones(this.detail()?.power_zones_s ?? null));
+  protected readonly powerCurve = computed(() => this.detail()?.power.curve ?? []);
+
+  protected readonly charts = computed(() => {
+    const track = this.track();
+    return track ? trackCharts(track, this.detail()?.activity.sport) : null;
   });
 
   constructor() {
@@ -73,8 +170,14 @@ export class ActivityDetail {
   private async load(id: number): Promise<void> {
     this.loading.set(true);
     this.error.set(null);
+    this.detail.set(null);
+    this.track.set(null);
     try {
-      this.track.set(Number.isSafeInteger(id) ? await this.api.track(id) : null);
+      if (Number.isSafeInteger(id)) {
+        const [detail, track] = await Promise.all([this.api.activity(id), this.api.track(id)]);
+        this.detail.set(detail);
+        this.track.set(track);
+      }
     } catch (error) {
       this.error.set(describeGarminError(error, 'load'));
     } finally {

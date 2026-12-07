@@ -15,14 +15,21 @@ public sealed record FakeActivity(long Id, string Name, DateTime StartUtc, strin
     /// <summary>Indoor: no start position in the summary, so no track is ever asked for.</summary>
     public bool Indoor { get; init; }
 
+    /// <summary>With a power meter: power, power zones and the power curve in the summary.</summary>
+    public bool Power { get; init; } = true;
+
     /// <summary>"fit" (a zipped FIT file), "missing" (404) or "corrupt" (not a zip).</summary>
     public string File { get; init; } = "fit";
 
-    /// <summary>A track of <paramref name="count"/> points, 5 seconds apart, heading north-east from Turin.</summary>
+    /// <summary>
+    /// A track of <paramref name="count"/> points, 5 seconds apart, heading north-east from Turin,
+    /// with distance, speed, cadence and (with <see cref="Power"/>) power at each point.
+    /// </summary>
     public FakeActivity WithTrack(int count = 20) => this with
     {
         Track = [.. Enumerable.Range(0, count).Select(i => new FakePoint(
-            new DateTimeOffset(StartUtc).AddSeconds(i * 5), 45.07 + i * 0.0001, 7.68 + i * 0.0001, 240 + i, 140 + (i % 10)))],
+            new DateTimeOffset(StartUtc).AddSeconds(i * 5), 45.07 + i * 0.0001, 7.68 + i * 0.0001, 240 + i, 140 + (i % 10),
+            Distance: i * 13.6, Speed: 2.72, Power: Power ? 250 + i : null, Cadence: 85.5))],
     };
 
     private static long _next = 10_000_000_000;
@@ -47,8 +54,45 @@ public sealed record FakeActivity(long Id, string Name, DateTime StartUtc, strin
         startLatitude = Indoor ? (double?)null : 45.07,
         startLongitude = Indoor ? (double?)null : 7.68,
         manufacturer = "GARMIN",
+        movingDuration = 2950.0,
+        elapsedDuration = 3100.0,
+        elevationLoss = 118.0,
+        averageSpeed = 3.33,
+        maxSpeed = 4.8,
+        averageRunningCadenceInStepsPerMinute = 172.0,
+        maxRunningCadenceInStepsPerMinute = 190.0,
+        avgStrideLength = 116.2,
+        avgGroundContactTime = 245.0,
+        aerobicTrainingEffect = 3.4,
+        anaerobicTrainingEffect = 1.2,
+        trainingEffectLabel = "TEMPO",
+        activityTrainingLoad = 145.2,
+        vO2MaxValue = 53.0,
+        hrTimeInZone_1 = 300.0,
+        hrTimeInZone_2 = 900.0,
+        hrTimeInZone_3 = 1200.0,
+        hrTimeInZone_4 = 500.0,
+        hrTimeInZone_5 = 100.5,
+        avgPower = Power ? 260.0 : (double?)null,
+        maxPower = Power ? 480.0 : (double?)null,
+        normPower = Power ? 272.0 : (double?)null,
+        powerTimeInZone_1 = Power ? 100.0 : (double?)null,
+        powerTimeInZone_2 = Power ? 200.0 : (double?)null,
+        powerTimeInZone_3 = Power ? 900.0 : (double?)null,
+        powerTimeInZone_4 = Power ? 1300.0 : (double?)null,
+        powerTimeInZone_5 = Power ? 400.0 : (double?)null,
+        powerTimeInZone_6 = Power ? 80.0 : (double?)null,
+        powerTimeInZone_7 = Power ? 20.0 : (double?)null,
+        maxAvgPower_5 = Power ? 450.0 : (double?)null,
+        maxAvgPower_60 = Power ? 360.0 : (double?)null,
+        maxAvgPower_1200 = Power ? 275.0 : (double?)null,
     };
 }
+
+/// <summary>A synthetic day of health metrics: made up, never a real person's data.</summary>
+public sealed record FakeDay(DateOnly Date, int RestingHr = 52, int Stress = 31, int BodyBatteryHigh = 88, int BodyBatteryLow = 21,
+    int Steps = 9876, string HrvStatus = "BALANCED", int HrvLastNight = 55, int HrvWeekly = 58, int SleepScore = 81,
+    string SleepQuality = "GOOD", double Vo2Max = 52.4);
 
 /// <summary>
 /// Stands in for the Garmin Connect Personal API, so no test ever calls Garmin.
@@ -60,6 +104,24 @@ public sealed class FakeGarmin : HttpMessageHandler
 
     private readonly ConcurrentDictionary<string, List<FakeActivity>> _accounts = new();
     private readonly ConcurrentDictionary<string, string> _tokens = new();
+    private readonly ConcurrentDictionary<string, List<FakeDay>> _days = new();
+    private readonly ConcurrentDictionary<string, HashSet<string>> _missing = new();
+
+    /// <summary>Path and query of every daily metrics request.</summary>
+    public ConcurrentQueue<string> DailyRequests { get; } = new();
+
+    /// <summary>Gives the account days of health metrics.</summary>
+    public void AddDays(string key, params FakeDay[] days)
+    {
+        var list = _days.GetOrAdd(key, _ => []);
+        lock (list)
+        {
+            list.AddRange(days);
+        }
+    }
+
+    /// <summary>Makes a source ("summary", "hrv", "sleep", "vo2max") answer 404 for the account, like a watch without it.</summary>
+    public void Lacks(string key, string source) => _missing.GetOrAdd(key, _ => []).Add(source);
 
     /// <summary>When true, every request fails with 503.</summary>
     public bool Down { get; set; }
@@ -94,6 +156,26 @@ public sealed class FakeGarmin : HttpMessageHandler
         lock (list)
         {
             list.AddRange(activities);
+        }
+    }
+
+    /// <summary>Replaces the activity with the same id, as an edit on Garmin Connect would.</summary>
+    public void Replace(string key, FakeActivity activity)
+    {
+        var list = _accounts[key];
+        lock (list)
+        {
+            list[list.FindIndex(a => a.Id == activity.Id)] = activity;
+        }
+    }
+
+    /// <summary>Deletes the activity, as the user would on Garmin Connect.</summary>
+    public void Remove(string key, long activityId)
+    {
+        var list = _accounts[key];
+        lock (list)
+        {
+            list.RemoveAll(a => a.Id == activityId);
         }
     }
 
@@ -140,6 +222,10 @@ public sealed class FakeGarmin : HttpMessageHandler
             }
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(page.Select(a => a.ToJson())) };
         }
+        if (Daily(request, url) is { } daily)
+        {
+            return daily;
+        }
         if (url.StartsWith(Base + "download-service/files/activity/", StringComparison.Ordinal) && request.Method == HttpMethod.Get)
         {
             var id = long.Parse(url[(Base.Length + "download-service/files/activity/".Length)..], CultureInfo.InvariantCulture);
@@ -168,4 +254,104 @@ public sealed class FakeGarmin : HttpMessageHandler
         }
         return new HttpResponseMessage(HttpStatusCode.NotFound);
     }
+
+    /// <summary>
+    /// The four daily endpoints, shaped as in Garmin's OpenAPI description, with
+    /// its range limits: a longer range gets 400, as a real server could answer.
+    /// </summary>
+    private HttpResponseMessage? Daily(HttpRequestMessage request, string url)
+    {
+        string source;
+        DateOnly from, to;
+        var query = HttpUtility.ParseQueryString(request.RequestUri!.Query);
+        var path = url[Base.Length..];
+        string[] parts = path.Split('/');
+        if (path == "usersummary-service/v2/dailysummaries")
+        {
+            (source, from, to) = ("summary", Day(query["startDate"]), Day(query["endDate"]));
+        }
+        else if (path == "sleep-service/sleep/dailySleepSummariesByDate")
+        {
+            (source, from, to) = ("sleep", Day(query["startDate"]), Day(query["endDate"]));
+        }
+        else if (path.StartsWith("hrv-service/hrv/daily/", StringComparison.Ordinal))
+        {
+            (source, from, to) = ("hrv", Day(parts[^2]), Day(parts[^1]));
+        }
+        else if (path.StartsWith("metrics-service/metrics/maxmet/daily/", StringComparison.Ordinal))
+        {
+            (source, from, to) = ("vo2max", Day(parts[^2]), Day(parts[^1]));
+        }
+        else
+        {
+            return null;
+        }
+        DailyRequests.Enqueue(request.RequestUri.PathAndQuery);
+        var auth = request.Headers.Authorization;
+        if (auth?.Scheme != "Bearer" || auth.Parameter is null || !_tokens.TryGetValue(auth.Parameter, out var key))
+        {
+            return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        }
+        var limit = source switch { "summary" => 365, "hrv" => 28, _ => 31 };
+        if (to < from || to.DayNumber - from.DayNumber >= limit)
+        {
+            return new HttpResponseMessage(HttpStatusCode.BadRequest);
+        }
+        if (_missing.TryGetValue(key, out var missing) && missing.Contains(source))
+        {
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+        FakeDay[] days;
+        var list = _days.GetOrAdd(key, _ => []);
+        lock (list)
+        {
+            days = [.. list.Where(d => d.Date >= from && d.Date <= to)];
+        }
+        object body = source switch
+        {
+            "summary" => new
+            {
+                data = days.Select(d => new
+                {
+                    calendarDate = Iso(d.Date),
+                    heartRate = new { restingValue = d.RestingHr, minValue = d.RestingHr - 4, maxValue = 170 },
+                    stress = new { avgLevel = d.Stress, maxLevel = 90 },
+                    bodyBattery = new { maxValue = d.BodyBatteryHigh, minValue = d.BodyBatteryLow, chargedValue = 60, drainedValue = 65 },
+                    movement = new { steps = d.Steps },
+                }),
+            },
+            "hrv" => new
+            {
+                hrvSummaries = days.Select(d => new
+                {
+                    calendarDate = Iso(d.Date),
+                    weeklyAvg = d.HrvWeekly,
+                    lastNightAvg = d.HrvLastNight,
+                    status = d.HrvStatus,
+                    baseline = new { lowUpper = 45, balancedLow = 50, balancedUpper = 70, markerValue = 0.5 },
+                }),
+                userProfilePk = 1,
+            },
+            "sleep" => days.Select(d => new
+            {
+                calendarDate = Iso(d.Date),
+                sleepTimeSeconds = 27000,
+                deepSleepSeconds = 5400,
+                lightSleepSeconds = 14400,
+                remSleepSeconds = 7200,
+                awakeSleepSeconds = 900,
+                sleepScores = new { overall = new { value = d.SleepScore, qualifierKey = d.SleepQuality } },
+            }),
+            _ => days.Select(d => new
+            {
+                generic = new { calendarDate = Iso(d.Date), vo2MaxPreciseValue = d.Vo2Max, vo2MaxValue = Math.Round(d.Vo2Max) },
+                cycling = (object?)null,
+            }),
+        };
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(body) };
+    }
+
+    private static DateOnly Day(string? text) => DateOnly.ParseExact(text!, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static string Iso(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 }

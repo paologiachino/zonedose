@@ -19,3 +19,6 @@ frontend/dist/
 .idea/
 *.user
 .DS_Store
+
+# Local state of Claude Code tools (brainstorming companion and the like)
+.superpowers/

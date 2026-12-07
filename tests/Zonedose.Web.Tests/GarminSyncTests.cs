@@ -8,7 +8,7 @@ namespace Zonedose.Web.Tests;
 [Collection(OrchardCollection.Name)]
 public sealed class GarminSyncTests(OrchardFixture orchard)
 {
-    private sealed record SyncOut(int Fetched, int Added, DateTimeOffset Synced_at);
+    private sealed record SyncOut(int Fetched, int Added, int Updated, int Removed, int Tracks_added, DateTimeOffset Synced_at);
 
     private sealed record ActivityOut(
         long Id, string? Name, string? Type, DateTimeOffset Start_time, double? Duration_s, double? Distance_m,
@@ -74,12 +74,12 @@ public sealed class GarminSyncTests(OrchardFixture orchard)
         Assert.Equal(150, top.Average_hr);
         Assert.Equal(45.07, top.Start_lat);
 
-        // Later: one new activity; the sync starts from the day before the latest
+        // Later: one new activity; a sync the user asks for reads the whole list
         var latest = FakeActivity.New(Day.AddDays(5));
         orchard.Garmin.AddActivities(key, latest);
         var second = await SyncAsync(user);
-        Assert.Equal(1, second.Added);
-        Assert.Contains("startDate=2026-11-02", orchard.Garmin.ActivityRequests.Last(), StringComparison.Ordinal);
+        Assert.Equal((1, 0, 0), (second.Added, second.Updated, second.Removed));
+        Assert.DoesNotContain("startDate=", orchard.Garmin.ActivityRequests.Last(), StringComparison.Ordinal);
         Assert.Equal(3, (await user.GetFromJsonAsync<ActivityOut[]>("/api/garmin/activities", Token))!.Length);
 
         var status = (await user.GetFromJsonAsync<KeyStatus>("/api/garmin/key", Token))!;
@@ -172,4 +172,114 @@ public sealed class GarminSyncTests(OrchardFixture orchard)
         await using var count = new NpgsqlCommand($"SELECT count(*) FROM {Table}", conn, tx);
         return (long)(await count.ExecuteScalarAsync(Token))!;
     }
+
+    [Fact]
+    public async Task Changes_and_deletions_made_on_garmin_reach_zonedose()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (user, _, key) = await ConnectedUserAsync();
+        var renamed = FakeActivity.New(Day.AddDays(-40), "Synthetic ride").WithTrack(5);
+        var trimmed = FakeActivity.New(Day.AddDays(-20), "Synthetic run").WithTrack(5);
+        var deleted = FakeActivity.New(Day.AddDays(-10), "Synthetic duplicate").WithTrack(5);
+        var untouched = FakeActivity.New(Day, "Synthetic walk").WithTrack(5);
+        orchard.Garmin.AddActivities(key, renamed, trimmed, deleted, untouched);
+        Assert.Equal(4, (await SyncAsync(user)).Tracks_added);
+        var downloads = orchard.Garmin.Downloads.Count;
+
+        orchard.Garmin.Replace(key, renamed with { Name = "Synthetic gravel ride", Type = "gravel_cycling" });
+        orchard.Garmin.Replace(key, trimmed with { Distance = 8_000 });
+        orchard.Garmin.Remove(key, deleted.Id);
+        var sync = await SyncAsync(user);
+
+        Assert.Equal((3, 0, 2, 1), (sync.Fetched, sync.Added, sync.Updated, sync.Removed));
+        var list = (await user.GetFromJsonAsync<ActivityOut[]>("/api/garmin/activities", Token))!;
+        Assert.Equal([untouched.Id, trimmed.Id, renamed.Id], list.Select(a => a.Id));
+        Assert.Equal(("Synthetic gravel ride", "gravel_cycling"), (list[2].Name, list[2].Type));
+        Assert.Equal(8_000, list[1].Distance_m);
+        Assert.Equal(HttpStatusCode.NotFound, (await user.GetAsync($"/api/garmin/activities/{deleted.Id}/track", Token)).StatusCode);
+        // Only the trimmed activity's recording changed: its track alone is fetched again
+        Assert.Equal([trimmed.Id], orchard.Garmin.Downloads.Skip(downloads));
+    }
+
+    [Fact]
+    public async Task An_empty_list_from_garmin_deletes_nothing()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (user, _, key) = await ConnectedUserAsync();
+        var run = FakeActivity.New(Day);
+        orchard.Garmin.AddActivities(key, run);
+        await SyncAsync(user);
+
+        orchard.Garmin.Remove(key, run.Id);
+        var sync = await SyncAsync(user);
+
+        Assert.Equal(0, sync.Removed);
+        Assert.Single((await user.GetFromJsonAsync<ActivityOut[]>("/api/garmin/activities", Token))!);
+    }
+
+    private sealed record SportActivityOut(long Id, string? Name, string? Type, string Sport);
+
+    private sealed record SportOut(string Sport, int Count, TypeCountOut[] Types);
+
+    private sealed record TypeCountOut(string Type, int Count);
+
+    [Fact]
+    public async Task Activities_are_grouped_by_sport_and_filtered_by_name_sport_type_and_period()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (user, _, key) = await ConnectedUserAsync();
+        var easy = FakeActivity.New(Day, "Synthetic easy run");
+        var trail = FakeActivity.New(Day.AddDays(3), "Synthetic Trail 100%") with { Type = "trail_running" };
+        var gravel = FakeActivity.New(Day.AddDays(5), "Synthetic gravel loop") with { Type = "gravel_cycling" };
+        var yoga = FakeActivity.New(Day.AddDays(8), "Synthetic stretch") with { Type = "yoga" };
+        var odd = FakeActivity.New(Day.AddDays(9), "Synthetic something") with { Type = "made_up_sport" };
+        orchard.Garmin.AddActivities(key, easy, trail, gravel, yoga, odd);
+        await SyncAsync(user);
+
+        var sports = (await user.GetFromJsonAsync<SportOut[]>("/api/garmin/sports", Token))!;
+        Assert.Equal(["running", "cycling", "fitness", "other"], sports.Select(s => s.Sport));
+        Assert.Equal(2, sports[0].Count);
+        Assert.Equal(["running", "trail_running"], sports[0].Types.Select(t => t.Type).Order());
+
+        async Task<long[]> Ids(string query) =>
+            [.. (await user.GetFromJsonAsync<SportActivityOut[]>("/api/garmin/activities?" + query, Token))!.Select(a => a.Id)];
+
+        Assert.Equal("cycling", (await user.GetFromJsonAsync<SportActivityOut[]>("/api/garmin/activities", Token))!
+            .Single(a => a.Id == gravel.Id).Sport);
+        Assert.Equal([trail.Id, easy.Id], await Ids("sport=running"));
+        Assert.Equal([trail.Id], await Ids("sport=running&type=trail_running"));
+        Assert.Empty(await Ids("sport=cycling&type=trail_running"));
+        Assert.Equal([odd.Id], await Ids("sport=other"));
+        Assert.Empty(await Ids("sport=swimming"));
+        Assert.Equal([gravel.Id], await Ids("q=GRAVEL"));
+        // % and _ are matched as they are, not as wildcards
+        Assert.Equal([trail.Id], await Ids("q=" + Uri.EscapeDataString("100%")));
+        Assert.Empty(await Ids("q=" + Uri.EscapeDataString("s_n")));
+        // Local start dates: the fake's local time is UTC+2, the same day here
+        Assert.Equal([gravel.Id, trail.Id], await Ids("from=2026-11-04&to=2026-11-06"));
+        Assert.Equal([gravel.Id], await Ids("from=2026-11-04&to=2026-11-06&sport=cycling&q=loop"));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await user.GetAsync("/api/garmin/activities?sport=chess", Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await user.GetAsync("/api/garmin/activities?from=2026-11-06&to=2026-11-04", Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await user.GetAsync("/api/garmin/activities?q=" + new string('x', 101), Token)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("running", "running")]
+    [InlineData("treadmill_running", "running")]
+    [InlineData("trail_running", "running")]
+    [InlineData("road_biking", "cycling")]
+    [InlineData("indoor_cycling", "cycling")]
+    [InlineData("virtual_ride", "cycling")]
+    [InlineData("lap_swimming", "swimming")]
+    [InlineData("open_water_swimming", "swimming")]
+    [InlineData("hiking", "walking")]
+    [InlineData("strength_training", "fitness")]
+    [InlineData("indoor_rowing", "fitness")]
+    [InlineData("stand_up_paddleboarding", "water")]
+    [InlineData("resort_skiing_snowboarding_ws", "winter")]
+    [InlineData("multi_sport", "other")]
+    [InlineData(null, "other")]
+    public void Garmin_types_fall_into_sport_categories(string? type, string sport) =>
+        Assert.Equal(sport, Zonedose.Garmin.Activities.GarminSports.Of(type));
 }
