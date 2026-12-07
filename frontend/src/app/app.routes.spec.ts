@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { Title } from '@angular/platform-browser';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
@@ -46,6 +47,11 @@ describe('routes', () => {
     const { page } = await open(USERS.pending, '/pending');
     expect(page.querySelector('h1')?.textContent).toContain('in attesa di approvazione');
     expect(page.textContent).toContain('new@example.com');
+  });
+
+  it('titles the login page with the bare brand name', async () => {
+    await open(null, '/login');
+    expect(TestBed.inject(Title).getTitle()).toBe('Zonedose');
   });
 
   it('shows the disabled page', async () => {

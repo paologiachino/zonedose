@@ -6,7 +6,7 @@ import { activeGuard, adminGuard, signedOutGuard, statusGuard } from './core/ses
 export const routes: Routes = [
   {
     path: 'login',
-    title: 'Accedi · Zonedose',
+    title: 'Zonedose',
     canActivate: [signedOutGuard],
     loadComponent: () => import('./features/auth/login').then((m) => m.Login),
   },
