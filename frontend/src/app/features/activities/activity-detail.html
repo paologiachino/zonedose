@@ -1,5 +1,5 @@
 <main class="mx-auto flex max-w-5xl flex-col gap-6 p-6">
-  <a routerLink="/activities" class="text-sm text-indigo-700 hover:underline">← Attività</a>
+  <app-page-header [trail]="['Allenamento', 'Attività', heading()]" [heading]="heading()" />
 
   @if (error(); as message) {
     <p role="alert" class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
@@ -16,9 +16,6 @@
           {{ sportLabels[d.activity.sport] }}
         </span>
       </p>
-      <h1 class="mt-1 text-2xl font-semibold">
-        {{ d.activity.name || typeLabel(d.activity.type) }}
-      </h1>
       <p class="text-slate-600">
         {{ d.activity.start_time | date: 'EEEE d MMMM y, HH:mm' }} ·
         {{ typeLabel(d.activity.type) }}
@@ -149,7 +146,6 @@
       </p>
     }
   } @else if (!error()) {
-    <h1 class="text-2xl font-semibold">Attività non trovata</h1>
     <p class="text-slate-600">
       Non c'è un'attività con questo indirizzo: forse è stata cancellata su Garmin.
     </p>

@@ -12,6 +12,7 @@ import {
   GarminSport,
   GarminTrack,
 } from '../garmin/garmin.service';
+import { GarminStatusStore } from '../garmin/garmin-status.store';
 import { PAGE_SIZE, SEARCH_DELAY_MS } from './activities';
 import { TrackMapRenderer } from './track-map';
 
@@ -143,6 +144,8 @@ describe('activities pages', () => {
       ],
     });
     backend = TestBed.inject(HttpTestingController);
+    // The sidebar frame asks the Garmin status itself: keep that request out of these tests
+    vi.spyOn(TestBed.inject(GarminStatusStore), 'load').mockResolvedValue(undefined);
   });
 
   afterEach(() => backend.verify());
@@ -183,7 +186,7 @@ describe('activities pages', () => {
       }),
     ]);
 
-    const [run, ride] = [...page.querySelectorAll('li')].map((li) => li.textContent ?? '');
+    const [run, ride] = [...page.querySelectorAll('main li')].map((li) => li.textContent ?? '');
     expect(run).toContain('Synthetic run 1');
     expect(run).toContain('Corsa');
     expect(run).toContain('10,00 km');
@@ -305,7 +308,7 @@ describe('activities pages', () => {
     req.flush([activity(1, '2026-10-01T07:00:00Z')]);
     await settle(harness);
 
-    expect(page.querySelectorAll('li')).toHaveLength(PAGE_SIZE + 1);
+    expect(page.querySelectorAll('main li')).toHaveLength(PAGE_SIZE + 1);
     expect(button(page, 'precedenti')).toBeUndefined();
   });
 
@@ -335,11 +338,24 @@ describe('activities pages', () => {
     return harness.routeNativeElement as HTMLElement;
   }
 
+  it('titles the list through the page header', async () => {
+    const page = await openList([activity(1, '2026-05-01T08:00:00Z')]);
+    expect(page.querySelectorAll('h1')).toHaveLength(1);
+    expect(page.querySelector('app-page-header h1')?.textContent).toContain('Attività');
+  });
+
+  it('titles the detail through the page header', async () => {
+    const page = await openDetail(1, detail(1), TRACK);
+    expect(page.querySelectorAll('h1')).toHaveLength(1);
+    expect(page.querySelector('app-page-header h1')?.textContent).toContain('Synthetic run 1');
+    expect(page.querySelector('app-page-header nav')?.textContent).toContain('Allenamento');
+  });
+
   it('shows an activity with its training effect, zones, power, map and charts', async () => {
     const page = await openDetail(1, detail(1), TRACK);
     const text = page.textContent ?? '';
 
-    expect(page.querySelector('h1')?.textContent).toContain('Synthetic run 1');
+    expect(page.querySelector('app-page-header h1')?.textContent).toContain('Synthetic run 1');
     expect(text).toContain('Corsa');
     expect(text).toContain('10,00 km');
     expect(text).toContain('5:00 /km'); // moving time over distance
@@ -372,6 +388,6 @@ describe('activities pages', () => {
     expect(page.querySelector('figure')).toBeNull();
 
     page = await openDetail(3, null, null);
-    expect(page.querySelector('h1')?.textContent).toContain('Attività non trovata');
+    expect(page.querySelector('app-page-header h1')?.textContent).toContain('Attività non trovata');
   });
 });

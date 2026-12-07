@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { Title } from '@angular/platform-browser';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
@@ -48,14 +49,21 @@ describe('routes', () => {
     expect(page.textContent).toContain('new@example.com');
   });
 
+  it('titles the login page with the bare brand name', async () => {
+    await open(null, '/login');
+    expect(TestBed.inject(Title).getTitle()).toBe('Zonedose');
+  });
+
   it('shows the disabled page', async () => {
     const { page } = await open(USERS.disabled, '/disabled');
     expect(page.querySelector('h1')?.textContent).toContain('disattivato');
   });
 
-  it('greets an active user by first name inside the header frame', async () => {
+  it('greets an active user by first name inside the sidebar frame', async () => {
     const { page } = await open(USERS.active, '/');
-    expect(page.querySelector('header')?.textContent).toContain('Ada Example');
-    expect(page.querySelector('h1')?.textContent).toContain('Ciao, Ada');
+    expect(page.querySelector('aside')?.textContent).toContain('Ada Example');
+    expect(page.querySelector('h1')?.textContent).toMatch(
+      /(Buongiorno|Buon pomeriggio|Buonasera), Ada/,
+    );
   });
 });

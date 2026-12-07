@@ -1,25 +1,240 @@
-<main class="mx-auto flex max-w-5xl flex-col gap-4 p-6">
-  <h1 class="text-3xl font-semibold">
-    @if (firstName(); as name) {
-      Ciao, {{ name }}
-    } @else {
-      Ciao
+<main class="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 md:px-10">
+  <app-page-header
+    [trail]="['Allenamento', 'Dashboard']"
+    [heading]="heading()"
+    [subtitle]="'Recupero e allenamento degli ultimi ' + period() + ' giorni'"
+  >
+    <div
+      role="group"
+      aria-label="Periodo"
+      class="flex rounded-full bg-white p-1 text-xs font-medium shadow-sm ring-1 ring-navy/10"
+    >
+      @for (p of periods; track p) {
+        <button
+          type="button"
+          class="rounded-full px-3 py-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
+          [class]="period() === p ? 'bg-navy text-white' : 'text-navy/70 hover:bg-navy/5'"
+          [attr.aria-pressed]="period() === p"
+          (click)="choose(p)"
+        >
+          {{ p }} giorni
+        </button>
+      }
+    </div>
+  </app-page-header>
+
+  @switch (garmin.state()) {
+    @case ('disconnected') {
+      <section class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-navy/5">
+        <p class="text-navy">Collega il tuo Garmin per vedere recupero e attività</p>
+        <a
+          routerLink="/garmin"
+          class="mt-4 inline-block rounded-lg bg-coral px-4 py-2 text-sm font-semibold text-navy hover:bg-coral/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
+          >Collega Garmin</a
+        >
+      </section>
     }
-  </h1>
-  <p class="text-slate-600">
-    Le tue attività arrivano da Garmin: collega il tuo account una volta, poi si aggiornano da sole
-    ogni ora.
-  </p>
-  <div class="flex flex-wrap gap-2">
-    <a
-      routerLink="/activities"
-      class="rounded-md bg-slate-900 px-3 py-1.5 text-sm text-white hover:bg-slate-700"
-      >Le mie attività</a
-    >
-    <a
-      routerLink="/garmin"
-      class="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100"
-      >Collegamento Garmin</a
-    >
-  </div>
+    @default {
+      @if (garmin.state() === 'error') {
+        <p role="alert" class="rounded-xl bg-coral/15 px-4 py-3 text-sm ring-1 ring-coral/40">
+          <a
+            routerLink="/garmin"
+            class="font-medium text-navy underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
+            >Sincronizzazione Garmin non riuscita →</a
+          >
+        </p>
+      }
+
+      @if (dailyFailed()) {
+        <p class="rounded-2xl bg-white p-4 text-sm text-navy ring-1 ring-navy/5">
+          Non riesco a leggere i dati di salute. Riprova più tardi.
+        </p>
+      } @else if (summary(); as s) {
+        <div class="flex flex-col gap-4 transition-opacity" [class.opacity-60]="dailyLoading()">
+          <section
+            aria-label="Recupero"
+            class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+          >
+            <app-metric-card
+              label="HRV notte"
+              [value]="num(s.hrv.lastNight?.value)"
+              [unit]="s.hrv.lastNight ? 'ms' : null"
+              [detail]="hrvDetail()"
+            >
+              @if (hrvBadge(); as badge) {
+                <span badge class="rounded-full px-2 py-0.5 font-medium {{ badge.classes }}">{{
+                  badge.label
+                }}</span>
+              }
+              <app-sparkline [values]="hrvSeries()" label="HRV notte nel periodo" />
+            </app-metric-card>
+
+            <app-metric-card
+              label="Sonno"
+              [value]="num(s.sleep.score?.value)"
+              [unit]="s.sleep.score ? '/100' : null"
+              [detail]="sleepDetail()"
+            >
+              @if (sleepBadge(); as badge) {
+                <span badge class="rounded-full bg-navy/10 px-2 py-0.5 font-medium text-navy">{{
+                  badge
+                }}</span>
+              }
+              @if (sleepStages().length > 0) {
+                <div class="mt-2 flex h-2.5 overflow-hidden rounded-full" aria-hidden="true">
+                  @for (stage of sleepStages(); track stage.key) {
+                    <div [class]="stage.classes" [style.width.%]="stage.percent"></div>
+                  }
+                </div>
+              }
+            </app-metric-card>
+
+            <app-metric-card
+              label="Body Battery"
+              [value]="num(s.bodyBattery.high?.value)"
+              [unit]="s.bodyBattery.high ? 'massimo' : null"
+              [detail]="batteryDetail()"
+            >
+              @if (s.bodyBattery.charged !== null) {
+                <span badge class="font-medium text-navy">+{{ s.bodyBattery.charged }} notte</span>
+              }
+              <app-sparkline [values]="batterySeries()" label="Body Battery massima nel periodo" />
+            </app-metric-card>
+
+            <app-metric-card
+              label="FC a riposo"
+              [value]="num(s.restingHr.value?.value)"
+              [unit]="s.restingHr.value ? 'bpm' : null"
+              [detail]="restingDetail()"
+            >
+              @if (restingDelta(); as delta) {
+                <span badge class="font-medium {{ delta.classes }}">{{ delta.text }}</span>
+              }
+              <app-sparkline [values]="restingSeries()" label="FC a riposo nel periodo" />
+            </app-metric-card>
+          </section>
+
+          <section aria-label="Altri valori" class="flex flex-wrap gap-3 text-sm">
+            @for (chip of chips(); track chip.label) {
+              <div class="rounded-xl bg-white px-4 py-2 text-navy ring-1 ring-navy/5">
+                <span class="text-navy/70">{{ chip.label }}</span>
+                <b class="ml-2 font-semibold">{{ num(chip.value?.value) }}</b>
+                @if (chip.value) {
+                  <span class="ml-1 text-xs text-navy/60">{{ dayOf(chip.value) }}</span>
+                }
+              </div>
+            }
+          </section>
+
+          @if (daily()?.days.length === 0) {
+            <p class="text-sm text-navy/70">Nessun dato nel periodo</p>
+          }
+
+          <section class="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            <div class="min-w-0 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-navy/5">
+              <h2 class="font-semibold text-navy">HRV notturno</h2>
+              <div class="mt-3">
+                <app-hrv-trend
+                  [values]="hrvSeries()"
+                  [low]="s.hrv.low"
+                  [high]="s.hrv.high"
+                  [weeklyAvg]="s.hrv.weeklyAvg"
+                />
+              </div>
+            </div>
+            <div class="min-w-0 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-navy/5">
+              <h2 class="font-semibold text-navy">Sonno per notte</h2>
+              <div class="mt-3"><app-sleep-bars [nights]="nights()" /></div>
+            </div>
+          </section>
+        </div>
+      } @else {
+        <div
+          aria-busy="true"
+          aria-label="Caricamento"
+          class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+        >
+          @for (n of [1, 2, 3, 4]; track n) {
+            <div class="h-40 animate-pulse rounded-2xl bg-white/70 ring-1 ring-navy/5"></div>
+          }
+        </div>
+      }
+
+      @if (garmin.state() !== 'loading') {
+        <section class="min-w-0 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-navy/5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-semibold text-navy">Ultime attività</h2>
+            <a
+              routerLink="/activities"
+              class="text-sm font-medium text-navy underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
+              >Tutte le attività →</a
+            >
+          </div>
+          @if (activitiesFailed()) {
+            <p class="mt-3 text-sm text-navy">Non riesco a leggere le attività.</p>
+          } @else if (activities(); as list) {
+            @if (list.length === 0) {
+              <p class="mt-3 text-sm text-navy/70">Nessuna attività ancora</p>
+            } @else {
+              <div class="mt-3 overflow-x-auto">
+                <table class="w-full min-w-[40rem] text-left text-sm text-navy">
+                  <thead class="text-xs text-navy/60">
+                    <tr>
+                      <th scope="col" class="py-2 pr-4 font-medium">Attività</th>
+                      <th scope="col" class="py-2 pr-4 font-medium">Data</th>
+                      <th scope="col" class="py-2 pr-4 font-medium">Durata</th>
+                      <th scope="col" class="py-2 pr-4 font-medium">Distanza</th>
+                      <th scope="col" class="py-2 pr-4 font-medium">FC media</th>
+                      <th scope="col" class="py-2 font-medium">Dislivello</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-navy/5">
+                    @for (a of list; track a.id) {
+                      <tr class="relative hover:bg-pearl">
+                        <td class="py-2.5 pr-4">
+                          <div class="flex items-center gap-3">
+                            <span
+                              class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-navy text-white"
+                              aria-hidden="true"
+                            >
+                              <svg
+                                viewBox="0 0 24 24"
+                                class="h-4 w-4"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                              >
+                                <path d="M3 12h4l3-8 4 16 3-8h4" />
+                              </svg>
+                            </span>
+                            <!-- The link covers the whole row (after:inset-0) so the row clicks through -->
+                            <a
+                              [routerLink]="['/activities', a.id]"
+                              class="font-medium after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
+                              >{{ activityName(a) }}</a
+                            >
+                          </div>
+                        </td>
+                        <td class="py-2.5 pr-4 whitespace-nowrap">{{ activityDate(a) }}</td>
+                        <td class="py-2.5 pr-4 whitespace-nowrap">{{ duration(a.duration_s) }}</td>
+                        <td class="py-2.5 pr-4 whitespace-nowrap">{{ distance(a.distance_m) }}</td>
+                        <td class="py-2.5 pr-4 whitespace-nowrap">
+                          {{ measure(a.average_hr, 'bpm') }}
+                        </td>
+                        <td class="py-2.5 whitespace-nowrap">
+                          {{ measure(a.elevation_gain_m, 'm') }}
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          }
+        </section>
+      }
+    }
+  }
 </main>
