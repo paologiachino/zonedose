@@ -32,7 +32,8 @@ public sealed class GarminSyncTask : IBackgroundTask
 /// One sync for every active user with a key, one user after the other.
 /// Skipped: users who are not active (pending or disabled), who saved no key,
 /// or whose key Garmin refused last time (until they save a new one). One
-/// user's failure never stops the others.
+/// user's failure never stops the others. The run at 03:15 UTC is a full
+/// sync, to pick up what changed on Garmin in older activities.
 ///
 /// The users come from Orchard's user store; the RLS tables could not list
 /// them anyway, since every query sees only the user it set.
@@ -41,11 +42,17 @@ public sealed class GarminScheduledSync(
     UserAdministration users,
     GarminKeyStore keys,
     GarminSync sync,
+    TimeProvider time,
     ILogger<GarminScheduledSync> logger)
 {
-    public async Task<GarminScheduledRun> RunAsync(CancellationToken ct)
+    /// <summary>Whether a run at this time reads the whole history.</summary>
+    public static bool IsFullSyncTime(DateTimeOffset now) => now.UtcDateTime.Hour == GarminSync.FullSyncHourUtc;
+
+    /// <param name="full">Full or incremental; by default from the clock (<see cref="IsFullSyncTime"/>).</param>
+    public async Task<GarminScheduledRun> RunAsync(CancellationToken ct, bool? full = null)
     {
         int synced = 0, skipped = 0, failed = 0;
+        var fullSync = full ?? IsFullSyncTime(time.GetUtcNow());
         foreach (var user in await users.ListAsync(Account.Active))
         {
             ct.ThrowIfCancellationRequested();
@@ -57,7 +64,7 @@ public sealed class GarminScheduledSync(
             }
             try
             {
-                await sync.SyncAsync(user.UserId, GarminSync.TracksPerScheduledSync, ct);
+                await sync.SyncAsync(user.UserId, GarminSync.TracksPerScheduledSync, fullSync, ct);
                 synced++;
             }
             catch (Exception exception) when (exception is GarminKeyRejectedException or GarminUnavailableException)

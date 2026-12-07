@@ -6,17 +6,33 @@ using Zonedose.Garmin.Tracks;
 
 namespace Zonedose.Garmin.Activities;
 
-/// <summary>What one sync did: activities received from Garmin, how many were new, tracks stored, days of health metrics saved, when it ran.</summary>
-public sealed record GarminSyncResult(int Fetched, int Added, int TracksAdded, int DaysSynced, DateTimeOffset At);
+/// <summary>
+/// What one sync did: activities received from Garmin, how many were new, changed
+/// on Garmin, or deleted there (full syncs only), tracks stored, days of health
+/// metrics saved, when it ran, and whether it read the whole history.
+/// </summary>
+public sealed record GarminSyncResult(int Fetched, int Added, int Updated, int Removed, int TracksAdded, int DaysSynced, DateTimeOffset At, bool Full);
 
 /// <summary>
 /// Brings a user's activities from Garmin into Zonedose. Garmin only answers
 /// when asked (no push on the personal tier), so this runs on request
 /// (POST /api/garmin/sync) and every hour (<see cref="GarminSyncTask"/>).
 ///
-/// The first sync reads the whole history, page by page; later ones start from
-/// the day before the latest activity already stored. Rows are upserted, so
-/// overlaps are harmless and an activity renamed on Garmin is refreshed.
+/// An incremental sync starts from the day before the latest activity already
+/// stored: cheap, but blind to what changed on Garmin in older activities.
+/// A full sync reads the whole history, page by page: the first one, every
+/// sync the user asks for, and the hourly sync once a day (at
+/// <see cref="FullSyncHourUtc"/>). Rows are upserted, so an activity renamed,
+/// moved to another sport or trimmed on Garmin is refreshed; and when the list
+/// was read to the end, the activities missing from it were deleted on Garmin
+/// and are deleted here too. The Personal API has no "changed since" query,
+/// so a full read is the only way to see those changes.
+///
+/// Garmin pages by offset: an activity deleted on Garmin while the pages are
+/// read can make the next page skip one, which would then be deleted here and
+/// added back by the next full sync. Rare and self-healing, so accepted. An
+/// empty list never deletes anything: a glitch is likelier than a user who
+/// deleted every activity.
 ///
 /// Then the GPS tracks: one download per activity (the original FIT file), so
 /// only a few per sync, newest first; the hourly sync catches up on the
@@ -45,10 +61,13 @@ public sealed class GarminSync(
     /// <summary>Tracks downloaded by the hourly sync, for each user.</summary>
     public const int TracksPerScheduledSync = 100;
 
-    /// <summary>Syncs the user's activities; null if the user has saved no key.</summary>
+    /// <summary>The UTC hour whose scheduled run reads the whole history: a quiet one.</summary>
+    public const int FullSyncHourUtc = 3;
+
+    /// <summary>Syncs the user's activities, all of them if <paramref name="full"/>; null if the user has saved no key.</summary>
     /// <exception cref="GarminKeyRejectedException">Garmin refused the key (expired or revoked).</exception>
     /// <exception cref="GarminUnavailableException">Garmin could not be reached or read.</exception>
-    public async Task<GarminSyncResult?> SyncAsync(string userId, int maxTracks, CancellationToken ct)
+    public async Task<GarminSyncResult?> SyncAsync(string userId, int maxTracks, bool full, CancellationToken ct)
     {
         var key = await keys.GetKeyAsync(userId, ct);
         if (key is null)
@@ -62,24 +81,35 @@ public sealed class GarminSync(
             var latest = await activities.LatestLocalStartAsync(userId, ct);
             // A day earlier: Garmin filters by the local start date, which can
             // differ from ours around midnight; the upsert absorbs the overlap
-            DateOnly? since = latest is { } l ? DateOnly.FromDateTime(l).AddDays(-1) : null;
-            int fetched = 0, added = 0;
+            full |= latest is null;
+            DateOnly? since = !full && latest is { } l ? DateOnly.FromDateTime(l).AddDays(-1) : null;
+            int fetched = 0, added = 0, updated = 0, removed = 0;
+            var seen = new HashSet<long>();
+            var complete = false;
             for (var page = 0; page < MaxPages; page++)
             {
                 var batch = await garmin.SearchActivitiesAsync(token, page * PageSize, PageSize, since, ct);
                 fetched += batch.Count;
-                added += await activities.UpsertAsync(userId, batch, at, ct);
+                seen.UnionWith(batch.Select(a => a.Id));
+                var (a, u) = await activities.UpsertAsync(userId, batch, at, ct);
+                (added, updated) = (added + a, updated + u);
                 if (batch.Count < PageSize)
                 {
+                    complete = true;
                     break;
                 }
+            }
+            if (full && complete && seen.Count > 0)
+            {
+                removed = await activities.DeleteMissingAsync(userId, seen, ct);
             }
             var tracksAdded = await SyncTracksAsync(userId, token, maxTracks, at, ct);
             var days = await daily.SyncAsync(userId, token, at, ct);
             await keys.RecordSyncAsync(userId, at, null, keyRejected: false, ct);
-            logger.LogInformation("Garmin sync for user {UserId}: {Fetched} activities received, {Added} new, {Tracks} tracks stored, {Days} days of metrics",
-                userId, fetched, added, tracksAdded, days);
-            return new GarminSyncResult(fetched, added, tracksAdded, days, at);
+            logger.LogInformation(
+                "Garmin {Kind} sync for user {UserId}: {Fetched} activities received, {Added} new, {Updated} changed, {Removed} deleted, {Tracks} tracks stored, {Days} days of metrics",
+                full ? "full" : "incremental", userId, fetched, added, updated, removed, tracksAdded, days);
+            return new GarminSyncResult(fetched, added, updated, removed, tracksAdded, days, at, full);
         }
         catch (Exception exception) when (exception is GarminKeyRejectedException or GarminUnavailableException)
         {

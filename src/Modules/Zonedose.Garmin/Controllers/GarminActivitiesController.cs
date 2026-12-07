@@ -14,11 +14,17 @@ namespace Zonedose.Garmin.Controllers;
 /// The signed-in user's Garmin activities, for active users only:
 ///
 /// <list type="bullet">
-/// <item>POST /api/garmin/sync: brings new activities from Garmin now. 404 with no
+/// <item>POST /api/garmin/sync: reads the whole activity list from Garmin now:
+/// new activities, those changed on Garmin, and those deleted there. 404 with no
 /// key saved, 409 if Garmin refuses the key (expired or revoked), 502 if Garmin
 /// cannot be reached.</item>
-/// <item>GET  /api/garmin/activities?before=&amp;limit=: the activities synced so far,
-/// newest first; <c>before</c> (a start time) pages back.</item>
+/// <item>GET  /api/garmin/activities?before=&amp;limit=&amp;q=&amp;sport=&amp;type=&amp;from=&amp;to=:
+/// the activities synced so far, newest first; <c>before</c> (a start time) pages
+/// back. Optional filters: <c>q</c> a piece of the name, <c>sport</c> one of
+/// <see cref="GarminSports.All"/>, <c>type</c> a Garmin type key, <c>from</c> and
+/// <c>to</c> local start dates (inclusive).</item>
+/// <item>GET  /api/garmin/sports: the user's sports with how many activities each,
+/// and the Garmin types in them, for the list's filters.</item>
 /// <item>GET  /api/garmin/activities/{activityId}: one activity with the figures of
 /// Garmin's summary beyond the list's (zones, power, Training Effect, load,
 /// running dynamics); 404 if it is not the user's.</item>
@@ -33,6 +39,7 @@ public sealed class GarminActivitiesController(
 {
     public const int DefaultLimit = 50;
     public const int MaxLimit = 200;
+    public const int MaxSearchLength = 100;
 
     [HttpPost("sync")]
     public async Task<IActionResult> Sync(CancellationToken ct)
@@ -44,10 +51,10 @@ public sealed class GarminActivitiesController(
         }
         try
         {
-            var result = await sync.SyncAsync(user!.UserId, GarminSync.TracksPerManualSync, ct);
+            var result = await sync.SyncAsync(user!.UserId, GarminSync.TracksPerManualSync, full: true, ct);
             return result is null
                 ? Problem(statusCode: StatusCodes.Status404NotFound, detail: "No Garmin key saved")
-                : Ok(new GarminSyncOut(result.Fetched, result.Added, result.TracksAdded, result.DaysSynced, result.At));
+                : Ok(new GarminSyncOut(result.Fetched, result.Added, result.Updated, result.Removed, result.TracksAdded, result.DaysSynced, result.At));
         }
         catch (GarminKeyRejectedException exception)
         {
@@ -60,7 +67,9 @@ public sealed class GarminActivitiesController(
     }
 
     [HttpGet("activities")]
-    public async Task<IActionResult> List([FromQuery] DateTimeOffset? before, [FromQuery] int? limit, CancellationToken ct)
+    public async Task<IActionResult> List(
+        [FromQuery] DateTimeOffset? before, [FromQuery] int? limit, [FromQuery] string? q, [FromQuery] string? sport,
+        [FromQuery] string? type, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken ct)
     {
         var (user, error) = await RequireAsync(admin: false);
         if (error is not null)
@@ -72,12 +81,53 @@ public sealed class GarminActivitiesController(
         {
             return Problem(statusCode: StatusCodes.Status422UnprocessableEntity, detail: $"limit must be between 1 and {MaxLimit}");
         }
-        var list = await activities.ListAsync(user!.UserId, before, take, ct);
+        if (sport is not null && !GarminSports.All.Contains(sport))
+        {
+            return Problem(statusCode: StatusCodes.Status422UnprocessableEntity, detail: $"sport must be one of {string.Join(", ", GarminSports.All)}");
+        }
+        if (from > to)
+        {
+            return Problem(statusCode: StatusCodes.Status422UnprocessableEntity, detail: "from must not be after to");
+        }
+        var search = string.IsNullOrWhiteSpace(q) ? null : q.Trim();
+        if (search?.Length > MaxSearchLength)
+        {
+            return Problem(statusCode: StatusCodes.Status422UnprocessableEntity, detail: $"q must be at most {MaxSearchLength} characters");
+        }
+        string[]? types = null;
+        if (sport is not null)
+        {
+            // The user's own types in that sport: the category is computed, not stored
+            types = [.. (await activities.TypeCountsAsync(user!.UserId, ct))
+                .Where(t => GarminSports.Of(t.TypeKey) == sport)
+                .Select(t => t.TypeKey ?? "")];
+        }
+        if (!string.IsNullOrEmpty(type))
+        {
+            types = types is null || types.Contains(type) ? [type] : [];
+        }
+        var list = await activities.ListAsync(user!.UserId, before, take, ct, new ActivityFilter(types, search, from, to));
         return Ok(list.Select(ToOut));
     }
 
+    [HttpGet("sports")]
+    public async Task<IActionResult> Sports(CancellationToken ct)
+    {
+        var (user, error) = await RequireAsync(admin: false);
+        if (error is not null)
+        {
+            return error;
+        }
+        var counts = await activities.TypeCountsAsync(user!.UserId, ct);
+        return Ok(counts
+            .GroupBy(t => GarminSports.Of(t.TypeKey))
+            .OrderBy(g => Array.IndexOf(GarminSports.All, g.Key))
+            .Select(g => new GarminSportOut(g.Key, g.Sum(t => t.Count),
+                [.. g.Where(t => t.TypeKey is not null).Select(t => new GarminTypeCountOut(t.TypeKey!, t.Count))])));
+    }
+
     private static GarminActivityOut ToOut(StoredActivity a) => new(
-        a.Id, a.Name, a.TypeKey, a.StartTime, a.DurationSeconds, a.DistanceMeters, a.ElevationGainMeters,
+        a.Id, a.Name, a.TypeKey, GarminSports.Of(a.TypeKey), a.StartTime, a.DurationSeconds, a.DistanceMeters, a.ElevationGainMeters,
         a.AverageHeartRate, a.MaxHeartRate, a.Calories, a.StartLatitude, a.StartLongitude, a.HasTrack);
 
     [HttpGet("activities/{activityId:long}")]
@@ -139,6 +189,8 @@ public sealed class GarminActivitiesController(
 public sealed record GarminSyncOut(
     [property: JsonPropertyName("fetched")] int Fetched,
     [property: JsonPropertyName("added")] int Added,
+    [property: JsonPropertyName("updated")] int Updated,
+    [property: JsonPropertyName("removed")] int Removed,
     [property: JsonPropertyName("tracks_added")] int TracksAdded,
     [property: JsonPropertyName("days_synced")] int DaysSynced,
     [property: JsonPropertyName("synced_at")] DateTimeOffset SyncedAt);
@@ -147,6 +199,7 @@ public sealed record GarminActivityOut(
     [property: JsonPropertyName("id")] long Id,
     [property: JsonPropertyName("name")] string? Name,
     [property: JsonPropertyName("type")] string? Type,
+    [property: JsonPropertyName("sport")] string Sport,
     [property: JsonPropertyName("start_time")] DateTimeOffset StartTime,
     [property: JsonPropertyName("duration_s")] double? DurationSeconds,
     [property: JsonPropertyName("distance_m")] double? DistanceMeters,
@@ -157,6 +210,16 @@ public sealed record GarminActivityOut(
     [property: JsonPropertyName("start_lat")] double? StartLatitude,
     [property: JsonPropertyName("start_lon")] double? StartLongitude,
     [property: JsonPropertyName("has_track")] bool HasTrack);
+
+/// <summary>A sport category with its activity count and the Garmin types in it, most used first.</summary>
+public sealed record GarminSportOut(
+    [property: JsonPropertyName("sport")] string Sport,
+    [property: JsonPropertyName("count")] int Count,
+    [property: JsonPropertyName("types")] GarminTypeCountOut[] Types);
+
+public sealed record GarminTypeCountOut(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("count")] int Count);
 
 /// <summary>
 /// One activity: the list's fields under <c>activity</c>, then Garmin's other
