@@ -68,13 +68,30 @@ describe('GarminStatusStore', () => {
     expect(keyStatus).toHaveBeenCalledTimes(2);
   });
 
-  it('treats a failed request as disconnected', async () => {
-    keyStatus.mockRejectedValue(new HttpErrorResponse({ status: 404 }));
+  it('is unavailable, not disconnected, when the request fails', async () => {
+    keyStatus.mockRejectedValue(new HttpErrorResponse({ status: 503 }));
     create();
 
     await store.load();
 
-    expect(store.state()).toBe('disconnected');
+    expect(store.state()).toBe('unavailable');
+    expect(store.loaded()).toBe(true);
     expect(store.status()).toBeNull();
+  });
+
+  it('never lets an older answer overwrite a newer one', async () => {
+    let resolveFirst!: (value: GarminKeyStatus) => void;
+    keyStatus
+      .mockReturnValueOnce(new Promise<GarminKeyStatus>((r) => (resolveFirst = r)))
+      .mockResolvedValueOnce(status({ connected: false }));
+    create();
+
+    const first = store.reload();
+    const second = store.reload();
+    await second;
+    resolveFirst(status({ last_sync_at: '2026-12-07T13:02:00Z' }));
+    await first;
+
+    expect(store.state()).toBe('disconnected');
   });
 });

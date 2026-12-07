@@ -94,7 +94,9 @@ describe('Shell', () => {
 
     pending.count.set(2);
     fixture.detectChanges();
-    expect(aside.querySelector('[data-testid=pending-badge]')?.textContent?.trim()).toBe('2');
+    expect(aside.querySelector('[data-testid=pending-badge]')?.textContent?.trim()).toBe(
+      '2 in attesa',
+    );
 
     pending.count.set(0);
     fixture.detectChanges();
@@ -124,6 +126,50 @@ describe('Shell', () => {
     } else {
       expect(box.querySelector('a')?.getAttribute('href')).toBe('/garmin');
     }
+  });
+
+  it('says a key without a first sync is connected, not synced', () => {
+    const { fixture, el, garmin } = setup(USERS.active);
+    garmin.status.set({
+      connected: true,
+      created_at: null,
+      updated_at: null,
+      last_sync_at: null,
+      last_sync_error: null,
+      key_rejected: false,
+    });
+    garmin.state.set('synced');
+    fixture.detectChanges();
+    const text = el.querySelector('aside app-garmin-status-box')?.textContent;
+    expect(text).toContain('Garmin collegato');
+    expect(text).toContain('in attesa della prima sincronizzazione');
+    expect(text).not.toContain('Garmin sincronizzato');
+  });
+
+  it('shows nothing in the Garmin box when the status is unavailable', () => {
+    const { fixture, el, garmin } = setup(USERS.active);
+    garmin.state.set('unavailable');
+    fixture.detectChanges();
+    expect(el.querySelector('aside app-garmin-status-box')?.textContent?.trim()).toBe('');
+  });
+
+  it('returns the focus to the Menu button when Escape closes the drawer', () => {
+    const { fixture, el } = setup(USERS.active);
+    document.body.appendChild(el);
+    const menu = el.querySelector('button[aria-controls=mobile-nav]') as HTMLButtonElement;
+    const escape = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+
+    escape();
+    fixture.detectChanges();
+    expect(document.activeElement).not.toBe(menu);
+
+    menu.click();
+    fixture.detectChanges();
+    (el.querySelector('#mobile-nav a') as HTMLElement).focus();
+    escape();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(menu);
+    el.remove();
   });
 
   it('shows nothing in the Garmin box while loading', () => {

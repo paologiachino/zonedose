@@ -67,6 +67,8 @@ const WEEK: GarminDaily[] = [
     body_battery_high: 88,
     body_battery_charged: 62,
     vo2max: 54,
+    // Today's total is still partial: the chip must show the previous complete day instead
+    steps: 1200,
   }),
 ];
 
@@ -236,6 +238,8 @@ describe('Home', () => {
     expect(resting.textContent).toContain('media 7g 50');
     expect(page.textContent).toContain('Stress medio');
     expect(page.textContent).toContain('11.482');
+    expect(page.textContent).not.toContain('1.200');
+    expect(page.textContent).not.toContain('1200');
     expect(page.textContent).toContain('VO2max');
     expect(page.textContent).toContain('HRV notturno');
     expect(page.textContent).toContain('Sonno per notte');
@@ -248,8 +252,13 @@ describe('Home', () => {
 
     expect(cards(page)).toHaveLength(4);
     for (const card of cards(page)) {
-      expect(card.textContent).toContain('—');
+      expect(card.querySelector('p')?.textContent?.trim()).toBe('—');
     }
+    const steps = [...page.querySelectorAll('section[aria-label="Altri valori"] > div')].find((c) =>
+      c.textContent?.includes('Passi'),
+    );
+    expect(steps?.querySelector('b')?.textContent?.trim()).toBe('—');
+    expect(page.textContent).not.toContain('NaN');
     expect(page.textContent).toContain('Nessun dato nel periodo');
     expect(page.textContent).not.toContain('Bilanciato');
   });
@@ -317,6 +326,17 @@ describe('Home', () => {
     expect(cards(page)).toHaveLength(0);
     expect(api.daily).not.toHaveBeenCalled();
     expect(api.activities).not.toHaveBeenCalled();
+  });
+
+  it('shows the data and no connect card when the Garmin status cannot be read', async () => {
+    state.set('unavailable');
+    const page = await render();
+
+    expect(page.textContent).not.toContain('Collega il tuo Garmin');
+    expect(page.querySelector('[role=alert]')).toBeNull();
+    expect(api.daily).toHaveBeenCalledTimes(1);
+    expect(api.activities).toHaveBeenCalledTimes(1);
+    expect(cards(page)[0].textContent).toContain('62');
   });
 
   it('warns when the Garmin sync failed but still shows data', async () => {

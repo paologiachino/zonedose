@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 
 import { GarminStatusStore } from '../garmin/garmin-status.store';
 
-/** Garmin connection summary at the bottom of the sidebar. Shows nothing while loading. */
+/** Garmin connection summary at the bottom of the sidebar. Shows nothing while loading or when the status cannot be read. */
 @Component({
   selector: 'app-garmin-status-box',
   imports: [RouterLink, DatePipe],
@@ -14,11 +14,14 @@ import { GarminStatusStore } from '../garmin/garmin-status.store';
         <div class="flex items-start gap-2.5 rounded-lg bg-white/5 px-3 py-2.5 text-sm">
           <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-ok ring-2 ring-white/40"></span>
           <div>
-            <p class="font-medium text-white">Garmin sincronizzato</p>
             @if (lastSync(); as last) {
+              <p class="font-medium text-white">Garmin sincronizzato</p>
               <p class="text-xs text-white/60">
                 ultimo aggiornamento {{ last | date: (isToday() ? 'HH:mm' : 'd MMM HH:mm') }}
               </p>
+            } @else {
+              <p class="font-medium text-white">Garmin collegato</p>
+              <p class="text-xs text-white/60">in attesa della prima sincronizzazione</p>
             }
           </div>
         </div>

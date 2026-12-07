@@ -66,7 +66,11 @@ export class SleepBars {
   protected readonly height = HEIGHT;
   protected readonly stages = STAGES;
 
-  protected readonly ariaLabel = computed(() => `Sonno per notte, ${this.nights().length} notti`);
+  /** Counts the nights with any stage measured, not the calendar days. */
+  protected readonly ariaLabel = computed(() => {
+    const count = this.nights().filter((n) => STAGES.some((s) => n[s.key] !== null)).length;
+    return `Sonno per notte, ${count} ${count === 1 ? 'notte' : 'notti'}`;
+  });
 
   protected readonly bars = computed(() => {
     const nights = this.nights();

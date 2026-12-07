@@ -147,12 +147,13 @@ export class Home {
   private activitiesAsked = false;
 
   /**
-   * Data is asked only with a connection, also when its last sync failed. A
+   * Data is asked with a connection (also when its last sync failed) and when
+   * the status cannot be read: the sections then show their own errors. A
    * computed so that a change between 'synced' and 'error' asks nothing again.
    */
   private readonly ready = computed(() => {
     const state = this.garmin.state();
-    return state === 'synced' || state === 'error';
+    return state === 'synced' || state === 'error' || state === 'unavailable';
   });
 
   constructor() {

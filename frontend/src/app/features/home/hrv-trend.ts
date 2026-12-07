@@ -62,8 +62,6 @@ export class HrvTrend {
   readonly low = input<number | null>();
   readonly high = input<number | null>();
   readonly weeklyAvg = input<number | null>();
-  /** Not drawn (ISO dates would clash with the Italian UI); kept so callers pass the days along. */
-  readonly dates = input.required<readonly string[]>();
 
   protected readonly width = WIDTH;
   protected readonly height = HEIGHT;
@@ -112,7 +110,9 @@ export class HrvTrend {
     return {
       line: pointsPath(points),
       area: area.join(''),
-      band: hasBand ? { y: yOf(high), height: yOf(low) - yOf(high) } : null,
+      band: hasBand
+        ? { y: Math.min(yOf(low), yOf(high)), height: Math.abs(yOf(low) - yOf(high)) }
+        : null,
       avgY: avg !== null ? yOf(avg) : null,
     };
   });

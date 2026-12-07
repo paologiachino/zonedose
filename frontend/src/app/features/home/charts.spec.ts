@@ -35,14 +35,20 @@ describe('charts', () => {
       low: 52,
       high: 68,
       weeklyAvg: 60,
-      dates: ['2026-12-01', '2026-12-02', '2026-12-03'],
     });
     expect(el.querySelectorAll('rect')).toHaveLength(1);
     expect(el.querySelector('svg')?.getAttribute('aria-label')).toBe('HRV notturno: da 58 a 62 ms');
   });
 
+  it('hrv trend never draws a negative band height when low is above high', () => {
+    const el = render(HrvTrend, { values: [58, 62], low: 68, high: 52 });
+    const rect = el.querySelector('rect');
+    expect(rect).not.toBeNull();
+    expect(Number(rect?.getAttribute('height'))).toBeGreaterThan(0);
+  });
+
   it('hrv trend has no band without a range and says so without data', () => {
-    const el = render(HrvTrend, { values: [null, null], dates: ['a', 'b'] });
+    const el = render(HrvTrend, { values: [null, null] });
     expect(el.querySelectorAll('rect')).toHaveLength(0);
     expect(el.querySelector('svg')?.getAttribute('aria-label')).toBe('HRV notturno: nessun dato');
   });
@@ -59,6 +65,17 @@ describe('charts', () => {
     expect(el.querySelectorAll('svg g')[1].querySelectorAll('rect')).toHaveLength(0);
     expect(el.querySelectorAll('li')).toHaveLength(4);
     expect(el.textContent).toContain('profondo');
+    expect(el.querySelector('svg')?.getAttribute('aria-label')).toBe('Sonno per notte, 1 notte');
+  });
+
+  it('sleep bars count only the nights with data in the label', () => {
+    const el = render(SleepBars, {
+      nights: [
+        { date: '2026-12-01', deep_s: 3600, light_s: null, rem_s: null, awake_s: null },
+        { date: '2026-12-02', deep_s: null, light_s: null, rem_s: null, awake_s: null },
+        { date: '2026-12-03', deep_s: null, light_s: 100, rem_s: null, awake_s: null },
+      ],
+    });
     expect(el.querySelector('svg')?.getAttribute('aria-label')).toBe('Sonno per notte, 2 notti');
   });
 
@@ -82,7 +99,7 @@ describe('charts', () => {
   it('an isolated point is drawn as a zero-length segment', () => {
     const cases: [Type<unknown>, Record<string, unknown>][] = [
       [Sparkline, { values: [1, null, 3, null, 5], label: 'x' }],
-      [HrvTrend, { values: [50, null, 60, null, 55], dates: [] }],
+      [HrvTrend, { values: [50, null, 60, null, 55] }],
     ];
     for (const [Chart, inputs] of cases) {
       const d = render(Chart, inputs).querySelector('path[fill="none"]')?.getAttribute('d') ?? '';

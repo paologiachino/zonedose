@@ -1,5 +1,13 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
@@ -49,7 +57,7 @@ const NAV: readonly { label: string; items: readonly NavItem[] }[] = [
     GarminStatusBox,
   ],
   templateUrl: './shell.html',
-  host: { '(document:keydown.escape)': 'menuOpen.set(false)' },
+  host: { '(document:keydown.escape)': 'closeOnEscape()' },
 })
 export class Shell {
   private readonly session = inject(SessionService);
@@ -62,6 +70,7 @@ export class Shell {
   protected readonly activeClasses = 'bg-pearl text-navy';
   protected readonly idleClasses = 'text-white/80 hover:bg-white/10';
   protected readonly menuOpen = signal(false);
+  private readonly menuButton = viewChild<ElementRef<HTMLButtonElement>>('menuButton');
   protected readonly name = computed(() => {
     const user = this.session.user();
     return user?.display_name || user?.email;
@@ -74,6 +83,15 @@ export class Shell {
       items: group.items.filter((item) => !item.adminOnly || this.isAdmin()),
     })).filter((group) => group.items.length > 0),
   );
+
+  /** Escape closes an open drawer and gives the focus back to the Menu button. */
+  protected closeOnEscape(): void {
+    if (!this.menuOpen()) {
+      return;
+    }
+    this.menuOpen.set(false);
+    this.menuButton()?.nativeElement.focus();
+  }
 
   constructor() {
     void this.garminStatus.load();
