@@ -20,6 +20,9 @@
         {{ d.activity.start_time | date: 'EEEE d MMMM y, HH:mm' }} ·
         {{ typeLabel(d.activity.type) }}
       </p>
+      <div class="mt-3">
+        <app-compare-picker [activity]="d.activity" />
+      </div>
     </div>
 
     <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">

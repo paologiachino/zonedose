@@ -382,6 +382,11 @@ describe('activities pages', () => {
     ]);
   });
 
+  it('offers to compare the activity with another', async () => {
+    const page = await openDetail(1, detail(1), TRACK);
+    expect(button(page, 'Confronta con')).toBeDefined();
+  });
+
   it('explains a missing track and an activity that is not there', async () => {
     let page = await openDetail(2, detail(2), null);
     expect(page.textContent).toContain('Nessun percorso GPS');
