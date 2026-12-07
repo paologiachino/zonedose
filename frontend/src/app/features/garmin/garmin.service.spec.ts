@@ -67,4 +67,10 @@ describe('GarminService', () => {
     req.flush({ connected: true });
     await saved;
   });
+
+  it('asks the backend for daily metrics in a range', async () => {
+    const rows = api.daily('2026-12-01', '2026-12-07');
+    backend.expectOne('/api/garmin/daily?from=2026-12-01&to=2026-12-07').flush([]);
+    expect(await rows).toEqual([]);
+  });
 });
