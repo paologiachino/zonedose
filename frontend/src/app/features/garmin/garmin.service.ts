@@ -42,6 +42,12 @@ export interface GarminActivity {
   has_track: boolean;
 }
 
+/** One item of GET /api/garmin/activities/{id}/similar. */
+export interface GarminSimilarActivity extends GarminActivity {
+  /** Starts, ends and path close to the reference's. */
+  same_route: boolean;
+}
+
 /** GET /api/garmin/activities/{id}/track: arrays aligned point by point. */
 export interface GarminTrack {
   activity_id: number;
@@ -209,6 +215,25 @@ export class GarminService {
     } catch (error) {
       if (error instanceof HttpErrorResponse && error.status === 404) {
         return null;
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * The user's other activities of the same sport, same route first, then the
+   * closest distance; empty when the activity is not found.
+   */
+  async similar(activityId: number, limit = 20): Promise<GarminSimilarActivity[]> {
+    try {
+      return await firstValueFrom(
+        this.http.get<GarminSimilarActivity[]>(`${BASE}/activities/${activityId}/similar`, {
+          params: { limit: String(limit) },
+        }),
+      );
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && error.status === 404) {
+        return [];
       }
       throw error;
     }

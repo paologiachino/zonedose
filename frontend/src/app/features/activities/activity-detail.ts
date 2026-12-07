@@ -24,6 +24,7 @@ import {
   usesPace,
   zones,
 } from './format';
+import { ComparePicker } from './compare-picker';
 import { LineChart } from './line-chart';
 import { TrackMap } from './track-map';
 
@@ -44,7 +45,7 @@ function present(figures: Figure[]): Figure[] {
  */
 @Component({
   selector: 'app-activity-detail',
-  imports: [DatePipe, LineChart, PageHeader, TrackMap],
+  imports: [ComparePicker, DatePipe, LineChart, PageHeader, TrackMap],
   templateUrl: './activity-detail.html',
 })
 export class ActivityDetail {

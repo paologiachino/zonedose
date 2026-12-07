@@ -28,6 +28,10 @@ namespace Zonedose.Garmin.Controllers;
 /// <item>GET  /api/garmin/activities/{activityId}: one activity with the figures of
 /// Garmin's summary beyond the list's (zones, power, Training Effect, load,
 /// running dynamics); 404 if it is not the user's.</item>
+/// <item>GET  /api/garmin/activities/{activityId}/similar?limit=: the user's other
+/// activities of the same sport, to compare this one with: same route first, then
+/// the closest distance, then the newest; 404 if it is not the user's. It only
+/// suggests: any two activities can be compared.</item>
 /// <item>GET  /api/garmin/activities/{activityId}/track: the GPS track, point by
 /// point; 404 if there is none (yet) or the activity is not the user's.</item>
 /// </list>
@@ -40,6 +44,8 @@ public sealed class GarminActivitiesController(
     public const int DefaultLimit = 50;
     public const int MaxLimit = 200;
     public const int MaxSearchLength = 100;
+    public const int DefaultSimilarLimit = 20;
+    public const int MaxSimilarLimit = 50;
 
     [HttpPost("sync")]
     public async Task<IActionResult> Sync(CancellationToken ct)
@@ -159,6 +165,31 @@ public sealed class GarminActivitiesController(
             d.BodyBatteryChange));
     }
 
+    [HttpGet("activities/{activityId:long}/similar")]
+    public async Task<IActionResult> Similar(long activityId, [FromQuery] int? limit, CancellationToken ct)
+    {
+        var (user, error) = await RequireAsync(admin: false);
+        if (error is not null)
+        {
+            return error;
+        }
+        var take = limit ?? DefaultSimilarLimit;
+        if (take is < 1 or > MaxSimilarLimit)
+        {
+            return Problem(statusCode: StatusCodes.Status422UnprocessableEntity, detail: $"limit must be between 1 and {MaxSimilarLimit}");
+        }
+        if (await activities.GetAsync(user!.UserId, activityId, ct) is not var (reference, _))
+        {
+            return Problem(statusCode: StatusCodes.Status404NotFound, detail: "No such activity");
+        }
+        var sport = GarminSports.Of(reference.TypeKey);
+        string[] types = [.. (await activities.TypeCountsAsync(user.UserId, ct))
+            .Where(t => GarminSports.Of(t.TypeKey) == sport)
+            .Select(t => t.TypeKey ?? "")];
+        var similar = await activities.SimilarAsync(user.UserId, activityId, types, take, ct);
+        return Ok(similar.Select(s => new GarminSimilarOut(ToOut(s.Activity), s.SameRoute)));
+    }
+
     [HttpGet("activities/{activityId:long}/track")]
     public async Task<IActionResult> Track(long activityId, CancellationToken ct)
     {
@@ -210,6 +241,27 @@ public sealed record GarminActivityOut(
     [property: JsonPropertyName("start_lat")] double? StartLatitude,
     [property: JsonPropertyName("start_lon")] double? StartLongitude,
     [property: JsonPropertyName("has_track")] bool HasTrack);
+
+/// <summary>An activity suggested for a comparison: the list's fields, and whether it followed the same route.</summary>
+public sealed record GarminSimilarOut(
+    [property: JsonIgnore] GarminActivityOut Activity,
+    [property: JsonPropertyName("same_route")] bool SameRoute)
+{
+    [JsonPropertyName("id")] public long Id => Activity.Id;
+    [JsonPropertyName("name")] public string? Name => Activity.Name;
+    [JsonPropertyName("type")] public string? Type => Activity.Type;
+    [JsonPropertyName("sport")] public string Sport => Activity.Sport;
+    [JsonPropertyName("start_time")] public DateTimeOffset StartTime => Activity.StartTime;
+    [JsonPropertyName("duration_s")] public double? DurationSeconds => Activity.DurationSeconds;
+    [JsonPropertyName("distance_m")] public double? DistanceMeters => Activity.DistanceMeters;
+    [JsonPropertyName("elevation_gain_m")] public double? ElevationGainMeters => Activity.ElevationGainMeters;
+    [JsonPropertyName("average_hr")] public double? AverageHeartRate => Activity.AverageHeartRate;
+    [JsonPropertyName("max_hr")] public double? MaxHeartRate => Activity.MaxHeartRate;
+    [JsonPropertyName("calories")] public double? Calories => Activity.Calories;
+    [JsonPropertyName("start_lat")] public double? StartLatitude => Activity.StartLatitude;
+    [JsonPropertyName("start_lon")] public double? StartLongitude => Activity.StartLongitude;
+    [JsonPropertyName("has_track")] public bool HasTrack => Activity.HasTrack;
+}
 
 /// <summary>A sport category with its activity count and the Garmin types in it, most used first.</summary>
 public sealed record GarminSportOut(

@@ -41,6 +41,13 @@ export const routes: Routes = [
         loadComponent: () => import('./features/activities/activities').then((m) => m.Activities),
       },
       {
+        // Before activities/:id, or "compare" would be read as an activity id
+        path: 'activities/compare',
+        title: 'Confronto · Zonedose',
+        loadComponent: () =>
+          import('./features/activities/activity-compare').then((m) => m.ActivityCompare),
+      },
+      {
         path: 'activities/:id',
         title: 'Attività · Zonedose',
         loadComponent: () =>
