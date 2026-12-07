@@ -9,7 +9,7 @@ namespace Zonedose.Web.Tests;
 [Collection(OrchardCollection.Name)]
 public sealed partial class GarminDailyTests(OrchardFixture orchard)
 {
-    private sealed record SyncOut(int Days_synced);
+    private sealed record SyncOut(int Days_synced, int Tracks_added);
 
     private sealed record DayOut(
         DateOnly Date, int? Resting_hr, int? Stress_avg, int? Body_battery_high, int? Body_battery_low, int? Steps,
@@ -122,6 +122,32 @@ public sealed partial class GarminDailyTests(OrchardFixture orchard)
         Assert.Equal(52.4, resumed.Vo2max);
         Assert.Equal(12, orchard.Garmin.DailyRequests.Count(r => r.Contains("dailySleepSummariesByDate", StringComparison.Ordinal)));
         Assert.Single(orchard.Garmin.DailyRequests, r => r.Contains("hrv-service", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task When_garmin_limits_requests_the_daily_metrics_come_before_the_tracks()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (user, _, key) = await ConnectedUserAsync();
+        await SyncAsync(user);   // the first year of (no) metrics, read without a limit
+        orchard.Garmin.AddDays(key, new FakeDay(Today.AddDays(-1)));
+        orchard.Garmin.AddActivities(key,
+            [.. Enumerable.Range(1, 10).Select(i => FakeActivity.New(Today.ToDateTime(TimeOnly.MinValue).AddDays(-i).AddHours(7)).WithTrack(3))]);
+
+        // 10 requests: the activity list, 4 for the metrics, then 5 tracks before the 429
+        orchard.Garmin.RequestBudget = 10;
+        SyncOut sync;
+        try
+        {
+            sync = await SyncAsync(user);
+        }
+        finally
+        {
+            orchard.Garmin.RequestBudget = null;
+        }
+
+        Assert.Equal(4, sync.Days_synced);
+        Assert.Equal(5, sync.Tracks_added);
     }
 
     [Fact]

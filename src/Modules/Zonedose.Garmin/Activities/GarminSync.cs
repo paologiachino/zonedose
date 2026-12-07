@@ -34,12 +34,14 @@ public sealed record GarminSyncResult(int Fetched, int Added, int Updated, int R
 /// empty list never deletes anything: a glitch is likelier than a user who
 /// deleted every activity.
 ///
-/// Then the GPS tracks: one download per activity (the original FIT file), so
-/// only a few per sync, newest first; the hourly sync catches up on the
-/// history. If Garmin stops answering, the remaining tracks wait for the next
-/// sync and the activities already synced stay.
-///
-/// Last, the daily health metrics (<see cref="GarminDailySync"/>).
+/// Then the daily health metrics (<see cref="GarminDailySync"/>), and last the
+/// GPS tracks: one download per activity (the original FIT file), so only a
+/// few per sync, newest first; the hourly sync catches up on the history.
+/// Garmin limits how many requests a user makes (it answered 429 after about
+/// a hundred in an hour), so the order matters: the metrics take a handful of
+/// requests and come first, and the tracks get a budget that leaves room for
+/// the rest. If Garmin stops answering, what remains waits for the next sync
+/// and what was already synced stays.
 /// </summary>
 public sealed class GarminSync(
     GarminKeyStore keys,
@@ -58,8 +60,12 @@ public sealed class GarminSync(
     /// <summary>Tracks downloaded by a sync the user asked for, so it answers within seconds.</summary>
     public const int TracksPerManualSync = 10;
 
-    /// <summary>Tracks downloaded by the hourly sync, for each user.</summary>
-    public const int TracksPerScheduledSync = 100;
+    /// <summary>
+    /// Tracks downloaded by the hourly sync, for each user: half of what Garmin
+    /// seems to allow in an hour, so the activity list and the daily metrics
+    /// still get through, and a few hundred tracks to fetch again take a day.
+    /// </summary>
+    public const int TracksPerScheduledSync = 50;
 
     /// <summary>The UTC hour whose scheduled run reads the whole history: a quiet one.</summary>
     public const int FullSyncHourUtc = 3;
@@ -103,8 +109,8 @@ public sealed class GarminSync(
             {
                 removed = await activities.DeleteMissingAsync(userId, seen, ct);
             }
-            var tracksAdded = await SyncTracksAsync(userId, token, maxTracks, at, ct);
             var days = await daily.SyncAsync(userId, token, at, ct);
+            var tracksAdded = await SyncTracksAsync(userId, token, maxTracks, at, ct);
             await keys.RecordSyncAsync(userId, at, null, keyRejected: false, ct);
             logger.LogInformation(
                 "Garmin {Kind} sync for user {UserId}: {Fetched} activities received, {Added} new, {Updated} changed, {Removed} deleted, {Tracks} tracks stored, {Days} days of metrics",

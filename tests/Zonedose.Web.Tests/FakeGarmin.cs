@@ -126,6 +126,12 @@ public sealed class FakeGarmin : HttpMessageHandler
     /// <summary>Sources ("summary", "hrv", "sleep", "vo2max") answering 429, as a busy Garmin does.</summary>
     public ConcurrentDictionary<string, bool> DailyBusy { get; } = new();
 
+    /// <summary>
+    /// How many more API requests (token requests aside) Garmin answers before
+    /// saying 429, as its rate limit does; null for no limit.
+    /// </summary>
+    public int? RequestBudget { get; set; }
+
     /// <summary>When true, every request fails with 503.</summary>
     public bool Down { get; set; }
 
@@ -190,6 +196,14 @@ public sealed class FakeGarmin : HttpMessageHandler
             return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
         }
         var url = request.RequestUri!.GetLeftPart(UriPartial.Path);
+        if (RequestBudget is { } budget && !url.EndsWith("/personal-api-key/token", StringComparison.Ordinal))
+        {
+            if (budget <= 0)
+            {
+                return new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+            }
+            RequestBudget = budget - 1;
+        }
         if (url == Base + "personalapitoken-service/personal-api/personal-api-key/token" && request.Method == HttpMethod.Post)
         {
             var auth = request.Headers.Authorization;

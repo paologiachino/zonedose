@@ -25,7 +25,7 @@ docs: |-
   trimmed) are refreshed, those deleted on Garmin are deleted. (The hourly
   sync reads only the latest days, and the whole list once a day.) Then
   downloads the GPS tracks of up to 10 activities, newest first (the hourly
-  sync downloads up to 100). Answers `fetched` (received from Garmin),
+  sync downloads up to 50). Answers `fetched` (received from Garmin),
   `added` (new), `updated` (changed on Garmin), `removed` (deleted there),
   `tracks_added`, `days_synced` (days of health
   metrics saved, summed over the sources: see Get daily metrics) and
