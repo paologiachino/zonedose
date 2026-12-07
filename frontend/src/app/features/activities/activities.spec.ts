@@ -312,6 +312,106 @@ describe('activities pages', () => {
     expect(button(page, 'precedenti')).toBeUndefined();
   });
 
+  function tick(page: HTMLElement, id: number): HTMLInputElement {
+    return page.querySelector<HTMLInputElement>(`input[type="checkbox"][value="${id}"]`)!;
+  }
+
+  function compareLink(page: HTMLElement): HTMLAnchorElement | undefined {
+    return [...page.querySelectorAll('a')].find((a) => a.textContent?.trim() === 'Confronta');
+  }
+
+  it('compares two ticked activities, newer first, and refuses a third', async () => {
+    const page = await openList([
+      activity(1, '2026-10-01T06:30:00Z'),
+      activity(2, '2026-11-01T06:30:00Z'),
+      activity(3, '2026-09-01T06:30:00Z'),
+    ]);
+    expect(compareLink(page)).toBeUndefined();
+
+    tick(page, 1).click();
+    await settle(harness);
+    expect(compareLink(page)).toBeUndefined();
+    tick(page, 2).click();
+    await settle(harness);
+    expect(compareLink(page)?.getAttribute('href')).toBe('/activities/compare?a=2&b=1');
+    expect(tick(page, 3).disabled).toBe(true);
+
+    tick(page, 2).click();
+    await settle(harness);
+    expect(compareLink(page)).toBeUndefined();
+    expect(tick(page, 3).disabled).toBe(false);
+  });
+
+  it('keeps the ticks across a filter change and older pages', async () => {
+    const first = Array.from({ length: PAGE_SIZE }, (_, i) =>
+      activity(100 - i, new Date(Date.UTC(2026, 10, 30 - i, 7)).toISOString()),
+    );
+    const page = await openList(first);
+    tick(page, 100).click();
+    await settle(harness);
+
+    button(page, 'precedenti').click();
+    await settle(harness);
+    backend
+      .expectOne((r) => r.url === '/api/garmin/activities' && r.params.has('before'))
+      .flush([activity(1, '2026-10-01T07:00:00Z')]);
+    await settle(harness);
+    expect(tick(page, 100).checked).toBe(true);
+
+    button(page, 'Ciclismo').click();
+    await settle(harness);
+    listRequest().flush([activity(7, '2026-08-01T07:00:00Z', { sport: 'cycling' })]);
+    await settle(harness);
+    expect(page.textContent).toContain('Synthetic run 100');
+    tick(page, 7).click();
+    await settle(harness);
+    expect(compareLink(page)?.getAttribute('href')).toBe('/activities/compare?a=100&b=7');
+  });
+
+  it('compares with a fixed activity in compare mode, keeping it across filters', async () => {
+    harness = await RouterTestingHarness.create();
+    void harness.navigateByUrl('/activities?compare=5');
+    await settle(harness);
+    backend.expectOne('/api/garmin/sports').flush(SPORTS);
+    listRequest().flush([activity(5, '2026-11-05T06:30:00Z'), activity(3, '2026-11-01T06:30:00Z')]);
+    backend.expectOne('/api/garmin/activities/5').flush(detail(5));
+    await settle(harness);
+    const page = harness.routeNativeElement as HTMLElement;
+    expect(page.textContent).toContain('Confronta con: Synthetic run 5');
+    expect(tick(page, 5)).toBeNull();
+
+    button(page, 'Corsa').click();
+    await settle(harness);
+    listRequest().flush([activity(3, '2026-11-01T06:30:00Z')]);
+    await settle(harness);
+    expect(TestBed.inject(Router).url).toContain('compare=5');
+
+    tick(page, 3).click();
+    await settle(harness);
+    // detail(5) starts 2026-11-01T06:30, as 3 does: the fixed activity stays a
+    expect(TestBed.inject(Router).url).toBe('/activities/compare?a=5&b=3');
+    // The comparison page now asks for both activities: not this test's concern
+    backend.match((r) => r.url.startsWith('/api/garmin/activities/'));
+  });
+
+  it('leaves compare mode', async () => {
+    harness = await RouterTestingHarness.create();
+    void harness.navigateByUrl('/activities?compare=5');
+    await settle(harness);
+    backend.expectOne('/api/garmin/sports').flush(SPORTS);
+    listRequest().flush([activity(3, '2026-11-01T06:30:00Z')]);
+    backend.expectOne('/api/garmin/activities/5').flush(detail(5));
+    await settle(harness);
+    const page = harness.routeNativeElement as HTMLElement;
+
+    button(page, 'Annulla').click();
+    await settle(harness);
+    listRequest().flush([activity(3, '2026-11-01T06:30:00Z')]);
+    await settle(harness);
+    expect(TestBed.inject(Router).url).toBe('/activities');
+    expect(page.textContent).not.toContain('Confronta con:');
+  });
+
   async function openDetail(
     id: number,
     found: GarminActivityDetail | null,

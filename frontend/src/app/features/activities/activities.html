@@ -120,6 +120,49 @@
     </p>
   }
 
+  @if (compareId() !== null) {
+    <section
+      aria-label="Confronto"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm"
+    >
+      <p>
+        @if (pinned(); as p) {
+          Confronta con: <span class="font-medium">{{ p.name || typeLabel(p.type) }}</span> ({{
+            p.start_time | date: 'd MMM y'
+          }}). Spunta l'attività da confrontare.
+        } @else {
+          Caricamento dell'attività da confrontare…
+        }
+      </p>
+      <button type="button" class="text-indigo-700 hover:underline" (click)="leaveCompare()">
+        Annulla
+      </button>
+    </section>
+  } @else if (picked().length > 0) {
+    <section
+      aria-label="Selezione"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm"
+    >
+      <p>
+        @for (p of picked(); track p.id; let last = $last) {
+          <span class="font-medium">{{ p.name || typeLabel(p.type) }}</span>
+          ({{ p.start_time | date: 'd MMM y' }}){{ last ? '' : ' · ' }}
+        }
+        @if (picked().length === 1) {
+          <span class="text-slate-600"> — spunta un'altra attività da confrontare</span>
+        }
+      </p>
+      @if (pair(); as q) {
+        <a
+          routerLink="/activities/compare"
+          [queryParams]="q"
+          class="rounded-md bg-indigo-600 px-3 py-1.5 text-white hover:bg-indigo-700"
+          >Confronta</a
+        >
+      }
+    </section>
+  }
+
   @if (loading()) {
     <p class="text-slate-500">Caricamento…</p>
   } @else if (activities().length === 0 && filtered()) {
@@ -133,10 +176,25 @@
   } @else {
     <ul class="divide-y divide-slate-200 rounded-md border border-slate-200 bg-white">
       @for (a of activities(); track a.id) {
-        <li>
+        <li class="flex items-center">
+          <span class="flex w-10 shrink-0 justify-center">
+            @if (a.id !== compareId()) {
+              <input
+                type="checkbox"
+                class="size-4"
+                [value]="a.id"
+                [checked]="isPicked(a)"
+                [disabled]="
+                  compareId() !== null ? !pinned() : picked().length === 2 && !isPicked(a)
+                "
+                [attr.aria-label]="'Confronta ' + (a.name || typeLabel(a.type))"
+                (change)="toggle(a)"
+              />
+            }
+          </span>
           <a
             [routerLink]="['/activities', a.id]"
-            class="flex flex-col gap-1 p-4 hover:bg-slate-50 sm:flex-row sm:items-center sm:justify-between"
+            class="flex min-w-0 grow flex-col gap-1 py-4 pr-4 hover:bg-slate-50 sm:flex-row sm:items-center sm:justify-between"
           >
             <div class="min-w-0">
               <p class="flex items-center gap-2">

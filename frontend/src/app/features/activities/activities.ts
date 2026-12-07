@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 
 import { PageHeader } from '../../shared/page-header';
@@ -21,6 +21,7 @@ import {
   SPORT_LABELS,
   usesPace,
 } from './format';
+import { compareQuery } from './compare';
 
 /** Activities asked for at a time. */
 export const PAGE_SIZE = 30;
@@ -126,6 +127,16 @@ export class Activities {
   protected readonly hasMore = signal(false);
   protected readonly error = signal<string | null>(null);
 
+  /** Ticked to be compared: at most two, kept across filters and pages while the page is open. */
+  protected readonly picked = signal<GarminActivity[]>([]);
+  /** `?compare=<id>`: the activity to compare with, fixed at the top; one tick opens the comparison. */
+  protected readonly compareId = signal<number | null>(null);
+  protected readonly pinned = signal<GarminActivity | null>(null);
+  protected readonly pair = computed(() => {
+    const [x, y] = this.picked();
+    return x && y ? compareQuery(x, y) : null;
+  });
+
   protected readonly periods = PERIODS;
   protected readonly sportLabels = SPORT_LABELS;
   protected readonly sportBadges = SPORT_BADGES;
@@ -144,6 +155,7 @@ export class Activities {
     void this.loadSports();
     const subscription = this.route.queryParamMap.subscribe((params) => {
       this.query.set(readQuery(params));
+      this.readCompare(params.get('compare'));
       void this.load();
     });
     inject(DestroyRef).onDestroy(() => {
@@ -184,14 +196,81 @@ export class Activities {
     }
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: Object.fromEntries(Object.entries(next).map(([k, v]) => [k, v || null])),
+      queryParams: {
+        ...Object.fromEntries(Object.entries(next).map(([k, v]) => [k, v || null])),
+        compare: this.compareId(),
+      },
       replaceUrl: true,
     });
   }
 
   protected clear(): void {
     clearTimeout(this.searchTimer);
-    void this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { compare: this.compareId() },
+      replaceUrl: true,
+    });
+  }
+
+  protected isPicked(activity: GarminActivity): boolean {
+    return this.picked().some((a) => a.id === activity.id);
+  }
+
+  /** A tick: in compare mode it opens the comparison; otherwise it picks up to two. */
+  protected toggle(activity: GarminActivity): void {
+    const pinned = this.pinned();
+    if (this.compareId() !== null) {
+      if (pinned) {
+        void this.router.navigate(['/activities/compare'], {
+          queryParams: compareQuery(pinned, activity),
+        });
+      }
+      return;
+    }
+    this.picked.update((list) =>
+      list.some((a) => a.id === activity.id)
+        ? list.filter((a) => a.id !== activity.id)
+        : list.length < 2
+          ? [...list, activity]
+          : list,
+    );
+  }
+
+  protected leaveCompare(): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { compare: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
+  private readCompare(value: string | null): void {
+    const id = value === null ? NaN : Number(value);
+    const next = Number.isSafeInteger(id) ? id : null;
+    if (next === this.compareId()) {
+      return;
+    }
+    this.compareId.set(next);
+    this.pinned.set(null);
+    if (next !== null) {
+      void this.loadPinned(next);
+    }
+  }
+
+  private async loadPinned(id: number): Promise<void> {
+    try {
+      const found = await this.api.activity(id);
+      if (this.compareId() === id) {
+        this.pinned.set(found?.activity ?? null);
+        if (!found) {
+          this.error.set("L'attività da confrontare non è stata trovata.");
+        }
+      }
+    } catch (error) {
+      this.error.set(describeGarminError(error, 'load'));
+    }
   }
 
   protected async more(): Promise<void> {
