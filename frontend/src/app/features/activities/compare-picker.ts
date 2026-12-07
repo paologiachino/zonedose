@@ -68,6 +68,12 @@ const PICK_LIMIT = 20;
             </button>
           }
         </div>
+        <a
+          routerLink="/activities"
+          [queryParams]="{ compare: activity().id }"
+          class="self-start text-sm text-indigo-700 hover:underline"
+          >Scegli un'altra attività</a
+        >
         @if (error(); as message) {
           <p role="alert" class="text-sm text-red-800">{{ message }}</p>
         }

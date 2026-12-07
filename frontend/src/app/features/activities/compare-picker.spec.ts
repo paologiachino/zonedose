@@ -90,6 +90,14 @@ describe('ComparePicker', () => {
     expect(links()[1].textContent).not.toContain('stesso percorso');
   });
 
+  it('links to the list in compare mode to pick any other activity', async () => {
+    await openPanel();
+    const other = [...el().querySelectorAll('a')].find((a) =>
+      a.textContent?.includes("Scegli un'altra attività"),
+    )!;
+    expect(other.getAttribute('href')).toBe('/activities?compare=5');
+  });
+
   it('puts the newer activity as a', async () => {
     await openPanel();
     // 3 is older than 5, 8 is newer

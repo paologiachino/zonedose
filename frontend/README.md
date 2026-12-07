@@ -2,7 +2,7 @@
 
 Angular application with TypeScript and Tailwind CSS that talks to the Zonedose backend (Orchard Core, in `../src`) only through the API. It was built in the Sportlab repository and moved here, with its history, in phase 4 of the [migration plan](../docs/orchard-migration-plan.md); its first design is Sportlab's `docs/frontend-step-1.md`.
 
-Status: sign-in with Google, waiting pages for pending and disabled accounts, user administration for administrators, silent session renewal; the Garmin connection (personal API key, sync now), the activity list and each activity's GPS track on a map; the comparison of two activities (`/activities/compare?a=&b=`, from "Confronta con…" on an activity page), with deltas, zones, power curve and overlaid charts computed in the browser (`features/activities/compare.ts`).
+Status: sign-in with Google, waiting pages for pending and disabled accounts, user administration for administrators, silent session renewal; the Garmin connection (personal API key, sync now), the activity list and each activity's GPS track on a map; the comparison of two activities (`/activities/compare?a=&b=`, from "Confronta con…" on an activity page, or by ticking two activities in the list; `/activities?compare=<id>` fixes one and a tick picks the other), with deltas, zones, power curve and overlaid charts computed in the browser (`features/activities/compare.ts`).
 
 ## Requirements
 
