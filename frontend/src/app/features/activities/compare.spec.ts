@@ -142,6 +142,11 @@ describe('tone', () => {
     expect(tone('curve', 300, 290, same)).toBe('better');
   });
 
+  it('leaves the maximum speed and the best pace grey: one descent or sprint says little', () => {
+    expect(tone('speed_max', 20, 15, same)).toBe('neutral');
+    expect(tone('pace_max', 200, 230, same)).toBe('neutral');
+  });
+
   it('reads a lower pace as faster, so better', () => {
     expect(tone('pace_avg', 290, 300, same)).toBe('better');
     expect(tone('pace_avg', 310, 300, same)).toBe('worse');
@@ -232,6 +237,22 @@ describe('rangeRows', () => {
     expect(rows.some((r) => [r.a, r.b, r.delta].some((t) => t.includes('NaN')))).toBe(false);
   });
 
+  it('gives no sign and no colour to a difference that rounds to nothing', () => {
+    const a = side(detail(2, 'cycling', { avgSpeed: 3.301 }));
+    const b = side(detail(1, 'cycling', { avgSpeed: 3.3 }));
+    expect(byKey(rangeRows(a, b), 'speed_avg')).toMatchObject({
+      delta: '0,0 km/h',
+      tone: 'neutral',
+    });
+  });
+
+  it('reads each side with its own sport: a ride is not doubled into steps', () => {
+    const run = side(detail(2, 'running'), track(2, [140, 150]));
+    const ride = side(detail(1, 'cycling'), track(1, [130, 140]));
+    const cadence = byKey(rangeRows(run, ride), 'cadence_max')!;
+    expect(cadence).toMatchObject({ a: '170 passi/min', b: '85 rpm', delta: '—' });
+  });
+
   it('has no minimum speed or pace', () => {
     const a = side(detail(2, 'running', { avgSpeed: 3, maxSpeed: 4 }), track(2, [140]));
     const b = side(detail(1, 'running', { avgSpeed: 3, maxSpeed: 4 }), track(1, [140]));
@@ -263,8 +284,10 @@ describe('zoneRows', () => {
     expect(zoneRows([60], null)).toEqual([{ zone: 1, a: 60, b: 0, delta: 60 }]);
   });
 
-  it('is null when neither has zones', () => {
+  it('is null when neither has zones or no time was counted', () => {
     expect(zoneRows(null, null)).toBeNull();
+    expect(zoneRows([], [])).toBeNull();
+    expect(zoneRows([0, 0], [null, 0])).toBeNull();
   });
 });
 
@@ -309,6 +332,17 @@ describe('overlayCharts', () => {
     const power = charts.find((c) => c.key === 'power')!;
     expect(power.a.series.values).toEqual([200, 210]);
     expect(power.b).toBeNull();
+  });
+
+  it('draws each side with its own sport', () => {
+    const charts = overlayCharts(
+      side(detail(2, 'running'), track(2, [140, 150])),
+      side(detail(1, 'cycling'), track(1, [130, 140])),
+    );
+    const cadence = charts.find((c) => c.key === 'cadence')!;
+    // The first point of the synthetic track has cadence 0
+    expect(cadence.a.series.values).toEqual([0, 170]);
+    expect(cadence.b?.series.values).toEqual([0, 85]);
   });
 
   it('is empty when the newer activity has no track', () => {

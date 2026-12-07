@@ -41,6 +41,7 @@ const PICK_LIMIT = 20;
           placeholder="Cerca per nome"
           aria-label="Cerca un'attività per nome"
           class="rounded-md border border-slate-300 px-2 py-1 text-sm"
+          [value]="text()"
           (input)="search($any($event.target).value)"
         />
         <div class="flex flex-wrap gap-2 text-sm">
@@ -49,6 +50,7 @@ const PICK_LIMIT = 20;
             class="rounded-full border px-2.5 py-0.5"
             [class.bg-indigo-600]="!filtering()"
             [class.text-white]="!filtering()"
+            [attr.aria-pressed]="!filtering()"
             (click)="reset()"
           >
             Suggerite
@@ -59,6 +61,7 @@ const PICK_LIMIT = 20;
               class="rounded-full border px-2.5 py-0.5"
               [class.bg-indigo-600]="sport() === s.sport"
               [class.text-white]="sport() === s.sport"
+              [attr.aria-pressed]="sport() === s.sport"
               (click)="pickSport(s.sport)"
             >
               {{ sportLabels[s.sport] }}
@@ -124,9 +127,9 @@ export class ComparePicker implements OnDestroy {
   protected readonly filtering = computed(() => this.text() !== '' || this.sport() !== null);
   /** What the panel lists: search results while filtering, else the suggestions; never this activity. */
   protected readonly items = computed<(GarminActivity & { same_route?: boolean })[]>(() =>
-    (this.filtering() ? this.found() : this.suggestions()).filter(
-      (a) => a.id !== this.activity().id,
-    ),
+    (this.filtering() ? this.found() : this.suggestions())
+      .filter((a) => a.id !== this.activity().id)
+      .slice(0, PICK_LIMIT),
   );
 
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -170,6 +173,7 @@ export class ComparePicker implements OnDestroy {
   }
 
   protected reset(): void {
+    clearTimeout(this.searchTimer);
     this.sport.set(null);
     this.text.set('');
     this.request++;

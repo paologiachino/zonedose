@@ -60,15 +60,9 @@ export function compareQuery<T extends { id: number; start_time: string }>(
   return { a: a.id, b: b.id };
 }
 
-const HIGHER_IS_BETTER = new Set([
-  'speed_avg',
-  'speed_max',
-  'power_avg',
-  'power_np',
-  'power_max',
-  'curve',
-]);
-const LOWER_IS_BETTER = new Set(['pace_avg', 'pace_max']);
+// Maximum speed and best pace stay grey: one descent or one sprint says little
+const HIGHER_IS_BETTER = new Set(['speed_avg', 'power_avg', 'power_np', 'power_max', 'curve']);
+const LOWER_IS_BETTER = new Set(['pace_avg']);
 const TIMES = new Set(['duration', 'moving']);
 
 /** Green, red or grey for one figure; grey whenever better or worse is not plain. */
@@ -128,16 +122,27 @@ function row(
   b: number | null,
   format: Format,
   ctx: CompareContext,
+  formatB: Format = format,
 ): CompareRow | null {
   if (a === null && b === null) {
     return null;
   }
+  const textA = a === null ? '—' : format(a);
+  const textB = b === null ? '—' : formatB(b);
+  if (a === null || b === null || formatB !== format) {
+    // A missing side, or values in different units (two sports): no difference to show
+    return { key, label, a: textA, b: textB, delta: '—', tone: 'neutral' };
+  }
+  if (textA === textB) {
+    // A difference that rounds to nothing is no difference
+    return { key, label, a: textA, b: textB, delta: format(0), tone: 'neutral' };
+  }
   return {
     key,
     label,
-    a: a === null ? '—' : format(a),
-    b: b === null ? '—' : format(b),
-    delta: a === null || b === null ? '—' : signed(a - b, format),
+    a: textA,
+    b: textB,
+    delta: signed(a - b, format),
     tone: tone(key, a, b, ctx),
   };
 }
@@ -152,6 +157,9 @@ const plain =
   (digits: number): Format =>
   (v) =>
     formatNumber(v, '', digits);
+
+const stepsFormat: Format = (v) => formatNumber(v, 'passi/min');
+const rpmFormat: Format = (v) => formatNumber(v, 'rpm');
 
 /** Durations, distance, elevation, calories, Training Effect and load. */
 export function summaryRows(a: CompareSide, b: CompareSide): CompareRow[] {
@@ -254,8 +262,11 @@ function rangeOf(
   ctx: CompareContext,
   parts: ('min' | 'avg' | 'max')[],
   names: Record<'min' | 'avg' | 'max', string> = { min: 'minima', avg: 'media', max: 'massima' },
+  formatB: Format = format,
 ): (CompareRow | null)[] {
-  return parts.map((p) => row(`${key}_${p}`, `${label} ${names[p]}`, a[p], b[p], format, ctx));
+  return parts.map((p) =>
+    row(`${key}_${p}`, `${label} ${names[p]}`, a[p], b[p], format, ctx, formatB),
+  );
 }
 
 /**
@@ -264,11 +275,12 @@ function rangeOf(
  */
 export function rangeRows(a: CompareSide, b: CompareSide): CompareRow[] {
   const ctx = compareContext(a, b);
-  const sport = a.detail.activity.sport;
-  const pace = usesPace(sport);
-  const steps = pace ? 2 : 1;
+  // Speed or pace follows the newer activity; cadence follows each side's own sport
+  const pace = usesPace(a.detail.activity.sport);
   const side = (s: CompareSide) => {
     const d = s.detail;
+    const runs = usesPace(d.activity.sport);
+    const steps = runs ? 2 : 1;
     const speed = measure(s.track, (t) => t.speed_mps, true, {
       avg: d.speed.average_mps,
       max: d.speed.max_mps,
@@ -293,10 +305,11 @@ export function rangeRows(a: CompareSide, b: CompareSide): CompareRow[] {
         s.track,
         (t) => t.cadence_rpm.map((v) => (v === null ? null : v * steps)),
         true,
-        pace
+        runs
           ? { avg: d.cadence.run_average_spm, max: d.cadence.run_max_spm }
           : { avg: d.cadence.bike_average_rpm, max: d.cadence.bike_max_rpm },
       ),
+      cadenceFormat: runs ? stepsFormat : rpmFormat,
       altitude: measure(s.track, (t) => t.altitude_m, false, {
         min: d.elevation.min_m,
         max: d.elevation.max_m,
@@ -341,9 +354,11 @@ export function rangeRows(a: CompareSide, b: CompareSide): CompareRow[] {
       'Cadenza',
       sa.cadence,
       sb.cadence,
-      (v) => formatNumber(v, pace ? 'passi/min' : 'rpm'),
+      sa.cadenceFormat,
       ctx,
       ['min', 'avg', 'max'],
+      undefined,
+      sb.cadenceFormat,
     ),
     ...rangeOf('alt', 'Quota', sa.altitude, sb.altitude, metres, ctx, ['min', 'max']),
   ]);
@@ -354,7 +369,8 @@ export function zoneRows(
   a: readonly (number | null)[] | null,
   b: readonly (number | null)[] | null,
 ): { zone: number; a: number; b: number; delta: number }[] | null {
-  if (!a && !b) {
+  const total = [...(a ?? []), ...(b ?? [])].reduce<number>((sum, v) => sum + (v ?? 0), 0);
+  if (total <= 0) {
     return null;
   }
   const length = Math.max(a?.length ?? 0, b?.length ?? 0);
@@ -403,9 +419,8 @@ export function overlayCharts(a: CompareSide, b: CompareSide): OverlayChart[] {
     return [];
   }
   const by = b.track && hasDistance(a.track) && hasDistance(b.track) ? 'distance' : 'time';
-  const sport = a.detail.activity.sport;
-  const ca = trackCharts(a.track, sport, by);
-  const cb = b.track ? trackCharts(b.track, sport, by) : null;
+  const ca = trackCharts(a.track, a.detail.activity.sport, by);
+  const cb = b.track ? trackCharts(b.track, b.detail.activity.sport, by) : null;
   return ca.series.map((series) => {
     const other = cb?.series.find((s) => s.key === series.key);
     return {

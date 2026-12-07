@@ -111,6 +111,41 @@ describe('ComparePicker', () => {
     expect(links().map((l) => l.textContent)).toEqual([expect.stringContaining('Synthetic run 9')]);
   });
 
+  it('lists at most 20 activities', async () => {
+    await openPanel();
+    const chip = [...el().querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Ciclismo'),
+    )!;
+    chip.click();
+    await settle();
+    const many = Array.from({ length: 21 }, (_, i) =>
+      activity(100 + i, '2026-09-01T07:00:00Z', 'cycling'),
+    );
+    backend.expectOne((r) => r.url === '/api/garmin/activities').flush(many);
+    await settle();
+    expect(links()).toHaveLength(20);
+  });
+
+  it('goes back to the suggestions with an empty search box', async () => {
+    await openPanel();
+    const input = el().querySelector<HTMLInputElement>('input[type="search"]')!;
+    input.value = 'lungo';
+    input.dispatchEvent(new Event('input'));
+    await new Promise((resolve) => setTimeout(resolve, SEARCH_DELAY_MS + 50));
+    await settle();
+    backend.expectOne((r) => r.url === '/api/garmin/activities').flush([]);
+    await settle();
+    const suggested = [...el().querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Suggerite'),
+    )!;
+    expect(suggested.getAttribute('aria-pressed')).toBe('false');
+    suggested.click();
+    await settle();
+    expect(input.value).toBe('');
+    expect(suggested.getAttribute('aria-pressed')).toBe('true');
+    expect(links()).toHaveLength(2);
+  });
+
   it('filters by another sport', async () => {
     await openPanel();
     const chip = [...el().querySelectorAll('button')].find((b) =>

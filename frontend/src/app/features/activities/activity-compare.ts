@@ -113,7 +113,12 @@ export class ActivityCompare {
     return s ? build(s[0], s[1]) : [];
   }
 
+  /** Answers for an address already left are dropped, errors and loading included. */
+  private request = 0;
+
   private async load(a: number, b: number): Promise<void> {
+    const id = ++this.request;
+    const isLatest = () => id === this.request;
     this.loading.set(true);
     this.error.set(null);
     this.sides.set(null);
@@ -132,20 +137,20 @@ export class ActivityCompare {
         this.api.track(a),
         this.api.track(b),
       ]);
-      // A newer address may have replaced this one while it loaded
-      if (Number(this.a()) !== a || Number(this.b()) !== b) {
-        return;
-      }
-      if (da && db) {
+      if (isLatest() && da && db) {
         this.sides.set([
           { detail: da, track: ta },
           { detail: db, track: tb },
         ]);
       }
     } catch (error) {
-      this.error.set(describeGarminError(error, 'load'));
+      if (isLatest()) {
+        this.error.set(describeGarminError(error, 'load'));
+      }
     } finally {
-      this.loading.set(false);
+      if (isLatest()) {
+        this.loading.set(false);
+      }
     }
   }
 }

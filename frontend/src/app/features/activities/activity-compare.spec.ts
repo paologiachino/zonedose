@@ -161,6 +161,58 @@ describe('comparison page', () => {
     expect(duration.querySelector('.text-emerald-700')).not.toBeNull();
   });
 
+  it('shows the time of both activities in each zone', async () => {
+    await open('/activities/compare?a=2&b=1');
+    const page = await answer(NEWER, OLDER, null, null);
+    const z1 = [...page.querySelectorAll('li')].find((l) => l.textContent?.includes('Z1'))!;
+    // 300 s for both: the times are text, not only a tooltip
+    expect(z1.textContent?.match(/5:00/g)).toHaveLength(2);
+  });
+
+  it('ignores the answers of an address already left', async () => {
+    await open('/activities/compare?a=2&b=1');
+    void harness.navigateByUrl('/activities/compare?a=3&b=1');
+    await settle(harness);
+    // match() takes every pending request with that address: old first, then new
+    const [oldA] = backend.match('/api/garmin/activities/2');
+    const [oldB, newB] = backend.match('/api/garmin/activities/1');
+    const [oldTrackA] = backend.match('/api/garmin/activities/2/track');
+    const [oldTrackB, newTrackB] = backend.match('/api/garmin/activities/1/track');
+    oldA.flush(NEWER);
+    oldB.flush(OLDER);
+    oldTrackA.flush(track(2));
+    oldTrackB.flush({ detail: 'Server error' }, { status: 500, statusText: 'Server Error' });
+    await settle(harness);
+    let page = harness.routeNativeElement as HTMLElement;
+    expect(page.textContent).toContain('Caricamento');
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+
+    backend.expectOne('/api/garmin/activities/3').flush(detail(3, '2026-11-15T07:00:00Z'));
+    newB.flush(OLDER);
+    backend.expectOne('/api/garmin/activities/3/track').flush({ detail: 'No track' }, notFound);
+    newTrackB.flush(track(1));
+    await settle(harness);
+    await settle(harness);
+    page = harness.routeNativeElement as HTMLElement;
+    expect(page.textContent).toContain('Synthetic loop 3');
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('shows a server error without calling the activity missing', async () => {
+    await open('/activities/compare?a=2&b=1');
+    backend
+      .expectOne('/api/garmin/activities/2')
+      .flush({ detail: 'Server error' }, { status: 500, statusText: 'Server Error' });
+    backend.expectOne('/api/garmin/activities/1').flush(OLDER);
+    backend.expectOne('/api/garmin/activities/2/track').flush(track(2));
+    backend.expectOne('/api/garmin/activities/1/track').flush(track(1));
+    await settle(harness);
+    await settle(harness);
+    const page = harness.routeNativeElement as HTMLElement;
+    expect(page.querySelector('[role="alert"]')).not.toBeNull();
+    expect(page.textContent).not.toContain('Attività non trovata');
+  });
+
   it('asks for two different activities', async () => {
     const page = await open('/activities/compare?a=1&b=1');
     expect(page.textContent).toContain('Scegli due attività diverse');
