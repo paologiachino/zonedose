@@ -100,6 +100,11 @@ describe('GarminKey', () => {
     expect(req.request.body).toEqual({ api_key: 'synthetic-key' });
     req.flush({ ...CONNECTED, last_sync_at: null });
     await settle(harness);
+    // The shared status (sidebar, dashboard) is reloaded after the save
+    const reload = backend.expectOne('/api/garmin/key');
+    expect(reload.request.method).toBe('GET');
+    reload.flush({ ...CONNECTED, last_sync_at: null });
+    await settle(harness);
 
     expect(page.querySelector('[role=status]')?.textContent).toContain('verificata con Garmin');
     expect(page.textContent).toContain('Collegato');

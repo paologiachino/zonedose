@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
 import { Confirm } from '../../core/confirm';
+import { GarminStatusStore } from './garmin-status.store';
 import { describeGarminError, GarminKeyStatus, GarminService } from './garmin.service';
 
 /** Where each person creates their Garmin Connect Personal API key. */
@@ -21,6 +22,7 @@ export const GARMIN_KEY_PAGE = 'https://connect.garmin.com/app/settings/personal
 export class GarminKey {
   private readonly api = inject(GarminService);
   private readonly confirm = inject(Confirm);
+  private readonly store = inject(GarminStatusStore);
 
   protected readonly keyPage = GARMIN_KEY_PAGE;
   protected readonly status = signal<GarminKeyStatus | null>(null);
@@ -49,6 +51,7 @@ export class GarminKey {
     }
     await this.run('save', async () => {
       this.status.set(await this.api.saveKey(key));
+      await this.store.reload();
       // The key leaves the page as soon as it is saved
       this.apiKey = '';
       this.replacing.set(false);
@@ -109,11 +112,13 @@ export class GarminKey {
     }
   }
 
+  /** Reloads the shared status, so the sidebar follows, and shows it here too. */
   private async refresh(): Promise<void> {
-    try {
-      this.status.set(await this.api.keyStatus());
-    } catch {
-      // The message of the action that just ran is the one to show
+    await this.store.reload();
+    // On a failed request the message of the action that just ran is the one to show
+    const status = this.store.status();
+    if (status) {
+      this.status.set(status);
     }
   }
 
