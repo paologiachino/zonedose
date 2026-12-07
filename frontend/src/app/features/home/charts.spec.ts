@@ -1,0 +1,64 @@
+import { Type } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it } from 'vitest';
+
+import { HrvTrend } from './hrv-trend';
+import { SleepBars } from './sleep-bars';
+import { Sparkline } from './sparkline';
+
+function render<T>(component: Type<T>, inputs: Record<string, unknown>): HTMLElement {
+  const fixture = TestBed.createComponent(component);
+  for (const [name, value] of Object.entries(inputs)) {
+    fixture.componentRef.setInput(name, value);
+  }
+  fixture.detectChanges();
+  return fixture.nativeElement as HTMLElement;
+}
+
+describe('charts', () => {
+  it('sparkline draws a line and marks the last point', () => {
+    const el = render(Sparkline, { values: [1, null, 3], label: 'HRV' });
+    expect(el.querySelectorAll('path, polyline')).toHaveLength(1);
+    expect(el.querySelectorAll('circle')).toHaveLength(1);
+    expect(el.querySelector('svg')?.getAttribute('aria-label')).toBe('HRV');
+  });
+
+  it('sparkline stays empty with one value', () => {
+    const el = render(Sparkline, { values: [null, 5, null], label: 'HRV' });
+    expect(el.querySelector('svg')).not.toBeNull();
+    expect(el.querySelectorAll('path, polyline, circle')).toHaveLength(0);
+  });
+
+  it('hrv trend shows the band and an accessible summary', () => {
+    const el = render(HrvTrend, {
+      values: [58, null, 62],
+      low: 52,
+      high: 68,
+      weeklyAvg: 60,
+      dates: ['2026-12-01', '2026-12-02', '2026-12-03'],
+    });
+    expect(el.querySelectorAll('rect')).toHaveLength(1);
+    expect(el.querySelector('svg')?.getAttribute('aria-label')).toBe('HRV notturno: da 58 a 62 ms');
+  });
+
+  it('hrv trend has no band without a range and says so without data', () => {
+    const el = render(HrvTrend, { values: [null, null], dates: ['a', 'b'] });
+    expect(el.querySelectorAll('rect')).toHaveLength(0);
+    expect(el.querySelector('svg')?.getAttribute('aria-label')).toBe('HRV notturno: nessun dato');
+  });
+
+  it('sleep bars draw one bar per night and a legend', () => {
+    const el = render(SleepBars, {
+      nights: [
+        { date: '2026-12-01', deep_s: 3600, light_s: 14400, rem_s: 5400, awake_s: 600 },
+        { date: '2026-12-02', deep_s: null, light_s: null, rem_s: null, awake_s: null },
+      ],
+    });
+    expect(el.querySelectorAll('svg g')).toHaveLength(2);
+    expect(el.querySelectorAll('svg g')[0].querySelectorAll('rect')).toHaveLength(4);
+    expect(el.querySelectorAll('svg g')[1].querySelectorAll('rect')).toHaveLength(0);
+    expect(el.querySelectorAll('li')).toHaveLength(4);
+    expect(el.textContent).toContain('profondo');
+    expect(el.querySelector('svg')?.getAttribute('aria-label')).toBe('Sonno per notte, 2 notti');
+  });
+});
