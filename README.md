@@ -4,7 +4,7 @@ Zonedose is a multi-user web site for sports activities and health data. Each pe
 
 It is built for personal and family use on a homelab, and designed so that it can become a public site later.
 
-> Status: phase 5 of the [migration plan](docs/orchard-migration-plan.md) in progress: on top of Google sign-in, account approval, server-side sessions and user administration, each person connects Garmin with a personal API key; activities, GPS tracks (PostGIS) and daily health metrics (HRV, sleep, Body Battery, stress, VO2 max) sync every hour; activities are shown in a list and on a map. Next: more activity data, then comparisons between activities.
+> Status: phase 5 of the [migration plan](docs/orchard-migration-plan.md) in progress: on top of Google sign-in, account approval, server-side sessions and user administration, each person connects Garmin with a personal API key; activities, GPS tracks (PostGIS) and daily health metrics (HRV, sleep, Body Battery, stress, VO2 max) sync every hour; activities are shown in a list, on a map and with their full figures. Next: comparisons between two activities, then activity visibility and cycling segments.
 
 ## What it does
 
@@ -61,7 +61,7 @@ The project was born as Sportlab (FastAPI and Angular, in the `sportlab` reposit
 | `src/Zonedose.Web` | Orchard host. Tenant layout in `appsettings.json`; secrets and hostnames from `ZONEDOSE_*` variables. |
 | `src/Modules/Zonedose.Platform` | Shared module: `/api/health`, CSRF check, API-only site hosts, and the setup recipes (`zonedose-host`, `zonedose`). |
 | `src/Modules/Zonedose.Accounts` | Google sign-in, account approval, server-side sessions, `/api/auth/*` and `/api/admin/users`. |
-| `src/Modules/Zonedose.Garmin` | Garmin Connect Personal API: each user's key, encrypted and checked with Garmin (`/api/garmin/key`); activity sync every hour and on request into a table under RLS, picking up edits and deletions made on Garmin (`/api/garmin/sync`), activities by sport with search and period filters (`/api/garmin/activities`, `/api/garmin/sports`), each activity's zones, power, Training Effect and load (`/api/garmin/activities/{id}`), GPS tracks in PostGIS from the original FIT files, with heart rate, power, cadence and speed at each point (`/api/garmin/activities/{id}/track`), daily health metrics (`/api/garmin/daily`). |
+| `src/Modules/Zonedose.Garmin` | Garmin Connect Personal API: each user's key, encrypted and checked with Garmin (`/api/garmin/key`); activity sync every hour and on request into a table under RLS, picking up edits and deletions made on Garmin (`/api/garmin/sync`), activities by sport with search and period filters (`/api/garmin/activities`, `/api/garmin/sports`), each activity's zones, power, Training Effect and load (`/api/garmin/activities/{id}`), similar activities to compare one with, same route first (`/api/garmin/activities/{id}/similar`), GPS tracks in PostGIS from the original FIT files, with heart rate, power, cadence and speed at each point (`/api/garmin/activities/{id}/track`), daily health metrics (`/api/garmin/daily`). |
 | `bruno/` | API requests for [Bruno](https://www.usebruno.com/), kept in sync with the code by a test. |
 | `tests/Zonedose.Web.Tests` | Integration tests: the real application set up against PostgreSQL. |
 | `docker/dev/postgres-init` | Development database and its migrator/app roles. |

@@ -3,6 +3,7 @@ using Npgsql;
 using NpgsqlTypes;
 using OrchardCore.Environment.Shell;
 using Zonedose.Garmin.Api;
+using Zonedose.Garmin.Tracks;
 
 namespace Zonedose.Garmin.Activities;
 
@@ -27,6 +28,9 @@ public sealed record StoredActivity(
 /// type keys ("" for activities without one; an empty array matches nothing); <c>Search</c> is
 /// a piece of the name, case ignored; the dates are local start dates, inclusive.
 /// </summary>
+/// <summary>An activity suggested for a comparison, and whether it followed the same route.</summary>
+public sealed record SimilarActivity(StoredActivity Activity, bool SameRoute);
+
 public sealed record ActivityFilter(string[]? Types = null, string? Search = null, DateOnly? From = null, DateOnly? To = null);
 
 /// <summary>
@@ -37,11 +41,19 @@ public sealed class GarminActivityStore : IAsyncDisposable
 {
     private readonly NpgsqlDataSource _dataSource;
     private readonly string _table;
+    private readonly string _tracks;
+
+    /// <summary>Two tracks follow the same route when their starts and their ends are this close...</summary>
+    public const double SameRouteEndsMeters = 200;
+
+    /// <summary>...and no point of either is farther than this from the other (Hausdorff distance).</summary>
+    public const double SameRouteHausdorffMeters = 150;
 
     public GarminActivityStore(ShellSettings shellSettings)
     {
         _dataSource = NpgsqlDataSource.Create(shellSettings["ConnectionString"]!);
         _table = GarminActivityTable.Name(shellSettings);
+        _tracks = GarminTrackTable.Name(shellSettings);
     }
 
     /// <summary>The local start time of the user's latest activity, where an incremental sync resumes.</summary>
@@ -209,6 +221,65 @@ public sealed class GarminActivityStore : IAsyncDisposable
         }
         await tx.CommitAsync(ct);
         return found;
+    }
+
+    /// <summary>
+    /// The user's other activities of the given Garmin types, to compare one with:
+    /// those on the same route first, then the closest in distance, then the newest.
+    /// Empty when the reference is not the user's.
+    /// </summary>
+    /// <remarks>
+    /// Only tracks whose bounding boxes overlap the reference's (&amp;&amp;, the GiST index)
+    /// are compared in full. Hausdorff distance has no geography version, so it is
+    /// measured in Web Mercator and scaled by cos(latitude): metres, close enough to rank.
+    /// </remarks>
+    public async Task<IReadOnlyList<SimilarActivity>> SimilarAsync(
+        string userId, long activityId, string[] types, int limit, CancellationToken ct)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await RowSecurity.SetUserAsync(conn, userId, ct);
+        await using var cmd = new NpgsqlCommand($"""
+            WITH ref AS (
+                SELECT r.distance_m AS ref_distance,
+                       (SELECT ST_Force2D(t.track) FROM {_tracks} t
+                        WHERE t.user_id = $1 AND t.activity_id = $2) AS ref_track
+                FROM {_table} r
+                WHERE r.user_id = $1 AND r.activity_id = $2
+            )
+            SELECT {Columns}, coalesce((
+                SELECT ST_DWithin(ST_StartPoint(ref_track)::geography, ST_StartPoint(ST_Force2D(t.track))::geography, $5)
+                   AND ST_DWithin(ST_EndPoint(ref_track)::geography, ST_EndPoint(ST_Force2D(t.track))::geography, $5)
+                   AND ST_HausdorffDistance(
+                           ST_Simplify(ST_Transform(ref_track, 3857), 10),
+                           ST_Simplify(ST_Transform(ST_Force2D(t.track), 3857), 10))
+                       * cos(radians(ST_Y(ST_StartPoint(ref_track)))) < $6
+                FROM {_tracks} t
+                WHERE t.user_id = $1 AND t.activity_id = a.activity_id AND t.track && ref_track
+            ), false) AS same_route
+            FROM {_table} a, ref
+            WHERE a.user_id = $1 AND a.activity_id <> $2 AND coalesce(a.type_key, '') = ANY($3)
+            ORDER BY same_route DESC,
+                     CASE WHEN ref_distance > 0 THEN abs(a.distance_m - ref_distance) / ref_distance END ASC NULLS LAST,
+                     a.start_time DESC, a.activity_id DESC
+            LIMIT $4
+            """, conn, tx);
+        cmd.Parameters.AddWithValue(userId);
+        cmd.Parameters.AddWithValue(activityId);
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text, Value = types });
+        cmd.Parameters.AddWithValue(limit);
+        cmd.Parameters.AddWithValue(SameRouteEndsMeters);
+        cmd.Parameters.AddWithValue(SameRouteHausdorffMeters);
+        var list = new List<SimilarActivity>();
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        {
+            while (await r.ReadAsync(ct))
+            {
+                list.Add(new SimilarActivity(Read(r), r.GetBoolean(13)));
+            }
+        }
+        await tx.CommitAsync(ct);
+        return list;
     }
 
     /// <summary>How many activities the user has of each Garmin type (null: Garmin gave none).</summary>
