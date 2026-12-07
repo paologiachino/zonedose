@@ -42,6 +42,21 @@ describe('GarminService', () => {
 
   afterEach(() => backend.verify());
 
+  it('asks the similar activities with a limit', async () => {
+    const similar = api.similar(7);
+    const req = backend.expectOne((r) => r.url === '/api/garmin/activities/7/similar');
+    expect(req.request.params.get('limit')).toBe('20');
+    req.flush([{ id: 3, same_route: true }]);
+    expect(await similar).toEqual([{ id: 3, same_route: true }]);
+  });
+
+  it('gives no similar activities for an unknown one', async () => {
+    const similar = api.similar(7, 5);
+    const req = backend.expectOne('/api/garmin/activities/7/similar?limit=5');
+    req.flush(null, { status: 404, statusText: 'Not Found' });
+    expect(await similar).toEqual([]);
+  });
+
   it('pages the activities with before', async () => {
     const page = api.activities(30, '2026-11-01T06:30:00+00:00');
     const req = backend.expectOne((r) => r.url === '/api/garmin/activities');

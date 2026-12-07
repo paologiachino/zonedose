@@ -209,6 +209,12 @@ export interface Axis {
   format: (value: number) => string;
 }
 
+/** Whether the watch measured the distance at every point, so charts can follow it. */
+export function hasDistance(track: GarminTrack): boolean {
+  const distances = track.distance_m ?? [];
+  return distances.length > 0 && distances.every((d) => d !== null);
+}
+
 /** At most this many points per chart: more adds nothing on a screen. */
 export const MAX_CHART_POINTS = 600;
 
@@ -229,11 +235,12 @@ export function sampleIndexes(length: number, max = MAX_CHART_POINTS): number[] 
 export function trackCharts(
   track: GarminTrack,
   sport: Sport | undefined,
+  by?: 'distance' | 'time',
 ): { axis: Axis; series: Series[] } {
   const picked = sampleIndexes(track.seconds.length);
   const pick = <T>(values: readonly T[]) => picked.map((i) => values[i] ?? null);
   const distances = pick(track.distance_m ?? []);
-  const byDistance = distances.length > 0 && distances.every((d) => d !== null);
+  const byDistance = by ? by === 'distance' && hasDistance(track) : hasDistance(track);
   const axis: Axis = byDistance
     ? {
         values: distances.map((d) => (d as number) / 1000),
