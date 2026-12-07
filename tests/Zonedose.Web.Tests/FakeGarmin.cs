@@ -123,6 +123,9 @@ public sealed class FakeGarmin : HttpMessageHandler
     /// <summary>Makes a source ("summary", "hrv", "sleep", "vo2max") answer 404 for the account, like a watch without it.</summary>
     public void Lacks(string key, string source) => _missing.GetOrAdd(key, _ => []).Add(source);
 
+    /// <summary>Sources ("summary", "hrv", "sleep", "vo2max") answering 429, as a busy Garmin does.</summary>
+    public ConcurrentDictionary<string, bool> DailyBusy { get; } = new();
+
     /// <summary>When true, every request fails with 503.</summary>
     public bool Down { get; set; }
 
@@ -291,6 +294,10 @@ public sealed class FakeGarmin : HttpMessageHandler
         if (auth?.Scheme != "Bearer" || auth.Parameter is null || !_tokens.TryGetValue(auth.Parameter, out var key))
         {
             return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        }
+        if (DailyBusy.ContainsKey(source))
+        {
+            return new HttpResponseMessage(HttpStatusCode.TooManyRequests);
         }
         var limit = source switch { "summary" => 365, "hrv" => 28, _ => 31 };
         if (to < from || to.DayNumber - from.DayNumber >= limit)
