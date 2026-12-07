@@ -219,7 +219,7 @@ Page copy (exact):
 - [ ] **Step 1: Failing tests** (fake `GarminService` with `daily`/`activities` as `vi.fn()` returning fixtures; fake `GarminStatusStore` with writable `state`; `vi.setSystemTime(new Date(2026, 11, 7, 9, 0))`)
 
 ```ts
-it.each([[6,'Buonasera'],[9,'Buongiorno'],[13,'Buon pomeriggio'],[19,'Buonasera']])('greets at %i as %s', ...) // greeting() (5 → 'Buongiorno', 4 → 'Buonasera')
+it.each([[4,'Buonasera'],[5,'Buongiorno'],[11,'Buongiorno'],[12,'Buon pomeriggio'],[17,'Buon pomeriggio'],[18,'Buonasera']])('greets at %i as %s', ...) // greeting(hour)
 it('greets the user by first name in the page header', ...) // h1 'Buongiorno, Ada'
 it('asks for the chosen period', ...) // first call daily('2026-12-01','2026-12-07'); click '30 giorni' → daily('2026-11-08','2026-12-07')
 it('ignores a stale period response', ...) // 7-day promise resolves after the 30-day one → 30-day values remain
