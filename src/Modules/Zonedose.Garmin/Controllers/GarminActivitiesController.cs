@@ -44,7 +44,7 @@ public sealed class GarminActivitiesController(
             var result = await sync.SyncAsync(user!.UserId, GarminSync.TracksPerManualSync, ct);
             return result is null
                 ? Problem(statusCode: StatusCodes.Status404NotFound, detail: "No Garmin key saved")
-                : Ok(new GarminSyncOut(result.Fetched, result.Added, result.TracksAdded, result.At));
+                : Ok(new GarminSyncOut(result.Fetched, result.Added, result.TracksAdded, result.DaysSynced, result.At));
         }
         catch (GarminKeyRejectedException exception)
         {
@@ -102,6 +102,7 @@ public sealed record GarminSyncOut(
     [property: JsonPropertyName("fetched")] int Fetched,
     [property: JsonPropertyName("added")] int Added,
     [property: JsonPropertyName("tracks_added")] int TracksAdded,
+    [property: JsonPropertyName("days_synced")] int DaysSynced,
     [property: JsonPropertyName("synced_at")] DateTimeOffset SyncedAt);
 
 public sealed record GarminActivityOut(

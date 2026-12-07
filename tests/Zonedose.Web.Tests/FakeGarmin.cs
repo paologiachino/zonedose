@@ -50,6 +50,11 @@ public sealed record FakeActivity(long Id, string Name, DateTime StartUtc, strin
     };
 }
 
+/// <summary>A synthetic day of health metrics: made up, never a real person's data.</summary>
+public sealed record FakeDay(DateOnly Date, int RestingHr = 52, int Stress = 31, int BodyBatteryHigh = 88, int BodyBatteryLow = 21,
+    int Steps = 9876, string HrvStatus = "BALANCED", int HrvLastNight = 55, int HrvWeekly = 58, int SleepScore = 81,
+    string SleepQuality = "GOOD", double Vo2Max = 52.4);
+
 /// <summary>
 /// Stands in for the Garmin Connect Personal API, so no test ever calls Garmin.
 /// A test accepts a key, gives it activities, and can revoke it or take Garmin down.
@@ -60,6 +65,24 @@ public sealed class FakeGarmin : HttpMessageHandler
 
     private readonly ConcurrentDictionary<string, List<FakeActivity>> _accounts = new();
     private readonly ConcurrentDictionary<string, string> _tokens = new();
+    private readonly ConcurrentDictionary<string, List<FakeDay>> _days = new();
+    private readonly ConcurrentDictionary<string, HashSet<string>> _missing = new();
+
+    /// <summary>Path and query of every daily metrics request.</summary>
+    public ConcurrentQueue<string> DailyRequests { get; } = new();
+
+    /// <summary>Gives the account days of health metrics.</summary>
+    public void AddDays(string key, params FakeDay[] days)
+    {
+        var list = _days.GetOrAdd(key, _ => []);
+        lock (list)
+        {
+            list.AddRange(days);
+        }
+    }
+
+    /// <summary>Makes a source ("summary", "hrv", "sleep", "vo2max") answer 404 for the account, like a watch without it.</summary>
+    public void Lacks(string key, string source) => _missing.GetOrAdd(key, _ => []).Add(source);
 
     /// <summary>When true, every request fails with 503.</summary>
     public bool Down { get; set; }
@@ -140,6 +163,10 @@ public sealed class FakeGarmin : HttpMessageHandler
             }
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(page.Select(a => a.ToJson())) };
         }
+        if (Daily(request, url) is { } daily)
+        {
+            return daily;
+        }
         if (url.StartsWith(Base + "download-service/files/activity/", StringComparison.Ordinal) && request.Method == HttpMethod.Get)
         {
             var id = long.Parse(url[(Base.Length + "download-service/files/activity/".Length)..], CultureInfo.InvariantCulture);
@@ -168,4 +195,104 @@ public sealed class FakeGarmin : HttpMessageHandler
         }
         return new HttpResponseMessage(HttpStatusCode.NotFound);
     }
+
+    /// <summary>
+    /// The four daily endpoints, shaped as in Garmin's OpenAPI description, with
+    /// its range limits: a longer range gets 400, as a real server could answer.
+    /// </summary>
+    private HttpResponseMessage? Daily(HttpRequestMessage request, string url)
+    {
+        string source;
+        DateOnly from, to;
+        var query = HttpUtility.ParseQueryString(request.RequestUri!.Query);
+        var path = url[Base.Length..];
+        string[] parts = path.Split('/');
+        if (path == "usersummary-service/v2/dailysummaries")
+        {
+            (source, from, to) = ("summary", Day(query["startDate"]), Day(query["endDate"]));
+        }
+        else if (path == "sleep-service/sleep/dailySleepSummariesByDate")
+        {
+            (source, from, to) = ("sleep", Day(query["startDate"]), Day(query["endDate"]));
+        }
+        else if (path.StartsWith("hrv-service/hrv/daily/", StringComparison.Ordinal))
+        {
+            (source, from, to) = ("hrv", Day(parts[^2]), Day(parts[^1]));
+        }
+        else if (path.StartsWith("metrics-service/metrics/maxmet/daily/", StringComparison.Ordinal))
+        {
+            (source, from, to) = ("vo2max", Day(parts[^2]), Day(parts[^1]));
+        }
+        else
+        {
+            return null;
+        }
+        DailyRequests.Enqueue(request.RequestUri.PathAndQuery);
+        var auth = request.Headers.Authorization;
+        if (auth?.Scheme != "Bearer" || auth.Parameter is null || !_tokens.TryGetValue(auth.Parameter, out var key))
+        {
+            return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        }
+        var limit = source switch { "summary" => 365, "hrv" => 28, _ => 31 };
+        if (to < from || to.DayNumber - from.DayNumber >= limit)
+        {
+            return new HttpResponseMessage(HttpStatusCode.BadRequest);
+        }
+        if (_missing.TryGetValue(key, out var missing) && missing.Contains(source))
+        {
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+        FakeDay[] days;
+        var list = _days.GetOrAdd(key, _ => []);
+        lock (list)
+        {
+            days = [.. list.Where(d => d.Date >= from && d.Date <= to)];
+        }
+        object body = source switch
+        {
+            "summary" => new
+            {
+                data = days.Select(d => new
+                {
+                    calendarDate = Iso(d.Date),
+                    heartRate = new { restingValue = d.RestingHr, minValue = d.RestingHr - 4, maxValue = 170 },
+                    stress = new { avgLevel = d.Stress, maxLevel = 90 },
+                    bodyBattery = new { maxValue = d.BodyBatteryHigh, minValue = d.BodyBatteryLow, chargedValue = 60, drainedValue = 65 },
+                    movement = new { steps = d.Steps },
+                }),
+            },
+            "hrv" => new
+            {
+                hrvSummaries = days.Select(d => new
+                {
+                    calendarDate = Iso(d.Date),
+                    weeklyAvg = d.HrvWeekly,
+                    lastNightAvg = d.HrvLastNight,
+                    status = d.HrvStatus,
+                    baseline = new { lowUpper = 45, balancedLow = 50, balancedUpper = 70, markerValue = 0.5 },
+                }),
+                userProfilePk = 1,
+            },
+            "sleep" => days.Select(d => new
+            {
+                calendarDate = Iso(d.Date),
+                sleepTimeSeconds = 27000,
+                deepSleepSeconds = 5400,
+                lightSleepSeconds = 14400,
+                remSleepSeconds = 7200,
+                awakeSleepSeconds = 900,
+                sleepScores = new { overall = new { value = d.SleepScore, qualifierKey = d.SleepQuality } },
+            }),
+            _ => days.Select(d => new
+            {
+                generic = new { calendarDate = Iso(d.Date), vo2MaxPreciseValue = d.Vo2Max, vo2MaxValue = Math.Round(d.Vo2Max) },
+                cycling = (object?)null,
+            }),
+        };
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(body) };
+    }
+
+    private static DateOnly Day(string? text) => DateOnly.ParseExact(text!, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static string Iso(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 }
