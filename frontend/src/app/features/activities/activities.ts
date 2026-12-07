@@ -1,14 +1,111 @@
 import { DatePipe } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 
-import { describeGarminError, GarminActivity, GarminService } from '../garmin/garmin.service';
-import { activityTypeLabel, formatDistance, formatDuration, formatPace } from './format';
+import {
+  ActivityFilter,
+  describeGarminError,
+  GarminActivity,
+  GarminService,
+  GarminSport,
+  Sport,
+} from '../garmin/garmin.service';
+import {
+  activityTypeLabel,
+  formatDistance,
+  formatDuration,
+  formatPace,
+  formatSpeed,
+  SPORT_BADGES,
+  SPORT_LABELS,
+  usesPace,
+} from './format';
 
 /** Activities asked for at a time. */
 export const PAGE_SIZE = 30;
 
-/** The activities synced from Garmin, newest first, a page at a time. */
+/** Milliseconds of quiet typing before the search runs. */
+export const SEARCH_DELAY_MS = 300;
+
+/** The periods offered; "custom" shows two dates. */
+export const PERIODS = [
+  { key: '', label: 'Sempre' },
+  { key: '7d', label: 'Ultimi 7 giorni' },
+  { key: '30d', label: 'Ultimi 30 giorni' },
+  { key: '90d', label: 'Ultimi 3 mesi' },
+  { key: '365d', label: 'Ultimi 12 mesi' },
+  { key: 'year', label: "Quest'anno" },
+  { key: 'custom', label: 'Date a scelta' },
+] as const;
+
+export type Period = (typeof PERIODS)[number]['key'];
+
+/** The filters as the address keeps them, so they survive opening an activity and coming back. */
+export interface ListQuery {
+  q: string;
+  sport: Sport | '';
+  type: string;
+  period: Period;
+  from: string;
+  to: string;
+}
+
+/** YYYY-MM-DD of a local date. */
+function isoDate(date: Date): string {
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${m}-${d}`;
+}
+
+/** The filter the backend gets: a period becomes dates counted back from today. */
+export function toFilter(query: ListQuery, today = new Date()): ActivityFilter {
+  const filter: ActivityFilter = {};
+  if (query.q.trim()) {
+    filter.q = query.q.trim();
+  }
+  if (query.sport) {
+    filter.sport = query.sport;
+  }
+  if (query.type) {
+    filter.type = query.type;
+  }
+  const days = { '7d': 7, '30d': 30, '90d': 90, '365d': 365 }[query.period as string];
+  if (days) {
+    const from = new Date(today);
+    from.setDate(from.getDate() - (days - 1));
+    filter.from = isoDate(from);
+  } else if (query.period === 'year') {
+    filter.from = `${today.getFullYear()}-01-01`;
+  } else if (query.period === 'custom') {
+    if (query.from) {
+      filter.from = query.from;
+    }
+    if (query.to) {
+      filter.to = query.to;
+    }
+  }
+  return filter;
+}
+
+function readQuery(params: ParamMap): ListQuery {
+  const period = PERIODS.some((p) => p.key === params.get('period'))
+    ? (params.get('period') as Period)
+    : '';
+  const sport = params.get('sport') ?? '';
+  return {
+    q: params.get('q') ?? '',
+    sport: sport in SPORT_LABELS ? (sport as Sport) : '',
+    type: params.get('type') ?? '',
+    period,
+    from: params.get('from') ?? '',
+    to: params.get('to') ?? '',
+  };
+}
+
+/**
+ * The activities synced from Garmin, newest first, a page at a time, grouped
+ * by sport and narrowed by name, sport, Garmin type and period.
+ */
 @Component({
   selector: 'app-activities',
   imports: [DatePipe, RouterLink],
@@ -16,21 +113,84 @@ export const PAGE_SIZE = 30;
 })
 export class Activities {
   private readonly api = inject(GarminService);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   protected readonly activities = signal<GarminActivity[]>([]);
+  protected readonly sports = signal<GarminSport[]>([]);
+  protected readonly query = signal<ListQuery>(readQuery(this.route.snapshot.queryParamMap));
   protected readonly loading = signal(true);
   protected readonly loadingMore = signal(false);
   /** A full page came back: there may be older ones. */
   protected readonly hasMore = signal(false);
   protected readonly error = signal<string | null>(null);
 
+  protected readonly periods = PERIODS;
+  protected readonly sportLabels = SPORT_LABELS;
+  protected readonly sportBadges = SPORT_BADGES;
   protected readonly typeLabel = activityTypeLabel;
   protected readonly distance = formatDistance;
   protected readonly duration = formatDuration;
   protected readonly pace = formatPace;
+  protected readonly speed = formatSpeed;
+  protected readonly usesPace = usesPace;
+
+  /** Answers to an older filter are dropped when a newer one was asked for. */
+  private request = 0;
+  private searchTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
-    void this.load();
+    void this.loadSports();
+    const subscription = this.route.queryParamMap.subscribe((params) => {
+      this.query.set(readQuery(params));
+      void this.load();
+    });
+    inject(DestroyRef).onDestroy(() => {
+      subscription.unsubscribe();
+      clearTimeout(this.searchTimer);
+    });
+  }
+
+  /** The Garmin types of the chosen sport, when there is a choice among them. */
+  protected types(): { type: string; count: number }[] {
+    const sport = this.sports().find((s) => s.sport === this.query().sport);
+    return sport && sport.types.length > 1 ? sport.types : [];
+  }
+
+  protected total(): number {
+    return this.sports().reduce((sum, s) => sum + s.count, 0);
+  }
+
+  protected filtered(): boolean {
+    const q = this.query();
+    return !!(q.q || q.sport || q.type || q.period);
+  }
+
+  protected search(text: string): void {
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.change({ q: text }), SEARCH_DELAY_MS);
+  }
+
+  protected chooseSport(sport: Sport | ''): void {
+    this.change({ sport, type: '' });
+  }
+
+  protected change(update: Partial<ListQuery>): void {
+    const next = { ...this.query(), ...update };
+    if (next.period !== 'custom') {
+      next.from = '';
+      next.to = '';
+    }
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: Object.fromEntries(Object.entries(next).map(([k, v]) => [k, v || null])),
+      replaceUrl: true,
+    });
+  }
+
+  protected clear(): void {
+    clearTimeout(this.searchTimer);
+    void this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
   }
 
   protected async more(): Promise<void> {
@@ -38,12 +198,15 @@ export class Activities {
     if (!last) {
       return;
     }
+    const request = this.request;
     this.loadingMore.set(true);
     this.error.set(null);
     try {
-      const page = await this.api.activities(PAGE_SIZE, last.start_time);
-      this.activities.update((list) => [...list, ...page]);
-      this.hasMore.set(page.length === PAGE_SIZE);
+      const page = await this.api.activities(PAGE_SIZE, last.start_time, toFilter(this.query()));
+      if (request === this.request) {
+        this.activities.update((list) => [...list, ...page]);
+        this.hasMore.set(page.length === PAGE_SIZE);
+      }
     } catch (error) {
       this.error.set(describeGarminError(error, 'load'));
     } finally {
@@ -52,14 +215,31 @@ export class Activities {
   }
 
   private async load(): Promise<void> {
+    const request = ++this.request;
+    this.loading.set(true);
+    this.error.set(null);
     try {
-      const page = await this.api.activities(PAGE_SIZE);
-      this.activities.set(page);
-      this.hasMore.set(page.length === PAGE_SIZE);
+      const page = await this.api.activities(PAGE_SIZE, undefined, toFilter(this.query()));
+      if (request === this.request) {
+        this.activities.set(page);
+        this.hasMore.set(page.length === PAGE_SIZE);
+      }
     } catch (error) {
-      this.error.set(describeGarminError(error, 'load'));
+      if (request === this.request) {
+        this.error.set(describeGarminError(error, 'load'));
+      }
     } finally {
-      this.loading.set(false);
+      if (request === this.request) {
+        this.loading.set(false);
+      }
+    }
+  }
+
+  private async loadSports(): Promise<void> {
+    try {
+      this.sports.set(await this.api.sports());
+    } catch {
+      // The list works without the sport counts; its own error is shown if Garmin data is unreachable
     }
   }
 }

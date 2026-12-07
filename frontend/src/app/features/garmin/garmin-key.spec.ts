@@ -128,15 +128,39 @@ describe('GarminKey', () => {
 
     button(page, 'Sincronizza ora').click();
     await settle(harness);
-    backend
-      .expectOne('/api/garmin/sync')
-      .flush({ fetched: 3, added: 2, tracks_added: 1, synced_at: '2026-12-05T09:00:00Z' });
+    backend.expectOne('/api/garmin/sync').flush({
+      fetched: 3,
+      added: 2,
+      updated: 0,
+      removed: 0,
+      tracks_added: 1,
+      synced_at: '2026-12-05T09:00:00Z',
+    });
     await settle(harness);
     backend.expectOne('/api/garmin/key').flush(CONNECTED);
     await settle(harness);
 
     expect(page.querySelector('[role=status]')?.textContent).toContain(
       '2 nuove attività, 1 traccia GPS',
+    );
+
+    // Edits and deletions made on Garmin are reported only when there are some
+    button(page, 'Sincronizza ora').click();
+    await settle(harness);
+    backend.expectOne('/api/garmin/sync').flush({
+      fetched: 3,
+      added: 0,
+      updated: 1,
+      removed: 2,
+      tracks_added: 0,
+      synced_at: '2026-12-05T10:00:00Z',
+    });
+    await settle(harness);
+    backend.expectOne('/api/garmin/key').flush(CONNECTED);
+    await settle(harness);
+
+    expect(page.querySelector('[role=status]')?.textContent).toContain(
+      '0 nuove attività, 1 aggiornata da Garmin, 2 cancellate su Garmin, 0 tracce GPS',
     );
   });
 

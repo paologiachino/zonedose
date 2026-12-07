@@ -61,10 +61,17 @@ export class GarminKey {
   protected async sync(): Promise<void> {
     await this.run('sync', async () => {
       const result = await this.api.sync();
-      this.notice.set(
-        `Sincronizzazione completata: ${result.added} ${result.added === 1 ? 'nuova attività' : 'nuove attività'}` +
-          `, ${result.tracks_added} ${result.tracks_added === 1 ? 'traccia GPS' : 'tracce GPS'}.`,
-      );
+      const parts = [
+        `${result.added} ${result.added === 1 ? 'nuova attività' : 'nuove attività'}`,
+        ...(result.updated > 0
+          ? [`${result.updated} ${result.updated === 1 ? 'aggiornata' : 'aggiornate'} da Garmin`]
+          : []),
+        ...(result.removed > 0
+          ? [`${result.removed} ${result.removed === 1 ? 'cancellata' : 'cancellate'} su Garmin`]
+          : []),
+        `${result.tracks_added} ${result.tracks_added === 1 ? 'traccia GPS' : 'tracce GPS'}`,
+      ];
+      this.notice.set(`Sincronizzazione completata: ${parts.join(', ')}.`);
     });
     // The outcome (also of a failure) is recorded next to the key
     await this.refresh();

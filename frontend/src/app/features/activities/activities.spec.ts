@@ -6,8 +6,13 @@ import { RouterTestingHarness } from '@angular/router/testing';
 
 import { provideFakeSession, USERS } from '../../../testing/fake-session';
 import { routes } from '../../app.routes';
-import { GarminActivity, GarminTrack } from '../garmin/garmin.service';
-import { PAGE_SIZE } from './activities';
+import {
+  GarminActivity,
+  GarminActivityDetail,
+  GarminSport,
+  GarminTrack,
+} from '../garmin/garmin.service';
+import { PAGE_SIZE, SEARCH_DELAY_MS } from './activities';
 import { TrackMapRenderer } from './track-map';
 
 /** A synthetic activity. */
@@ -20,6 +25,7 @@ function activity(
     id,
     name: `Synthetic run ${id}`,
     type: 'running',
+    sport: 'running',
     start_time: start,
     duration_s: 3120,
     distance_m: 10000,
@@ -34,6 +40,45 @@ function activity(
   };
 }
 
+/** The detail of a synthetic run with a power meter. */
+function detail(id: number): GarminActivityDetail {
+  return {
+    activity: activity(id, '2026-11-01T06:30:00Z'),
+    durations: { moving_s: 3000, elapsed_s: 3200 },
+    elevation: { loss_m: 78, min_m: 230, max_m: 310 },
+    speed: { average_mps: 3.2, max_mps: 4.8, grade_adjusted_mps: 3.3333333 },
+    cadence: { run_average_spm: 172, run_max_spm: 190, bike_average_rpm: null, bike_max_rpm: null },
+    running_dynamics: {
+      stride_length_cm: 116.2,
+      ground_contact_ms: 245,
+      vertical_oscillation_cm: null,
+      vertical_ratio: null,
+    },
+    power: {
+      average_w: 260,
+      max_w: 480,
+      normalized_w: 272,
+      training_stress_score: null,
+      intensity_factor: null,
+      curve: [
+        { seconds: 5, watts: 450 },
+        { seconds: 1200, watts: 275 },
+      ],
+    },
+    training: {
+      aerobic_effect: 3.4,
+      anaerobic_effect: 1.2,
+      effect_label: 'TEMPO',
+      load: 145,
+      vo2max: 53,
+    },
+    hr_zones_s: [300, 900, 1200, 500, 100],
+    power_zones_s: null,
+    respiration_avg: null,
+    body_battery_change: -12,
+  };
+}
+
 const TRACK: GarminTrack = {
   activity_id: 1,
   started_at: '2026-11-01T06:30:00Z',
@@ -45,7 +90,23 @@ const TRACK: GarminTrack = {
   seconds: [0, 60, 125],
   altitude_m: [240, null, 242],
   heart_rate: [140, 150, null],
+  distance_m: [0, 200, 400],
+  speed_mps: [3.3, 3.4, 3.2],
+  power_w: [250, 260, 270],
+  cadence_rpm: [85, 86, 85.5],
 };
+
+const SPORTS: GarminSport[] = [
+  {
+    sport: 'running',
+    count: 12,
+    types: [
+      { type: 'running', count: 9 },
+      { type: 'trail_running', count: 3 },
+    ],
+  },
+  { sport: 'cycling', count: 4, types: [{ type: 'road_biking', count: 4 }] },
+];
 
 async function settle(harness: RouterTestingHarness): Promise<void> {
   for (let i = 0; i < 5; i++) {
@@ -61,6 +122,7 @@ describe('activities pages', () => {
 
   beforeEach(() => {
     drawn = [];
+    harness = undefined!;
     const [session] = provideFakeSession(USERS.active);
     TestBed.configureTestingModule({
       providers: [
@@ -85,96 +147,231 @@ describe('activities pages', () => {
 
   afterEach(() => backend.verify());
 
-  async function openList(first: GarminActivity[]): Promise<HTMLElement> {
+  /** The list request now pending, checked to be a first page. */
+  function listRequest() {
+    return backend.expectOne((r) => r.url === '/api/garmin/activities' && !r.params.has('before'));
+  }
+
+  async function openList(
+    first: GarminActivity[],
+    url = '/activities',
+    sports: GarminSport[] = SPORTS,
+  ): Promise<HTMLElement> {
     harness = await RouterTestingHarness.create();
-    const navigation = harness.navigateByUrl('/activities');
+    const navigation = harness.navigateByUrl(url);
     await settle(harness);
-    backend
-      .expectOne((r) => r.url === '/api/garmin/activities' && !r.params.has('before'))
-      .flush(first);
+    backend.expectOne('/api/garmin/sports').flush(sports);
+    listRequest().flush(first);
     await navigation;
     await settle(harness);
     return harness.routeNativeElement as HTMLElement;
   }
 
-  it('lists the activities with distance, duration, pace and heart rate', async () => {
-    const page = await openList([activity(1, '2026-11-01T06:30:00Z')]);
+  function button(page: HTMLElement, text: string): HTMLButtonElement {
+    return [...page.querySelectorAll('button')].find((b) => b.textContent?.includes(text))!;
+  }
 
-    const text = page.textContent ?? '';
-    expect(text).toContain('Synthetic run 1');
-    expect(text).toContain('10,00 km');
-    expect(text).toContain('52:00');
-    expect(text).toContain('5:12 /km');
-    expect(text).toContain('148 bpm');
+  it('lists the activities with their sport, distance, duration, pace and heart rate', async () => {
+    const page = await openList([
+      activity(1, '2026-11-01T06:30:00Z'),
+      activity(2, '2026-10-30T06:30:00Z', {
+        name: 'Synthetic ride',
+        type: 'road_biking',
+        sport: 'cycling',
+        distance_m: 36000,
+        duration_s: 3600,
+      }),
+    ]);
+
+    const [run, ride] = [...page.querySelectorAll('li')].map((li) => li.textContent ?? '');
+    expect(run).toContain('Synthetic run 1');
+    expect(run).toContain('Corsa');
+    expect(run).toContain('10,00 km');
+    expect(run).toContain('52:00');
+    expect(run).toContain('5:12 /km');
+    expect(run).toContain('148 bpm');
+    expect(ride).toContain('Ciclismo');
+    expect(ride).toContain('36,0 km/h');
+    expect(ride).not.toContain('/km');
     expect(page.querySelector('a[href="/activities/1"]')).toBeTruthy();
   });
 
+  it('shows the sports with their counts, and filters by sport and then by type', async () => {
+    const page = await openList([activity(1, '2026-11-01T06:30:00Z')]);
+    expect(button(page, 'Tutti').textContent).toContain('16');
+    expect(button(page, 'Corsa').textContent).toContain('12');
+    expect(page.querySelector('#activity-type')).toBeNull();
+
+    button(page, 'Corsa').click();
+    await settle(harness);
+    const bySport = listRequest();
+    expect(bySport.request.params.get('sport')).toBe('running');
+    bySport.flush([]);
+    await settle(harness);
+    expect(page.textContent).toContain('Nessuna attività con questi filtri');
+    expect(button(page, 'Corsa').getAttribute('aria-pressed')).toBe('true');
+
+    // Running has two Garmin types: a choice between them appears
+    const select = page.querySelector<HTMLSelectElement>('#activity-type')!;
+    select.value = 'trail_running';
+    select.dispatchEvent(new Event('change'));
+    await settle(harness);
+    const byType = listRequest();
+    expect([byType.request.params.get('sport'), byType.request.params.get('type')]).toEqual([
+      'running',
+      'trail_running',
+    ]);
+    byType.flush([]);
+    await settle(harness);
+    expect(TestBed.inject(Router).url).toBe('/activities?sport=running&type=trail_running');
+  });
+
+  it('searches the titles once typing pauses', async () => {
+    const page = await openList([activity(1, '2026-11-01T06:30:00Z')]);
+    const input = page.querySelector<HTMLInputElement>('#activity-search')!;
+
+    for (const text of ['ri', 'ripe', 'ripetute']) {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+    }
+    await new Promise((resolve) => setTimeout(resolve, SEARCH_DELAY_MS + 50));
+    await settle(harness);
+
+    const req = listRequest();
+    expect(req.request.params.get('q')).toBe('ripetute');
+    req.flush([]);
+    await settle(harness);
+  });
+
+  it('filters by period, with two dates when chosen, and keeps the filters in the address', async () => {
+    const page = await openList([], '/activities?period=custom&from=2026-03-01&to=2026-03-31');
+    expect(page.querySelector<HTMLInputElement>('#activity-from')!.value).toBe('2026-03-01');
+
+    const period = page.querySelector<HTMLSelectElement>('#activity-period')!;
+    period.value = 'year';
+    period.dispatchEvent(new Event('change'));
+    await settle(harness);
+    const byYear = listRequest();
+    expect(byYear.request.params.get('from')).toBe(`${new Date().getFullYear()}-01-01`);
+    expect(byYear.request.params.has('to')).toBe(false);
+    byYear.flush([]);
+    await settle(harness);
+    expect(page.querySelector('#activity-from')).toBeNull();
+
+    button(page, 'Azzera filtri').click();
+    await settle(harness);
+    const cleared = listRequest();
+    expect(cleared.request.params.keys()).toEqual(['limit']);
+    cleared.flush([]);
+    await settle(harness);
+  });
+
+  it('asks the period filter from the address on opening', async () => {
+    harness = await RouterTestingHarness.create();
+    void harness.navigateByUrl('/activities?period=custom&from=2026-03-01&to=2026-03-31&q=lungo');
+    await settle(harness);
+    backend.expectOne('/api/garmin/sports').flush(SPORTS);
+    const req = listRequest();
+    expect([
+      req.request.params.get('from'),
+      req.request.params.get('to'),
+      req.request.params.get('q'),
+    ]).toEqual(['2026-03-01', '2026-03-31', 'lungo']);
+    req.flush([]);
+    await settle(harness);
+  });
+
   it('points to the Garmin page when there is nothing yet', async () => {
-    const page = await openList([]);
+    const page = await openList([], '/activities', []);
 
     expect(page.textContent).toContain('Ancora nessuna attività');
     expect(page.querySelector('a[href="/garmin"]')).toBeTruthy();
+    expect(page.querySelector('[aria-label=Filtri]')).toBeNull();
   });
 
-  it('loads older activities from the start time of the last one', async () => {
+  it('loads older activities from the start time of the last one, with the same filters', async () => {
     const first = Array.from({ length: PAGE_SIZE }, (_, i) =>
       activity(100 - i, new Date(Date.UTC(2026, 10, 30 - i, 7)).toISOString()),
     );
-    const page = await openList(first);
+    const page = await openList(first, '/activities?sport=running');
 
-    [...page.querySelectorAll('button')]
-      .find((b) => b.textContent?.includes('precedenti'))!
-      .click();
+    button(page, 'precedenti').click();
     await settle(harness);
     const req = backend.expectOne(
       (r) => r.url === '/api/garmin/activities' && r.params.has('before'),
     );
     expect(req.request.params.get('before')).toBe(first.at(-1)!.start_time);
+    expect(req.request.params.get('sport')).toBe('running');
     req.flush([activity(1, '2026-10-01T07:00:00Z')]);
     await settle(harness);
 
     expect(page.querySelectorAll('li')).toHaveLength(PAGE_SIZE + 1);
-    expect(
-      [...page.querySelectorAll('button')].some((b) => b.textContent?.includes('precedenti')),
-    ).toBe(false);
+    expect(button(page, 'precedenti')).toBeUndefined();
   });
 
-  it('opens an activity with the summary from the list and draws its track', async () => {
-    const page = await openList([activity(1, '2026-11-01T06:30:00Z')]);
+  async function openDetail(
+    id: number,
+    found: GarminActivityDetail | null,
+    track: GarminTrack | null,
+  ) {
+    harness ??= await RouterTestingHarness.create();
+    void harness.navigateByUrl(`/activities/${id}`);
+    await settle(harness);
+    const notFound = { status: 404, statusText: 'Not Found' };
+    const one = backend.expectOne(`/api/garmin/activities/${id}`);
+    if (found) {
+      one.flush(found);
+    } else {
+      one.flush({ detail: 'No such activity' }, notFound);
+    }
+    const t = backend.expectOne(`/api/garmin/activities/${id}/track`);
+    if (track) {
+      t.flush(track);
+    } else {
+      t.flush({ detail: 'No track' }, notFound);
+    }
+    await settle(harness);
+    await settle(harness);
+    return harness.routeNativeElement as HTMLElement;
+  }
 
-    await TestBed.inject(Router).navigateByUrl('/activities/1', {
-      state: { activity: activity(1, '2026-11-01T06:30:00Z') },
-    });
-    await settle(harness);
-    backend.expectOne('/api/garmin/activities/1/track').flush(TRACK);
-    await settle(harness);
-    await settle(harness);
+  it('shows an activity with its training effect, zones, power, map and charts', async () => {
+    const page = await openDetail(1, detail(1), TRACK);
+    const text = page.textContent ?? '';
 
-    const detail = harness.routeNativeElement as HTMLElement;
-    expect(detail.querySelector('h1')?.textContent).toContain('Synthetic run 1');
-    expect(detail.textContent).toContain('10,00 km');
-    expect(detail.textContent).toContain('148 bpm');
+    expect(page.querySelector('h1')?.textContent).toContain('Synthetic run 1');
+    expect(text).toContain('Corsa');
+    expect(text).toContain('10,00 km');
+    expect(text).toContain('5:00 /km'); // moving time over distance
+    expect(text).toContain('148 bpm');
+    expect(text).toContain('Tempo'); // Training Effect benefit
+    expect(text).toContain('3,4');
+    expect(text).toContain('Z3');
+    expect(text).toContain('20:00 · 40%');
+    expect(text).toContain('272 W');
+    expect(text).toContain('20 min');
+    expect(text).toContain('172 passi/min');
+    expect(text).toContain('1,16 m');
+    // Nothing recorded: no box for it
+    expect(text).not.toContain('Oscillazione verticale');
+    expect(text).not.toContain('TSS');
     expect(drawn).toEqual([TRACK.coordinates]);
-    expect(page).toBeTruthy();
+    const charts = [...page.querySelectorAll('figcaption')].map((c) => c.textContent ?? '');
+    expect(charts.map((c) => c.split(/\s{2,}|\n/)[0].trim())).toEqual([
+      expect.stringContaining('Frequenza cardiaca'),
+      expect.stringContaining('Passo'),
+      expect.stringContaining('Potenza'),
+      expect.stringContaining('Cadenza'),
+      expect.stringContaining('Quota'),
+    ]);
   });
 
-  it('measures the track when opened directly, and explains a missing track', async () => {
-    harness = await RouterTestingHarness.create();
-    void harness.navigateByUrl('/activities/1');
-    await settle(harness);
-    backend.expectOne('/api/garmin/activities/1/track').flush(TRACK);
-    await settle(harness);
-    let detail = harness.routeNativeElement as HTMLElement;
-    expect(detail.textContent).toContain('2:05');
-    expect(detail.textContent).toContain('145 bpm');
+  it('explains a missing track and an activity that is not there', async () => {
+    let page = await openDetail(2, detail(2), null);
+    expect(page.textContent).toContain('Nessun percorso GPS');
+    expect(page.querySelector('figure')).toBeNull();
 
-    void harness.navigateByUrl('/activities/2');
-    await settle(harness);
-    backend
-      .expectOne('/api/garmin/activities/2/track')
-      .flush({ detail: 'No track' }, { status: 404, statusText: 'Not Found' });
-    await settle(harness);
-    detail = harness.routeNativeElement as HTMLElement;
-    expect(detail.textContent).toContain('Nessun percorso GPS');
+    page = await openDetail(3, null, null);
+    expect(page.querySelector('h1')?.textContent).toContain('Attività non trovata');
   });
 });

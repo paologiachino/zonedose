@@ -16,6 +16,10 @@ export interface GarminKeyStatus {
 export interface GarminSyncResult {
   fetched: number;
   added: number;
+  /** Changed on Garmin since the last sync. */
+  updated: number;
+  /** Deleted on Garmin since the last sync. */
+  removed: number;
   tracks_added: number;
   synced_at: string;
 }
@@ -25,6 +29,7 @@ export interface GarminActivity {
   id: number;
   name: string | null;
   type: string | null;
+  sport: Sport;
   start_time: string;
   duration_s: number | null;
   distance_m: number | null;
@@ -46,6 +51,71 @@ export interface GarminTrack {
   seconds: number[];
   altitude_m: (number | null)[];
   heart_rate: (number | null)[];
+  /** From the start, as the watch measured it. */
+  distance_m: (number | null)[];
+  speed_mps: (number | null)[];
+  power_w: (number | null)[];
+  /** As the FIT file has it: for running, strides of one foot (steps per minute are twice that). */
+  cadence_rpm: (number | null)[];
+}
+
+/** Zonedose's sport categories (GarminSports in the backend). */
+export type Sport =
+  'running' | 'cycling' | 'swimming' | 'walking' | 'fitness' | 'water' | 'winter' | 'other';
+
+/** GET /api/garmin/sports: the user's categories, in a fixed order. */
+export interface GarminSport {
+  sport: Sport;
+  count: number;
+  types: { type: string; count: number }[];
+}
+
+/** Filters of the activity list; absent means no condition. Dates as YYYY-MM-DD. */
+export interface ActivityFilter {
+  q?: string;
+  sport?: Sport;
+  type?: string;
+  from?: string;
+  to?: string;
+}
+
+/** GET /api/garmin/activities/{id}: the list's fields and Garmin's other figures. */
+export interface GarminActivityDetail {
+  activity: GarminActivity;
+  durations: { moving_s: number | null; elapsed_s: number | null };
+  elevation: { loss_m: number | null; min_m: number | null; max_m: number | null };
+  speed: { average_mps: number | null; max_mps: number | null; grade_adjusted_mps: number | null };
+  cadence: {
+    run_average_spm: number | null;
+    run_max_spm: number | null;
+    bike_average_rpm: number | null;
+    bike_max_rpm: number | null;
+  };
+  running_dynamics: {
+    stride_length_cm: number | null;
+    ground_contact_ms: number | null;
+    vertical_oscillation_cm: number | null;
+    vertical_ratio: number | null;
+  };
+  power: {
+    average_w: number | null;
+    max_w: number | null;
+    normalized_w: number | null;
+    training_stress_score: number | null;
+    intensity_factor: number | null;
+    curve: { seconds: number; watts: number }[] | null;
+  };
+  training: {
+    aerobic_effect: number | null;
+    anaerobic_effect: number | null;
+    effect_label: string | null;
+    load: number | null;
+    vo2max: number | null;
+  };
+  hr_zones_s: (number | null)[] | null;
+  power_zones_s: (number | null)[] | null;
+  respiration_avg: number | null;
+  body_battery_change: number | null;
 }
 
 const BASE = '/api/garmin';
@@ -72,12 +142,39 @@ export class GarminService {
   }
 
   /** Newest first; `before` (a start_time) asks for the page after it. */
-  activities(limit: number, before?: string): Promise<GarminActivity[]> {
+  activities(
+    limit: number,
+    before?: string,
+    filter: ActivityFilter = {},
+  ): Promise<GarminActivity[]> {
     const params: Record<string, string> = { limit: String(limit) };
     if (before) {
       params['before'] = before;
     }
+    for (const [name, value] of Object.entries(filter)) {
+      if (value) {
+        params[name] = value;
+      }
+    }
     return firstValueFrom(this.http.get<GarminActivity[]>(`${BASE}/activities`, { params }));
+  }
+
+  sports(): Promise<GarminSport[]> {
+    return firstValueFrom(this.http.get<GarminSport[]>(`${BASE}/sports`));
+  }
+
+  /** One activity with all its figures, or null when there is none with that id. */
+  async activity(activityId: number): Promise<GarminActivityDetail | null> {
+    try {
+      return await firstValueFrom(
+        this.http.get<GarminActivityDetail>(`${BASE}/activities/${activityId}`),
+      );
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && error.status === 404) {
+        return null;
+      }
+      throw error;
+    }
   }
 
   /** The track, or null when the activity has none. */
