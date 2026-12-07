@@ -9,6 +9,7 @@ import { routes } from '../../app.routes';
 import { Confirm } from '../../core/confirm';
 import { User } from '../../core/session/user';
 import { AdminUser } from './admin-users.service';
+import { PendingUsersStore } from './pending-users.store';
 
 function adminView(user: User): AdminUser {
   return {
@@ -38,6 +39,7 @@ describe('AdminUsers', () => {
   let confirmAnswer: boolean;
   let questions: string[];
   let harness: RouterTestingHarness;
+  let pendingCount: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     confirmAnswer = true;
@@ -62,6 +64,10 @@ describe('AdminUsers', () => {
       ],
     });
     backend = TestBed.inject(HttpTestingController);
+    // The pending count has its own store spec: keep its request out of these tests
+    pendingCount = vi
+      .spyOn(TestBed.inject(PendingUsersStore), 'refresh')
+      .mockResolvedValue(undefined);
   });
 
   afterEach(() => backend.verify());
@@ -122,6 +128,19 @@ describe('AdminUsers', () => {
 
     expect(page.textContent).not.toContain('new@example.com');
     expect(page.textContent).toContain('Nessun utente');
+  });
+
+  it('refreshes the pending count after approving', async () => {
+    const page = await open('/admin/users?status=pending', [PENDING]);
+
+    button(page, 'new@example.com', 'Approva').click();
+    await settle(harness);
+    backend
+      .expectOne(`/api/admin/users/${PENDING.id}/approve`)
+      .flush({ ...PENDING, status: 'active' });
+    await settle(harness);
+
+    expect(pendingCount).toHaveBeenCalledTimes(1);
   });
 
   it('asks before disabling, and does nothing when the answer is no', async () => {
