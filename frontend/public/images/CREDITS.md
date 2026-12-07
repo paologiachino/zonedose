@@ -14,3 +14,6 @@ the pages never load them from Unsplash.
 Unsplash does not map image ids back to photo pages, so the photographers of the
 first three photos are still to be identified (for example with a reverse image
 search). New photos should be added with their Unsplash page and photographer.
+
+These image files are not covered by the project's AGPL-3.0 licence: they stay
+under the Unsplash License.
