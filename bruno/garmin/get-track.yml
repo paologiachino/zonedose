@@ -24,7 +24,9 @@ docs: |-
   The GPS track of one of the signed-in user's activities (`activity_id` as
   List activities returns it): `started_at`, `coordinates` as in GeoJSON
   (`[longitude, latitude]`), and aligned with them `seconds` from the start,
-  `altitude_m` and `heart_rate` (null where the watch had none).
+  `altitude_m`, `heart_rate`, `distance_m` from the start, `speed_mps`,
+  `power_w` and `cadence_rpm` (as the FIT file has it: for running, strides of
+  one foot, so steps per minute are twice that). Null where the watch had none.
 
   `404` no track (indoor, not downloaded yet, or not the user's activity),
   `401` not signed in, `403` the account is not active.

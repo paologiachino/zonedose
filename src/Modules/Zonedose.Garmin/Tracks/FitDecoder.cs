@@ -4,7 +4,22 @@ using System.IO.Compression;
 namespace Zonedose.Garmin.Tracks;
 
 /// <summary>One GPS point of an activity: where, when, and what the watch measured there.</summary>
-public sealed record TrackPoint(DateTimeOffset Time, double Latitude, double Longitude, double? AltitudeMeters, int? HeartRate);
+/// <remarks>
+/// Cadence is as the FIT file records it: revolutions per minute on a bike, and
+/// for running strides per minute of one foot (Garmin Connect doubles it to show
+/// steps per minute), fractional part included.
+/// </remarks>
+public sealed record TrackPoint(DateTimeOffset Time, double Latitude, double Longitude, double? AltitudeMeters, int? HeartRate)
+{
+    /// <summary>Distance covered from the start, as the watch measured it.</summary>
+    public double? DistanceMeters { get; init; }
+
+    public double? SpeedMetersPerSecond { get; init; }
+
+    public int? PowerWatts { get; init; }
+
+    public double? CadenceRpm { get; init; }
+}
 
 /// <summary>The file is not a FIT file Zonedose can read.</summary>
 public sealed class FitFormatException(string message) : Exception(message);
@@ -22,7 +37,9 @@ public sealed class FitFormatException(string message) : Exception(message);
 /// (skipped by size);</item>
 /// <item>data messages and compressed-timestamp headers;</item>
 /// <item>record fields: timestamp (253), position_lat (0), position_long (1),
-/// altitude (2), enhanced_altitude (78), heart_rate (3).</item>
+/// altitude (2), enhanced_altitude (78), heart_rate (3), cadence (4),
+/// fractional_cadence (53), distance (5), speed (6), enhanced_speed (73),
+/// power (7).</item>
 /// </list>
 /// The CRCs are not checked: a damaged file shows up as an unreadable
 /// structure or as no points. Only the first FIT file of a chained file is read.
@@ -164,8 +181,8 @@ public static class FitDecoder
         List<TrackPoint> points, ref uint lastTimestamp)
     {
         uint? timestamp = headerTimestamp;
-        int? lat = null, lon = null, heartRate = null;
-        double? altitude = null, enhancedAltitude = null;
+        int? lat = null, lon = null, heartRate = null, power = null, cadence = null;
+        double? altitude = null, enhancedAltitude = null, distance = null, speed = null, enhancedSpeed = null, fractionalCadence = null;
         foreach (var field in definition.Fields)
         {
             Need(data, pos, field.Size);
@@ -187,14 +204,31 @@ public static class FitDecoder
                     lon = S32(value, definition);
                     break;
                 case (2, 2) when definition.Global == RecordMessage:
-                    var a = definition.BigEndian ? BinaryPrimitives.ReadUInt16BigEndian(value) : BinaryPrimitives.ReadUInt16LittleEndian(value);
-                    altitude = a == ushort.MaxValue ? null : a / 5.0 - 500;
+                    altitude = U16(value, definition) / 5.0 - 500;
                     break;
                 case (78, 4) when definition.Global == RecordMessage:
                     enhancedAltitude = U32(value, definition) is { } e ? e / 5.0 - 500 : null;
                     break;
                 case (3, 1) when definition.Global == RecordMessage:
                     heartRate = value[0] == byte.MaxValue ? null : value[0];
+                    break;
+                case (4, 1) when definition.Global == RecordMessage:
+                    cadence = value[0] == byte.MaxValue ? null : value[0];
+                    break;
+                case (53, 1) when definition.Global == RecordMessage:
+                    fractionalCadence = value[0] == byte.MaxValue ? null : value[0] / 128.0;
+                    break;
+                case (5, 4) when definition.Global == RecordMessage:
+                    distance = U32(value, definition) / 100.0;
+                    break;
+                case (6, 2) when definition.Global == RecordMessage:
+                    speed = U16(value, definition) / 1000.0;
+                    break;
+                case (73, 4) when definition.Global == RecordMessage:
+                    enhancedSpeed = U32(value, definition) / 1000.0;
+                    break;
+                case (7, 2) when definition.Global == RecordMessage:
+                    power = U16(value, definition);
                     break;
             }
         }
@@ -205,9 +239,21 @@ public static class FitDecoder
         if (definition.Global == RecordMessage && timestamp is { } ts && lat is { } la && lon is { } lo)
         {
             points.Add(new TrackPoint(Epoch.AddSeconds(ts), la * SemicirclesToDegrees, lo * SemicirclesToDegrees,
-                enhancedAltitude ?? altitude, heartRate));
+                enhancedAltitude ?? altitude, heartRate)
+            {
+                DistanceMeters = distance,
+                SpeedMetersPerSecond = enhancedSpeed ?? speed,
+                PowerWatts = power,
+                CadenceRpm = cadence + (fractionalCadence ?? 0),
+            });
         }
         return pos;
+    }
+
+    private static int? U16(ReadOnlySpan<byte> value, Definition definition)
+    {
+        var v = definition.BigEndian ? BinaryPrimitives.ReadUInt16BigEndian(value) : BinaryPrimitives.ReadUInt16LittleEndian(value);
+        return v == ushort.MaxValue ? null : v;
     }
 
     private static uint? U32(ReadOnlySpan<byte> value, Definition definition)

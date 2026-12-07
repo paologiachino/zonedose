@@ -97,4 +97,30 @@ public sealed class GarminActivityMigrations(ShellSettings shellSettings) : Data
         await cmd.ExecuteNonQueryAsync();
         return 2;
     }
+
+    /// <summary>
+    /// Distance, speed, power and cadence at each track point, in arrays aligned
+    /// with the points like altitude and heart rate. Nullable, since tracks
+    /// stored before have none: those are marked to be fetched again, so the
+    /// background sync replaces them (up to 100 per user per hour) with the
+    /// new figures; a track stays readable until it is replaced. The migrator
+    /// owns the table, so RLS does not hide rows from this update.
+    /// </summary>
+    public async Task<int> UpdateFrom2Async()
+    {
+        var table = GarminTrackTable.Name(shellSettings);
+        var activities = GarminActivityTable.Name(shellSettings);
+        await using var conn = new NpgsqlConnection(shellSettings["ConnectionString"]);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand($"""
+            ALTER TABLE {table}
+                ADD COLUMN distances_m  double precision[],
+                ADD COLUMN speeds_mps   double precision[],
+                ADD COLUMN powers_w     integer[],
+                ADD COLUMN cadences_rpm double precision[];
+            UPDATE {activities} SET track_status = NULL WHERE track_status = 'stored';
+            """, conn);
+        await cmd.ExecuteNonQueryAsync();
+        return 3;
+    }
 }

@@ -128,7 +128,11 @@ public sealed class GarminActivitiesController(
             [.. track.Longitudes.Zip(track.Latitudes, (lon, lat) => new[] { lon, lat })],
             track.Seconds,
             track.AltitudesMeters,
-            track.HeartRates));
+            track.HeartRates,
+            track.DistancesMeters,
+            track.SpeedsMetersPerSecond,
+            track.PowersWatts,
+            track.CadencesRpm));
     }
 }
 
@@ -223,7 +227,10 @@ public sealed record GarminTrainingOut(
 /// <summary>
 /// A track: <c>coordinates</c> as GeoJSON orders them ([longitude, latitude]),
 /// and aligned with them the seconds from <c>started_at</c>, the altitude in
-/// metres and the heart rate (null where the watch had none).
+/// metres, the heart rate, the distance from the start in metres, the speed in
+/// metres per second, the power in watts and the cadence as the FIT file has
+/// it (rpm; for running, strides of one foot: steps per minute are twice
+/// that). Null where the watch had none.
 /// </summary>
 public sealed record GarminTrackOut(
     [property: JsonPropertyName("activity_id")] long ActivityId,
@@ -231,4 +238,8 @@ public sealed record GarminTrackOut(
     [property: JsonPropertyName("coordinates")] double[][] Coordinates,
     [property: JsonPropertyName("seconds")] double[] Seconds,
     [property: JsonPropertyName("altitude_m")] double?[] AltitudesMeters,
-    [property: JsonPropertyName("heart_rate")] int?[] HeartRates);
+    [property: JsonPropertyName("heart_rate")] int?[] HeartRates,
+    [property: JsonPropertyName("distance_m")] double?[] DistancesMeters,
+    [property: JsonPropertyName("speed_mps")] double?[] SpeedsMetersPerSecond,
+    [property: JsonPropertyName("power_w")] int?[] PowersWatts,
+    [property: JsonPropertyName("cadence_rpm")] double?[] CadencesRpm);

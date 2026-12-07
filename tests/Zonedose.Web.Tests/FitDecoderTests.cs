@@ -28,6 +28,33 @@ public sealed class FitDecoderTests
     }
 
     [Fact]
+    public void Reads_distance_speed_power_and_cadence()
+    {
+        var file = new FitWriter().DefineRecord(1).DefineRecord(2, bigEndian: true, legacySpeed: true)
+            .Point(1, new FakePoint(Start, 45.07, 7.68, Distance: 1234.56, Speed: 3.456, Power: 287, Cadence: 86.5))
+            .Point(2, new FakePoint(Start.AddSeconds(1), 45.07, 7.68, Distance: 1237.5, Speed: 2.9, Power: 301, Cadence: 90))
+            .Point(1, new FakePoint(Start.AddSeconds(2), 45.07, 7.68))
+            .Build();
+
+        var points = FitDecoder.Read(file);
+
+        Assert.Equal(1234.56, points[0].DistanceMeters!.Value, 2);
+        Assert.Equal(3.456, points[0].SpeedMetersPerSecond!.Value, 3);
+        Assert.Equal(287, points[0].PowerWatts);
+        Assert.Equal(86.5, points[0].CadenceRpm);
+        // Big endian, and the older 16-bit speed field instead of enhanced_speed
+        Assert.Equal(1237.5, points[1].DistanceMeters!.Value, 2);
+        Assert.Equal(2.9, points[1].SpeedMetersPerSecond!.Value, 3);
+        Assert.Equal(301, points[1].PowerWatts);
+        Assert.Equal(90, points[1].CadenceRpm);
+        // Invalid values: the watch measured none of them
+        Assert.Null(points[2].DistanceMeters);
+        Assert.Null(points[2].SpeedMetersPerSecond);
+        Assert.Null(points[2].PowerWatts);
+        Assert.Null(points[2].CadenceRpm);
+    }
+
+    [Fact]
     public void Records_without_a_position_are_not_points()
     {
         var file = new FitWriter().DefineRecord(0)
