@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
+using Zonedose.Garmin.Api;
 
 
 namespace Zonedose.Web.Tests;
@@ -40,6 +41,9 @@ public class OrchardFixture : IAsyncLifetime
     /// <summary>Google, as seen by the application.</summary>
     public FakeGoogle Google { get; } = new();
 
+    /// <summary>Garmin, as seen by the application.</summary>
+    public FakeGarmin Garmin { get; } = new();
+
     /// <summary>The application's clock, moved by the session lifetime tests.</summary>
     public FakeTimeProvider Clock { get; } = new(DateTimeOffset.UtcNow);
 
@@ -48,6 +52,9 @@ public class OrchardFixture : IAsyncLifetime
 
     /// <summary>What the migrate step reported, one entry per tenant.</summary>
     public IReadOnlyList<TenantMigration> Migration { get; private set; } = [];
+
+    /// <summary>Table prefix of the zonedose tenant in this run, to look at module tables directly.</summary>
+    public string ZonedoseTablePrefix => _run + "_zonedose";
 
     public WebApplicationFactory<Program> Factory =>
         _factory ?? throw new InvalidOperationException("No test database configured.");
@@ -100,6 +107,12 @@ public class OrchardFixture : IAsyncLifetime
             {
                 services.AddSingleton<TimeProvider>(Clock);
                 services.PostConfigure<GoogleOptions>("Google", options => options.Backchannel = new HttpClient(Google));
+                services.PostConfigure<GarminOptions>(options =>
+                {
+                    options.Handler = Garmin;
+                    // Tests run the hourly sync themselves, never in the middle of another test
+                    options.ScheduledSync = false;
+                });
             });
         });
 

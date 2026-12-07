@@ -2,7 +2,7 @@
 
 Angular application with TypeScript and Tailwind CSS that talks to the Zonedose backend (Orchard Core, in `../src`) only through the API. It was built in the Sportlab repository and moved here, with its history, in phase 4 of the [migration plan](../docs/orchard-migration-plan.md); its first design is Sportlab's `docs/frontend-step-1.md`.
 
-Status: sign-in with Google, waiting pages for pending and disabled accounts, user administration for administrators, silent session renewal; placeholder home page.
+Status: sign-in with Google, waiting pages for pending and disabled accounts, user administration for administrators, silent session renewal; the Garmin connection (personal API key, sync now), the activity list and each activity's GPS track on a map.
 
 ## Requirements
 
@@ -42,7 +42,7 @@ The proxy keeps the browser's `Host` header (`changeOrigin: false`): the backend
 src/app/
   app.ts, app.routes.ts, app.config.ts   root component, routes, application providers
   core/       session, interceptors (CSRF header, silent refresh), route guards, confirmation
-  features/   one folder per area (auth, home, shell, admin), each loaded only when its route opens
+  features/   one folder per area (auth, home, shell, admin, garmin, activities), each loaded only when its route opens
   shared/     small reusable components (logout button)
 src/testing/  test helpers: synthetic users and a fake session
 ```
@@ -52,7 +52,7 @@ src/testing/  test helpers: synthetic users and a fake session
 - Sign-in and onboarding (Google login, "pending approval" state).
 - Private dashboard (HRV, training readiness, VO2max, training status, FTP, endurance score, sleep, heart rate).
 - Activity list and search by sport type, with a detail view per sport.
-- Map with contour lines and different styles per sport (MapLibre GL).
+- Map with contour lines and different styles per sport (MapLibre GL). For now the track map is Leaflet with OpenStreetMap tiles (`features/activities/track-map.ts`): light, behind a service so the provider can change in one place. The tile server sees which area is displayed.
 - Cycling segments and comparison between activities.
 - Awards, achievements, badges and goals.
 - Profile and settings (Garmin key, Instagram and Komoot accounts, token for Claude).

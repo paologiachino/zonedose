@@ -1,0 +1,32 @@
+info:
+  name: Sync activities
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/garmin/sync"
+  headers:
+    - name: X-Requested-With
+      value: XMLHttpRequest
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: neq
+      value: "500"
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  Brings the signed-in user's new activities from Garmin now: the whole
+  history the first time, then from the day before the latest one stored.
+  Then downloads the GPS tracks of up to 10 activities, newest first (the
+  hourly sync downloads up to 100). Answers `fetched` (received from
+  Garmin), `added` (new), `tracks_added` and `synced_at`.
+
+  `404` no Garmin key saved, `409` Garmin refused the key (expired or
+  revoked: save a new one), `502` Garmin could not be reached, `401` not
+  signed in, `403` the account is not active. The outcome is also shown by
+  Get key status (`last_sync_at`, `last_sync_error`).

@@ -4,7 +4,7 @@ Zonedose is a multi-user web site for sports activities and health data. Each pe
 
 It is built for personal and family use on a homelab, and designed so that it can become a public site later.
 
-> Status: phase 4 of the [migration plan](docs/orchard-migration-plan.md) done: the Angular frontend lives in this repository and runs on the Orchard backend, with Google sign-in, account approval, server-side sessions and user administration. Next: phase 5, the Garmin module.
+> Status: phase 5 of the [migration plan](docs/orchard-migration-plan.md) in progress: on top of Google sign-in, account approval, server-side sessions and user administration, each person connects Garmin with a personal API key; activities and GPS tracks (PostGIS) sync every hour and are shown in a list and on a map. Next: comparisons between activities.
 
 ## What it does
 
@@ -49,7 +49,7 @@ The project was born as Sportlab (FastAPI and Angular, in the `sportlab` reposit
 | 2 | Platform base: migrate step, roles, admin hostnames | done |
 | 3 | Authentication: Google, approval, roles, sessions | done |
 | 4 | Angular frontend on the new API, moved into this repository | done |
-| 5 | Garmin module: keys, sync, tracks, comparisons | next |
+| 5 | Garmin module: keys, sync, tracks, comparisons | in progress |
 | 6 | Deploy on the homelab (`zonedose.lacrete.casa`, LAN only, follows `main`) | in progress |
 | 7 | Cut-over: archive the `sportlab` repository; then blog and recipes | |
 
@@ -61,6 +61,7 @@ The project was born as Sportlab (FastAPI and Angular, in the `sportlab` reposit
 | `src/Zonedose.Web` | Orchard host. Tenant layout in `appsettings.json`; secrets and hostnames from `ZONEDOSE_*` variables. |
 | `src/Modules/Zonedose.Platform` | Shared module: `/api/health`, CSRF check, API-only site hosts, and the setup recipes (`zonedose-host`, `zonedose`). |
 | `src/Modules/Zonedose.Accounts` | Google sign-in, account approval, server-side sessions, `/api/auth/*` and `/api/admin/users`. |
+| `src/Modules/Zonedose.Garmin` | Garmin Connect Personal API: each user's key, encrypted and checked with Garmin (`/api/garmin/key`); activity sync every hour and on request into a table under RLS (`/api/garmin/sync`, `/api/garmin/activities`), GPS tracks in PostGIS from the original FIT files (`/api/garmin/activities/{id}/track`). |
 | `bruno/` | API requests for [Bruno](https://www.usebruno.com/), kept in sync with the code by a test. |
 | `tests/Zonedose.Web.Tests` | Integration tests: the real application set up against PostgreSQL. |
 | `docker/dev/postgres-init` | Development database and its migrator/app roles. |

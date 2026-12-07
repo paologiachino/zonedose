@@ -1,0 +1,99 @@
+using Zonedose.Garmin.Tracks;
+
+namespace Zonedose.Web.Tests;
+
+/// <summary>The FIT reader, on synthetic files. No database needed.</summary>
+public sealed class FitDecoderTests
+{
+    private static readonly DateTimeOffset Start = new(2026, 11, 1, 6, 30, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void Reads_the_points_and_skips_other_messages()
+    {
+        var file = new FitWriter().FileId(0).DefineRecord(1)
+            .Record(1, Start, 45.0703, 7.6869, 239.4, 142)
+            .Record(1, Start.AddSeconds(5), 45.0710, 7.6875, null, null)
+            .Build();
+
+        var points = FitDecoder.Read(file);
+
+        Assert.Equal(2, points.Count);
+        Assert.Equal(Start, points[0].Time);
+        Assert.Equal(45.0703, points[0].Latitude, 6);
+        Assert.Equal(7.6869, points[0].Longitude, 6);
+        Assert.Equal(239.4, points[0].AltitudeMeters!.Value, 1);
+        Assert.Equal(142, points[0].HeartRate);
+        Assert.Null(points[1].AltitudeMeters);
+        Assert.Null(points[1].HeartRate);
+    }
+
+    [Fact]
+    public void Records_without_a_position_are_not_points()
+    {
+        var file = new FitWriter().DefineRecord(0)
+            .Record(0, Start, null, null, heartRate: 90)
+            .Record(0, Start.AddSeconds(1), 45.07, 7.68)
+            .Build();
+
+        Assert.Single(FitDecoder.Read(file));
+    }
+
+    [Fact]
+    public void Reads_big_endian_definitions_and_skips_developer_fields()
+    {
+        var file = new FitWriter()
+            .DefineRecord(2, bigEndian: true, developerBytes: 3)
+            .Record(2, Start, -33.8688, 151.2093, 58, 120)
+            .Build();
+
+        var point = Assert.Single(FitDecoder.Read(file));
+        Assert.Equal(-33.8688, point.Latitude, 6);
+        Assert.Equal(151.2093, point.Longitude, 6);
+        Assert.Equal(120, point.HeartRate);
+    }
+
+    [Fact]
+    public void Compressed_timestamp_headers_count_from_the_last_timestamp_and_roll_over()
+    {
+        // Full timestamp ends in 0x1E; offsets 0x1F, then 0x02 (rolled past 0x20)
+        var start = new DateTimeOffset(1989, 12, 31, 0, 0, 0, TimeSpan.Zero).AddSeconds(0x40000000 + 0x1E);
+        var file = new FitWriter().DefineRecord(0).DefineRecord(1, timestamp: false)
+            .Record(0, start, 45.0, 7.0)
+            .CompressedRecord(1, 0x1F, 45.1, 7.1)
+            .CompressedRecord(1, 0x02, 45.2, 7.2)
+            .Build();
+
+        var points = FitDecoder.Read(file);
+
+        Assert.Equal([start, start.AddSeconds(1), start.AddSeconds(4)], points.Select(p => p.Time));
+    }
+
+    [Fact]
+    public void Reads_the_fit_file_inside_garmins_zip()
+    {
+        var zip = FitWriter.Zip(FitWriter.Activity([new FakePoint(Start, 45, 7), new FakePoint(Start.AddSeconds(3), 45.001, 7.001)]));
+
+        Assert.Equal(2, FitDecoder.ReadZip(zip).Count);
+    }
+
+    [Fact]
+    public void Refuses_what_is_not_a_readable_fit_file()
+    {
+        Assert.Throws<FitFormatException>(() => FitDecoder.Read("not a fit file at all"u8.ToArray()));
+        Assert.Throws<FitFormatException>(() => FitDecoder.ReadZip([1, 2, 3, 4]));
+        Assert.Throws<FitFormatException>(() => FitDecoder.ReadZip(FitWriter.Zip("<gpx/>"u8.ToArray(), "track.gpx")));
+
+        // Data size larger than the file, and a message cut in half
+        var whole = new FitWriter().DefineRecord(0).Record(0, Start, 45, 7).Build();
+        Assert.Throws<FitFormatException>(() => FitDecoder.Read(whole.AsSpan(0, whole.Length - 8)));
+        var cut = whole.ToArray();
+        cut[4] -= 3;
+        Assert.Throws<FitFormatException>(() => FitDecoder.Read(cut));
+
+        // A data message whose definition never came
+        var orphan = new FitWriter().Build().Concat(new byte[] { 0x05 }).ToArray();
+        orphan[4] = 1;
+        orphan[14] = 0x05;
+        Assert.Throws<FitFormatException>(() => FitDecoder.Read(orphan.AsSpan(0, 15)));
+    }
+}

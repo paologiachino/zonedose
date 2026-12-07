@@ -1,0 +1,35 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using OrchardCore.BackgroundTasks;
+using OrchardCore.Data.Migration;
+using OrchardCore.Modules;
+using Zonedose.Garmin.Activities;
+using Zonedose.Garmin.Api;
+using Zonedose.Garmin.Keys;
+using Zonedose.Garmin.Tracks;
+
+namespace Zonedose.Garmin;
+
+public sealed class Startup : StartupBase
+{
+    public override void ConfigureServices(IServiceCollection services)
+    {
+        // The host may provide its own clock (tests do)
+        services.TryAddSingleton(TimeProvider.System);
+
+        services.AddDataMigration<GarminKeyMigrations>();
+        services.AddDataMigration<GarminActivityMigrations>();
+        services.AddSingleton<GarminKeyStore>();
+        services.AddSingleton<GarminActivityStore>();
+        services.AddSingleton<GarminTrackStore>();
+
+        // Options so the tests can replace the network with a fake Garmin
+        services.AddOptions<GarminOptions>();
+        services.AddSingleton<GarminClient>();
+        services.AddSingleton<GarminSync>();
+
+        // Every hour; scoped, because the user list comes from Orchard's session
+        services.AddScoped<GarminScheduledSync>();
+        services.AddSingleton<IBackgroundTask, GarminSyncTask>();
+    }
+}

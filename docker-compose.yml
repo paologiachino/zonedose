@@ -56,6 +56,8 @@ services:
       - platform-obj:/src/src/Modules/Zonedose.Platform/obj
       - accounts-bin:/src/src/Modules/Zonedose.Accounts/bin
       - accounts-obj:/src/src/Modules/Zonedose.Accounts/obj
+      - garmin-bin:/src/src/Modules/Zonedose.Garmin/bin
+      - garmin-obj:/src/src/Modules/Zonedose.Garmin/obj
 
   # The application, with the app role (data only, no DDL)
   web:
@@ -89,3 +91,5 @@ volumes:
   platform-obj:
   accounts-bin:
   accounts-obj:
+  garmin-bin:
+  garmin-obj:
