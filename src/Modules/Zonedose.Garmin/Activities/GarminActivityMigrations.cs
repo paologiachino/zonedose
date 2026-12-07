@@ -102,7 +102,7 @@ public sealed class GarminActivityMigrations(ShellSettings shellSettings) : Data
     /// Distance, speed, power and cadence at each track point, in arrays aligned
     /// with the points like altitude and heart rate. Nullable, since tracks
     /// stored before have none: those are marked to be fetched again, so the
-    /// background sync replaces them (up to 100 per user per hour) with the
+    /// background sync replaces them (a few dozen per user per hour) with the
     /// new figures; a track stays readable until it is replaced. The migrator
     /// owns the table, so RLS does not hide rows from this update.
     /// </summary>
