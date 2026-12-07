@@ -84,6 +84,12 @@ describe('GarminKey', () => {
     await settle(harness);
   }
 
+  it('titles the page through the page header', async () => {
+    const page = await open(NOT_CONNECTED);
+    expect(page.querySelectorAll('h1')).toHaveLength(1);
+    expect(page.querySelector('app-page-header h1')?.textContent).toContain('Garmin');
+  });
+
   it('explains how to create a key when not connected, in a password field', async () => {
     const page = await open(NOT_CONNECTED);
 

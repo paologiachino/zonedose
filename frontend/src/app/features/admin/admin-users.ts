@@ -6,6 +6,7 @@ import { Confirm } from '../../core/confirm';
 import { landingPath } from '../../core/session/guards';
 import { SessionService } from '../../core/session/session.service';
 import { UserStatus } from '../../core/session/user';
+import { PageHeader } from '../../shared/page-header';
 import { AdminUser, AdminUsersService, describeAdminError } from './admin-users.service';
 import { PendingUsersStore } from './pending-users.store';
 
@@ -25,7 +26,7 @@ export const STATUS_LABELS: Record<UserStatus, string> = {
 /** User administration: list with a status filter, and approve / disable / role actions. */
 @Component({
   selector: 'app-admin-users',
-  imports: [DatePipe, RouterLink],
+  imports: [DatePipe, PageHeader, RouterLink],
   templateUrl: './admin-users.html',
 })
 export class AdminUsers {
