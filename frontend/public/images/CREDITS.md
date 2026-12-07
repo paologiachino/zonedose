@@ -1,0 +1,16 @@
+# Image credits
+
+All photos come from [Unsplash](https://unsplash.com) under the
+[Unsplash License](https://unsplash.com/license) (free to use, attribution
+appreciated but not required). They are downloaded once and served by the app:
+the pages never load them from Unsplash.
+
+| File | Unsplash image id | Photographer |
+|---|---|---|
+| `hero-hiking.webp`, `sport-hiking.webp` | `photo-1551632811-561732d1e306` | not identified yet |
+| `sport-cycling.webp` | `photo-1541625602330-2277a4c46182` | not identified yet |
+| `sport-running.webp` | `photo-1486218119243-13883505764c` | not identified yet |
+
+Unsplash does not map image ids back to photo pages, so the photographers of the
+first three photos are still to be identified (for example with a reverse image
+search). New photos should be added with their Unsplash page and photographer.
