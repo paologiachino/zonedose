@@ -28,10 +28,10 @@ public sealed record StoredActivity(
 /// type keys ("" for activities without one; an empty array matches nothing); <c>Search</c> is
 /// a piece of the name, case ignored; the dates are local start dates, inclusive.
 /// </summary>
+public sealed record ActivityFilter(string[]? Types = null, string? Search = null, DateOnly? From = null, DateOnly? To = null);
+
 /// <summary>An activity suggested for a comparison, and whether it followed the same route.</summary>
 public sealed record SimilarActivity(StoredActivity Activity, bool SameRoute);
-
-public sealed record ActivityFilter(string[]? Types = null, string? Search = null, DateOnly? From = null, DateOnly? To = null);
 
 /// <summary>
 /// Each user's Garmin activities. Every query runs in a transaction that sets
@@ -229,9 +229,12 @@ public sealed class GarminActivityStore : IAsyncDisposable
     /// Empty when the reference is not the user's.
     /// </summary>
     /// <remarks>
-    /// Only tracks whose bounding boxes overlap the reference's (&amp;&amp;, the GiST index)
-    /// are compared in full. Hausdorff distance has no geography version, so it is
-    /// measured in Web Mercator and scaled by cos(latitude): metres, close enough to rank.
+    /// The reference's own measures are computed once. Each candidate's track is found
+    /// by primary key and compared in full only when its bounding box meets the
+    /// reference's, grown by the end distance so that a straight road ridden on the
+    /// other side still meets it (&amp;&amp; is a cheap box test here, not an index scan).
+    /// Hausdorff distance has no geography version, so it is measured in Web Mercator
+    /// and scaled by cos(latitude): metres, close enough to rank.
     /// </remarks>
     public async Task<IReadOnlyList<SimilarActivity>> SimilarAsync(
         string userId, long activityId, string[] types, int limit, CancellationToken ct)
@@ -241,23 +244,32 @@ public sealed class GarminActivityStore : IAsyncDisposable
         await RowSecurity.SetUserAsync(conn, userId, ct);
         await using var cmd = new NpgsqlCommand($"""
             WITH ref AS (
-                SELECT r.distance_m AS ref_distance,
-                       (SELECT ST_Force2D(t.track) FROM {_tracks} t
-                        WHERE t.user_id = $1 AND t.activity_id = $2) AS ref_track
+                SELECT r.distance_m AS ref_distance, t.track AS ref_track
                 FROM {_table} r
+                LEFT JOIN (SELECT activity_id, ST_Force2D(track) AS track FROM {_tracks} WHERE user_id = $1) t
+                    ON t.activity_id = r.activity_id
                 WHERE r.user_id = $1 AND r.activity_id = $2
+            ), shape AS (
+                -- The reference's measures, computed once: ends, simplified line, metres per
+                -- Web Mercator unit, and its box grown by the end distance (in degrees)
+                SELECT ref_distance, ref_track,
+                       ST_StartPoint(ref_track)::geography AS ref_start,
+                       ST_EndPoint(ref_track)::geography AS ref_end,
+                       ST_Simplify(ST_Transform(ref_track, 3857), 10) AS ref_line,
+                       cos(radians(ST_Y(ST_StartPoint(ref_track)))) AS scale,
+                       ST_Expand(ref_track,
+                           $5 / (111320 * cos(radians(ST_Y(ST_StartPoint(ref_track))))),
+                           $5 / 111320) AS ref_box
+                FROM ref
             )
             SELECT {Columns}, coalesce((
-                SELECT ST_DWithin(ST_StartPoint(ref_track)::geography, ST_StartPoint(ST_Force2D(t.track))::geography, $5)
-                   AND ST_DWithin(ST_EndPoint(ref_track)::geography, ST_EndPoint(ST_Force2D(t.track))::geography, $5)
-                   AND ST_HausdorffDistance(
-                           ST_Simplify(ST_Transform(ref_track, 3857), 10),
-                           ST_Simplify(ST_Transform(ST_Force2D(t.track), 3857), 10))
-                       * cos(radians(ST_Y(ST_StartPoint(ref_track)))) < $6
+                SELECT ST_DWithin(ref_start, ST_StartPoint(ST_Force2D(t.track))::geography, $5)
+                   AND ST_DWithin(ref_end, ST_EndPoint(ST_Force2D(t.track))::geography, $5)
+                   AND ST_HausdorffDistance(ref_line, ST_Simplify(ST_Transform(ST_Force2D(t.track), 3857), 10)) * scale < $6
                 FROM {_tracks} t
-                WHERE t.user_id = $1 AND t.activity_id = a.activity_id AND t.track && ref_track
+                WHERE t.user_id = $1 AND t.activity_id = a.activity_id AND t.track && ref_box
             ), false) AS same_route
-            FROM {_table} a, ref
+            FROM {_table} a, shape
             WHERE a.user_id = $1 AND a.activity_id <> $2 AND coalesce(a.type_key, '') = ANY($3)
             ORDER BY same_route DESC,
                      CASE WHEN ref_distance > 0 THEN abs(a.distance_m - ref_distance) / ref_distance END ASC NULLS LAST,

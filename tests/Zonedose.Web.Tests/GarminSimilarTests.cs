@@ -63,6 +63,18 @@ public sealed class GarminSimilarTests(OrchardFixture orchard)
     }
 
     [Fact]
+    public async Task A_straight_route_on_the_other_side_of_the_road_is_the_same_route()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        // Due east: each bounding box is a line, and the two lines are about 20 m apart
+        var reference = FakeActivity.New(Day).WithTrack(40, 45.07, 7.68, latitudeStep: 0);
+        var otherSide = FakeActivity.New(Day.AddDays(-1)).WithTrack(40, 45.07 + 0.00018, 7.68, latitudeStep: 0);
+        var (user, _) = await SyncedUserAsync(reference, otherSide);
+
+        Assert.True(Assert.Single(await SimilarAsync(user, reference.Id)).Same_route);
+    }
+
+    [Fact]
     public async Task Only_the_same_sport_is_suggested()
     {
         Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);

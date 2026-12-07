@@ -27,11 +27,12 @@ public sealed record FakeActivity(long Id, string Name, DateTime StartUtc, strin
     /// </summary>
     public FakeActivity WithTrack(int count = 20) => WithTrack(count, 45.07, 7.68);
 
-    /// <summary>The same kind of track from another starting point, <paramref name="step"/> degrees apart.</summary>
-    public FakeActivity WithTrack(int count, double latitude, double longitude, double step = 0.0001) => this with
+    /// <summary>The same kind of track from another starting point, <paramref name="step"/> degrees apart.
+    /// A <paramref name="latitudeStep"/> of 0 heads due east.</summary>
+    public FakeActivity WithTrack(int count, double latitude, double longitude, double step = 0.0001, double? latitudeStep = null) => this with
     {
         Track = [.. Enumerable.Range(0, count).Select(i => new FakePoint(
-            new DateTimeOffset(StartUtc).AddSeconds(i * 5), latitude + i * step, longitude + i * step, 240 + i, 140 + (i % 10),
+            new DateTimeOffset(StartUtc).AddSeconds(i * 5), latitude + i * (latitudeStep ?? step), longitude + i * step, 240 + i, 140 + (i % 10),
             Distance: i * 13.6, Speed: 2.72, Power: Power ? 250 + i : null, Cadence: 85.5))],
     };
 
