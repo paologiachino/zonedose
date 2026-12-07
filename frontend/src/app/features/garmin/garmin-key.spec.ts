@@ -8,6 +8,7 @@ import { provideFakeSession, USERS } from '../../../testing/fake-session';
 import { routes } from '../../app.routes';
 import { Confirm } from '../../core/confirm';
 import { GarminKeyStatus } from './garmin.service';
+import { GarminStatusStore } from './garmin-status.store';
 
 const NOT_CONNECTED: GarminKeyStatus = {
   connected: false,
@@ -52,6 +53,8 @@ describe('GarminKey', () => {
       ],
     });
     backend = TestBed.inject(HttpTestingController);
+    // The sidebar frame asks the Garmin status itself: keep that request out of these tests
+    vi.spyOn(TestBed.inject(GarminStatusStore), 'load').mockResolvedValue(undefined);
   });
 
   afterEach(() => backend.verify());

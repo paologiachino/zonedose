@@ -1,15 +1,93 @@
-<header class="border-b border-slate-200 bg-white">
-  <div class="mx-auto flex max-w-5xl items-center justify-between gap-4 px-6 py-3">
-    <a routerLink="/" class="text-lg font-semibold">Zonedose</a>
-    <div class="flex items-center gap-3">
-      <a routerLink="/activities" class="text-sm text-slate-700 hover:underline">Attività</a>
-      <a routerLink="/garmin" class="text-sm text-slate-700 hover:underline">Garmin</a>
-      @if (isAdmin()) {
-        <a routerLink="/admin/users" class="text-sm text-slate-700 hover:underline">Utenti</a>
-      }
-      <span class="text-sm text-slate-600">{{ name() }}</span>
-      <app-logout-button />
+<ng-template #sidebarBody>
+  <nav aria-label="Principale" class="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+    @for (group of groups(); track group.label) {
+      <div>
+        <p class="px-3 pb-1 text-xs font-medium tracking-wide text-white/50 uppercase">
+          {{ group.label }}
+        </p>
+        <ul class="space-y-0.5">
+          @for (item of group.items; track item.link) {
+            <li>
+              <a
+                [routerLink]="item.link"
+                routerLinkActive="bg-pearl text-navy"
+                [routerLinkActiveOptions]="{ exact: item.exact }"
+                #rla="routerLinkActive"
+                class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-white/80 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
+              >
+                <span
+                  class="h-1.5 w-1.5 shrink-0 rounded-full"
+                  [class.bg-coral]="rla.isActive"
+                ></span>
+                <span class="flex-1">{{ item.label }}</span>
+                @if (item.link === '/admin/users' && (pending.count() ?? 0) > 0) {
+                  <span
+                    data-testid="pending-badge"
+                    class="rounded-full bg-coral px-2 py-0.5 text-xs font-semibold text-navy"
+                    >{{ pending.count() }}</span
+                  >
+                }
+              </a>
+            </li>
+          }
+        </ul>
+      </div>
+    }
+  </nav>
+  <div class="space-y-3 border-t border-white/10 p-3">
+    <app-garmin-status-box />
+    <div class="flex items-center gap-2.5 px-1">
+      <span
+        class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-coral text-sm font-semibold text-navy"
+        aria-hidden="true"
+        >{{ initial() }}</span
+      >
+      <span class="min-w-0 flex-1 truncate text-sm text-white">{{ name() }}</span>
+      <app-logout-button tone="dark" />
     </div>
   </div>
-</header>
-<router-outlet />
+</ng-template>
+
+<div class="min-h-screen md:flex">
+  <aside
+    class="hidden h-screen w-60 shrink-0 flex-col bg-navy text-white md:sticky md:top-0 md:flex"
+  >
+    <a
+      routerLink="/"
+      class="px-5 py-5 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
+      aria-label="Zonedose, vai alla dashboard"
+    >
+      <app-logo />
+    </a>
+    <ng-container [ngTemplateOutlet]="sidebarBody" />
+  </aside>
+
+  <div class="min-w-0 flex-1">
+    <div class="bg-navy text-white md:hidden">
+      <div class="flex items-center justify-between px-4 py-3">
+        <a
+          routerLink="/"
+          class="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
+          aria-label="Zonedose, vai alla dashboard"
+        >
+          <app-logo />
+        </a>
+        <button
+          type="button"
+          class="rounded-md border border-white/30 px-3 py-1.5 text-sm text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
+          aria-controls="mobile-nav"
+          [attr.aria-expanded]="menuOpen()"
+          (click)="menuOpen.set(!menuOpen())"
+        >
+          Menu
+        </button>
+      </div>
+      @if (menuOpen()) {
+        <div id="mobile-nav" class="flex flex-col border-t border-white/10">
+          <ng-container [ngTemplateOutlet]="sidebarBody" />
+        </div>
+      }
+    </div>
+    <router-outlet />
+  </div>
+</div>

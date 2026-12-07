@@ -8,6 +8,7 @@ import { FakeSession, provideFakeSession, USERS } from '../../../testing/fake-se
 import { routes } from '../../app.routes';
 import { Confirm } from '../../core/confirm';
 import { User } from '../../core/session/user';
+import { GarminStatusStore } from '../garmin/garmin-status.store';
 import { AdminUser } from './admin-users.service';
 import { PendingUsersStore } from './pending-users.store';
 
@@ -64,6 +65,7 @@ describe('AdminUsers', () => {
       ],
     });
     backend = TestBed.inject(HttpTestingController);
+    vi.spyOn(TestBed.inject(GarminStatusStore), 'load').mockResolvedValue(undefined);
     // The pending count has its own store spec: keep its request out of these tests
     pendingCount = vi
       .spyOn(TestBed.inject(PendingUsersStore), 'refresh')
@@ -132,6 +134,8 @@ describe('AdminUsers', () => {
 
   it('refreshes the pending count after approving', async () => {
     const page = await open('/admin/users?status=pending', [PENDING]);
+    // The sidebar frame already asked once when it opened
+    const before = pendingCount.mock.calls.length;
 
     button(page, 'new@example.com', 'Approva').click();
     await settle(harness);
@@ -140,7 +144,7 @@ describe('AdminUsers', () => {
       .flush({ ...PENDING, status: 'active' });
     await settle(harness);
 
-    expect(pendingCount).toHaveBeenCalledTimes(1);
+    expect(pendingCount).toHaveBeenCalledTimes(before + 1);
   });
 
   it('asks before disabling, and does nothing when the answer is no', async () => {

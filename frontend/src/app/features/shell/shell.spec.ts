@@ -1,0 +1,143 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+
+import { provideFakeSession, USERS } from '../../../testing/fake-session';
+import { PendingUsersStore } from '../admin/pending-users.store';
+import { GarminKeyStatus } from '../garmin/garmin.service';
+import { GarminState, GarminStatusStore } from '../garmin/garmin-status.store';
+import { Shell } from './shell';
+
+class FakeGarminStatus {
+  readonly status = signal<GarminKeyStatus | null>(null);
+  readonly state = signal<GarminState>('loading');
+  loadCalls = 0;
+  load(): Promise<void> {
+    this.loadCalls++;
+    return Promise.resolve();
+  }
+}
+
+class FakePending {
+  readonly count = signal<number | null>(null);
+  refreshCalls = 0;
+  refresh(): Promise<void> {
+    this.refreshCalls++;
+    return Promise.resolve();
+  }
+}
+
+function setup(user: typeof USERS.active | typeof USERS.admin) {
+  const [session] = provideFakeSession(user);
+  const garmin = new FakeGarminStatus();
+  const pending = new FakePending();
+  TestBed.configureTestingModule({
+    providers: [
+      session,
+      provideRouter([{ path: '**', children: [] }]),
+      { provide: GarminStatusStore, useValue: garmin },
+      { provide: PendingUsersStore, useValue: pending },
+    ],
+  });
+  const fixture = TestBed.createComponent(Shell);
+  fixture.detectChanges();
+  const el = fixture.nativeElement as HTMLElement;
+  return { fixture, el, garmin, pending };
+}
+
+const linkTexts = (el: HTMLElement) =>
+  Array.from(el.querySelectorAll('aside a')).map((a) => a.textContent?.trim());
+
+describe('Shell', () => {
+  it('shows the training and account groups to a user, without administration', () => {
+    const { el, garmin, pending } = setup(USERS.active);
+    const aside = el.querySelector('aside') as HTMLElement;
+    const hrefs = Array.from(aside.querySelectorAll('a[href]')).map((a) => a.getAttribute('href'));
+    expect(hrefs).toEqual(expect.arrayContaining(['/', '/activities', '/garmin']));
+    expect(aside.textContent).toContain('Dashboard');
+    expect(aside.textContent).toContain('Attività');
+    expect(aside.textContent).toContain('Garmin');
+    expect(aside.textContent).not.toContain('Utenti');
+    expect(aside.textContent).not.toContain('Amministrazione');
+    expect(garmin.loadCalls).toBe(1);
+    expect(pending.refreshCalls).toBe(0);
+  });
+
+  it('shows Utenti with the pending badge to an admin', () => {
+    const { fixture, el, pending } = setup(USERS.admin);
+    const aside = el.querySelector('aside') as HTMLElement;
+    expect(linkTexts(el).some((t) => t?.startsWith('Utenti'))).toBe(true);
+    expect(aside.textContent).toContain('Amministrazione');
+    expect(pending.refreshCalls).toBe(1);
+    expect(aside.querySelector('[data-testid=pending-badge]')).toBeNull();
+
+    pending.count.set(2);
+    fixture.detectChanges();
+    expect(aside.querySelector('[data-testid=pending-badge]')?.textContent?.trim()).toBe('2');
+
+    pending.count.set(0);
+    fixture.detectChanges();
+    expect(aside.querySelector('[data-testid=pending-badge]')).toBeNull();
+  });
+
+  it.each([
+    ['synced', 'Garmin sincronizzato'],
+    ['error', 'Sincronizzazione non riuscita'],
+    ['disconnected', 'Collega Garmin'],
+  ] as const)('shows the Garmin box when %s', (state, text) => {
+    const { fixture, el, garmin } = setup(USERS.active);
+    garmin.status.set({
+      connected: state !== 'disconnected',
+      created_at: null,
+      updated_at: null,
+      last_sync_at: new Date().toISOString(),
+      last_sync_error: null,
+      key_rejected: false,
+    });
+    garmin.state.set(state);
+    fixture.detectChanges();
+    const box = el.querySelector('aside app-garmin-status-box') as HTMLElement;
+    expect(box.textContent).toContain(text);
+    if (state === 'synced') {
+      expect(box.textContent).toContain('ultimo aggiornamento');
+    } else {
+      expect(box.querySelector('a')?.getAttribute('href')).toBe('/garmin');
+    }
+  });
+
+  it('shows nothing in the Garmin box while loading', () => {
+    const { el } = setup(USERS.active);
+    expect(el.querySelector('aside app-garmin-status-box')?.textContent?.trim()).toBe('');
+  });
+
+  it('closes the drawer on navigation and Escape', async () => {
+    const { fixture, el } = setup(USERS.active);
+    const menu = el.querySelector('button[aria-controls=mobile-nav]') as HTMLButtonElement;
+    expect(el.querySelector('#mobile-nav')).toBeNull();
+    expect(menu.getAttribute('aria-expanded')).toBe('false');
+
+    menu.click();
+    fixture.detectChanges();
+    expect(el.querySelector('#mobile-nav')).not.toBeNull();
+    expect(menu.getAttribute('aria-expanded')).toBe('true');
+
+    await TestBed.inject(Router).navigateByUrl('/activities');
+    fixture.detectChanges();
+    expect(el.querySelector('#mobile-nav')).toBeNull();
+
+    menu.click();
+    fixture.detectChanges();
+    expect(el.querySelector('#mobile-nav')).not.toBeNull();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(el.querySelector('#mobile-nav')).toBeNull();
+  });
+
+  it('shows the user and the logout button', () => {
+    const { el } = setup(USERS.active);
+    const aside = el.querySelector('aside') as HTMLElement;
+    expect(aside.textContent).toContain('Ada Example');
+    expect(aside.textContent).toContain('A');
+    expect(aside.querySelector('app-logout-button')).not.toBeNull();
+  });
+});

@@ -12,6 +12,7 @@ import {
   GarminSport,
   GarminTrack,
 } from '../garmin/garmin.service';
+import { GarminStatusStore } from '../garmin/garmin-status.store';
 import { PAGE_SIZE, SEARCH_DELAY_MS } from './activities';
 import { TrackMapRenderer } from './track-map';
 
@@ -143,6 +144,8 @@ describe('activities pages', () => {
       ],
     });
     backend = TestBed.inject(HttpTestingController);
+    // The sidebar frame asks the Garmin status itself: keep that request out of these tests
+    vi.spyOn(TestBed.inject(GarminStatusStore), 'load').mockResolvedValue(undefined);
   });
 
   afterEach(() => backend.verify());
@@ -183,7 +186,7 @@ describe('activities pages', () => {
       }),
     ]);
 
-    const [run, ride] = [...page.querySelectorAll('li')].map((li) => li.textContent ?? '');
+    const [run, ride] = [...page.querySelectorAll('main li')].map((li) => li.textContent ?? '');
     expect(run).toContain('Synthetic run 1');
     expect(run).toContain('Corsa');
     expect(run).toContain('10,00 km');
@@ -305,7 +308,7 @@ describe('activities pages', () => {
     req.flush([activity(1, '2026-10-01T07:00:00Z')]);
     await settle(harness);
 
-    expect(page.querySelectorAll('li')).toHaveLength(PAGE_SIZE + 1);
+    expect(page.querySelectorAll('main li')).toHaveLength(PAGE_SIZE + 1);
     expect(button(page, 'precedenti')).toBeUndefined();
   });
 
