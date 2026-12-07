@@ -29,10 +29,10 @@ public sealed class GarminScheduledSyncTests(OrchardFixture orchard)
     }
 
     /// <summary>Runs the scheduled work in the zonedose tenant, as Orchard's background service does.</summary>
-    private async Task RunScheduledSyncAsync()
+    private async Task RunScheduledSyncAsync(bool full = false)
     {
         var scope = await ShellHost.GetScopeAsync("zonedose");
-        await scope.UsingAsync(s => s.ServiceProvider.GetRequiredService<GarminScheduledSync>().RunAsync(Token));
+        await scope.UsingAsync(s => s.ServiceProvider.GetRequiredService<GarminScheduledSync>().RunAsync(Token, full));
     }
 
     private IShellHost ShellHost => orchard.Factory.Services.GetRequiredService<IShellHost>();
@@ -123,4 +123,36 @@ public sealed class GarminScheduledSyncTests(OrchardFixture orchard)
 
         Assert.Single((await fine.GetFromJsonAsync<ActivityOut[]>("/api/garmin/activities", Token))!);
     }
+
+    [Fact]
+    public void Only_the_run_at_a_quarter_past_three_utc_is_a_full_sync()
+    {
+        Assert.True(GarminScheduledSync.IsFullSyncTime(new DateTimeOffset(2026, 12, 7, 3, 15, 0, TimeSpan.Zero)));
+        Assert.True(GarminScheduledSync.IsFullSyncTime(new DateTimeOffset(2026, 12, 7, 4, 15, 0, TimeSpan.FromHours(1))));
+        Assert.False(GarminScheduledSync.IsFullSyncTime(new DateTimeOffset(2026, 12, 7, 4, 15, 0, TimeSpan.Zero)));
+    }
+
+    [Fact]
+    public async Task Hourly_runs_read_only_the_latest_days_and_the_daily_full_run_sees_older_changes()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (user, _, key) = await ConnectedUserAsync();
+        var old = FakeActivity.New(Day.AddDays(-30), "Synthetic old run");
+        orchard.Garmin.AddActivities(key, old, FakeActivity.New(Day));
+        await RunScheduledSyncAsync();
+
+        orchard.Garmin.Replace(key, old with { Name = "Synthetic old run, renamed" });
+        await RunScheduledSyncAsync();
+        Assert.Contains("startDate=", orchard.Garmin.ActivityRequests.Last(), StringComparison.Ordinal);
+        Assert.Equal("Synthetic old run", (await NamesAsync(user))[old.Id]);
+
+        await RunScheduledSyncAsync(full: true);
+        Assert.DoesNotContain("startDate=", orchard.Garmin.ActivityRequests.Last(), StringComparison.Ordinal);
+        Assert.Equal("Synthetic old run, renamed", (await NamesAsync(user))[old.Id]);
+    }
+
+    private sealed record NamedActivityOut(long Id, string? Name);
+
+    private static async Task<Dictionary<long, string?>> NamesAsync(HttpClient user) =>
+        (await user.GetFromJsonAsync<NamedActivityOut[]>("/api/garmin/activities", Token))!.ToDictionary(a => a.Id, a => a.Name);
 }

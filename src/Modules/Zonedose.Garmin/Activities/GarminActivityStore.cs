@@ -23,6 +23,13 @@ public sealed record StoredActivity(
     bool HasTrack);
 
 /// <summary>
+/// What a list is narrowed to; null means no condition. <c>Types</c> are Garmin
+/// type keys ("" for activities without one; an empty array matches nothing); <c>Search</c> is
+/// a piece of the name, case ignored; the dates are local start dates, inclusive.
+/// </summary>
+public sealed record ActivityFilter(string[]? Types = null, string? Search = null, DateOnly? From = null, DateOnly? To = null);
+
+/// <summary>
 /// Each user's Garmin activities. Every query runs in a transaction that sets
 /// zonedose.user_id first, so the RLS policy shows only that user's rows.
 /// </summary>
@@ -51,20 +58,27 @@ public sealed class GarminActivityStore : IAsyncDisposable
         return latest as DateTime?;
     }
 
-    /// <summary>Inserts new activities and refreshes known ones (renamed on Garmin, say); returns how many were new.</summary>
-    public async Task<int> UpsertAsync(string userId, IReadOnlyList<GarminActivity> activities, DateTimeOffset now, CancellationToken ct)
+    /// <summary>
+    /// Inserts new activities and refreshes known ones whose summary changed on
+    /// Garmin (renamed, another sport, trimmed); returns how many were new and
+    /// how many changed. An unchanged row is left alone. When the start, duration
+    /// or distance changed, the recording itself was edited, so the track is
+    /// marked to be fetched again (the old one is served until then).
+    /// </summary>
+    public async Task<(int Added, int Updated)> UpsertAsync(string userId, IReadOnlyList<GarminActivity> activities, DateTimeOffset now, CancellationToken ct)
     {
         if (activities.Count == 0)
         {
-            return 0;
+            return (0, 0);
         }
         await using var conn = await _dataSource.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         await RowSecurity.SetUserAsync(conn, userId, ct);
-        var added = 0;
+        int added = 0, updated = 0;
         foreach (var a in activities)
         {
-            // xmax = 0 only on a freshly inserted row: tells inserts from updates
+            // xmax = 0 only on a freshly inserted row: tells inserts from updates;
+            // no row at all comes back when the WHERE skipped an unchanged one
             await using var cmd = new NpgsqlCommand($"""
                 INSERT INTO {_table} (user_id, activity_id, name, type_key, start_time, start_time_local,
                     duration_s, distance_m, elevation_gain_m, average_hr, max_hr, calories,
@@ -76,7 +90,13 @@ public sealed class GarminActivityStore : IAsyncDisposable
                     distance_m = EXCLUDED.distance_m, elevation_gain_m = EXCLUDED.elevation_gain_m,
                     average_hr = EXCLUDED.average_hr, max_hr = EXCLUDED.max_hr, calories = EXCLUDED.calories,
                     start_lat = EXCLUDED.start_lat, start_lon = EXCLUDED.start_lon,
-                    summary = EXCLUDED.summary, synced_at = EXCLUDED.synced_at
+                    summary = EXCLUDED.summary, synced_at = EXCLUDED.synced_at,
+                    track_status = CASE
+                        WHEN {_table}.start_time IS DISTINCT FROM EXCLUDED.start_time
+                          OR {_table}.duration_s IS DISTINCT FROM EXCLUDED.duration_s
+                          OR {_table}.distance_m IS DISTINCT FROM EXCLUDED.distance_m
+                        THEN NULL ELSE {_table}.track_status END
+                WHERE {_table}.summary IS DISTINCT FROM EXCLUDED.summary
                 RETURNING xmax = 0
                 """, conn, tx);
             cmd.Parameters.AddWithValue(userId);
@@ -92,13 +112,37 @@ public sealed class GarminActivityStore : IAsyncDisposable
             }
             cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = a.Summary.GetRawText() });
             cmd.Parameters.AddWithValue(now);
-            if ((bool)(await cmd.ExecuteScalarAsync(ct))!)
+            switch (await cmd.ExecuteScalarAsync(ct))
             {
-                added++;
+                case true:
+                    added++;
+                    break;
+                case false:
+                    updated++;
+                    break;
             }
         }
         await tx.CommitAsync(ct);
-        return added;
+        return (added, updated);
+    }
+
+    /// <summary>
+    /// Deletes the user's activities that are not in <paramref name="onGarmin"/>,
+    /// the complete list Garmin just gave: they were deleted there. Their tracks
+    /// go with them (ON DELETE CASCADE). Returns how many were deleted.
+    /// </summary>
+    public async Task<int> DeleteMissingAsync(string userId, IReadOnlyCollection<long> onGarmin, CancellationToken ct)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await RowSecurity.SetUserAsync(conn, userId, ct);
+        await using var cmd = new NpgsqlCommand(
+            $"DELETE FROM {_table} WHERE user_id = $1 AND NOT (activity_id = ANY($2))", conn, tx);
+        cmd.Parameters.AddWithValue(userId);
+        cmd.Parameters.AddWithValue(onGarmin.ToArray());
+        var deleted = await cmd.ExecuteNonQueryAsync(ct);
+        await tx.CommitAsync(ct);
+        return deleted;
     }
 
     private const string Columns = """
@@ -107,8 +151,10 @@ public sealed class GarminActivityStore : IAsyncDisposable
         """;
 
     /// <summary>The user's activities, newest first, started before <paramref name="before"/> if given.</summary>
-    public async Task<IReadOnlyList<StoredActivity>> ListAsync(string userId, DateTimeOffset? before, int limit, CancellationToken ct)
+    public async Task<IReadOnlyList<StoredActivity>> ListAsync(
+        string userId, DateTimeOffset? before, int limit, CancellationToken ct, ActivityFilter? filter = null)
     {
+        filter ??= new ActivityFilter();
         await using var conn = await _dataSource.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         await RowSecurity.SetUserAsync(conn, userId, ct);
@@ -116,12 +162,20 @@ public sealed class GarminActivityStore : IAsyncDisposable
             SELECT {Columns}
             FROM {_table}
             WHERE user_id = $1 AND ($2::timestamptz IS NULL OR start_time < $2)
+              AND ($4::text[] IS NULL OR coalesce(type_key, '') = ANY($4))
+              AND ($5::text IS NULL OR name ILIKE '%' || $5 || '%')
+              AND ($6::date IS NULL OR {LocalDate} >= $6)
+              AND ($7::date IS NULL OR {LocalDate} <= $7)
             ORDER BY start_time DESC, activity_id DESC
             LIMIT $3
             """, conn, tx);
         cmd.Parameters.AddWithValue(userId);
         cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.TimestampTz, Value = (object?)before ?? DBNull.Value });
         cmd.Parameters.AddWithValue(limit);
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Text, Value = (object?)filter.Types ?? DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = filter.Search is { } q ? EscapeLike(q) : DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Date, Value = (object?)filter.From ?? DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Date, Value = (object?)filter.To ?? DBNull.Value });
         var list = new List<StoredActivity>();
         await using (var r = await cmd.ExecuteReaderAsync(ct))
         {
@@ -156,6 +210,34 @@ public sealed class GarminActivityStore : IAsyncDisposable
         await tx.CommitAsync(ct);
         return found;
     }
+
+    /// <summary>How many activities the user has of each Garmin type (null: Garmin gave none).</summary>
+    public async Task<IReadOnlyList<(string? TypeKey, int Count)>> TypeCountsAsync(string userId, CancellationToken ct)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await RowSecurity.SetUserAsync(conn, userId, ct);
+        await using var cmd = new NpgsqlCommand(
+            $"SELECT type_key, count(*)::int FROM {_table} WHERE user_id = $1 GROUP BY type_key ORDER BY count(*) DESC, type_key", conn, tx);
+        cmd.Parameters.AddWithValue(userId);
+        var counts = new List<(string?, int)>();
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        {
+            while (await r.ReadAsync(ct))
+            {
+                counts.Add((Text(r, 0), r.GetInt32(1)));
+            }
+        }
+        await tx.CommitAsync(ct);
+        return counts;
+    }
+
+    /// <summary>The day the activity started where it took place (UTC if Garmin gave no local time).</summary>
+    private const string LocalDate = "coalesce(start_time_local, start_time AT TIME ZONE 'UTC')::date";
+
+    /// <summary>The search text matched literally: % and _ are not wildcards (ILIKE's escape is a backslash).</summary>
+    private static string EscapeLike(string text) =>
+        text.Replace(@"\", @"\\", StringComparison.Ordinal).Replace("%", @"\%", StringComparison.Ordinal).Replace("_", @"\_", StringComparison.Ordinal);
 
     private static StoredActivity Read(NpgsqlDataReader r) => new(
         r.GetInt64(0), Text(r, 1), Text(r, 2), r.GetFieldValue<DateTimeOffset>(3),

@@ -159,6 +159,26 @@ public sealed class FakeGarmin : HttpMessageHandler
         }
     }
 
+    /// <summary>Replaces the activity with the same id, as an edit on Garmin Connect would.</summary>
+    public void Replace(string key, FakeActivity activity)
+    {
+        var list = _accounts[key];
+        lock (list)
+        {
+            list[list.FindIndex(a => a.Id == activity.Id)] = activity;
+        }
+    }
+
+    /// <summary>Deletes the activity, as the user would on Garmin Connect.</summary>
+    public void Remove(string key, long activityId)
+    {
+        var list = _accounts[key];
+        lock (list)
+        {
+            list.RemoveAll(a => a.Id == activityId);
+        }
+    }
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         await Task.Yield();
