@@ -19,6 +19,9 @@ namespace Zonedose.Garmin.Controllers;
 /// cannot be reached.</item>
 /// <item>GET  /api/garmin/activities?before=&amp;limit=: the activities synced so far,
 /// newest first; <c>before</c> (a start time) pages back.</item>
+/// <item>GET  /api/garmin/activities/{activityId}: one activity with the figures of
+/// Garmin's summary beyond the list's (zones, power, Training Effect, load,
+/// running dynamics); 404 if it is not the user's.</item>
 /// <item>GET  /api/garmin/activities/{activityId}/track: the GPS track, point by
 /// point; 404 if there is none (yet) or the activity is not the user's.</item>
 /// </list>
@@ -70,9 +73,40 @@ public sealed class GarminActivitiesController(
             return Problem(statusCode: StatusCodes.Status422UnprocessableEntity, detail: $"limit must be between 1 and {MaxLimit}");
         }
         var list = await activities.ListAsync(user!.UserId, before, take, ct);
-        return Ok(list.Select(a => new GarminActivityOut(
-            a.Id, a.Name, a.TypeKey, a.StartTime, a.DurationSeconds, a.DistanceMeters, a.ElevationGainMeters,
-            a.AverageHeartRate, a.MaxHeartRate, a.Calories, a.StartLatitude, a.StartLongitude, a.HasTrack)));
+        return Ok(list.Select(ToOut));
+    }
+
+    private static GarminActivityOut ToOut(StoredActivity a) => new(
+        a.Id, a.Name, a.TypeKey, a.StartTime, a.DurationSeconds, a.DistanceMeters, a.ElevationGainMeters,
+        a.AverageHeartRate, a.MaxHeartRate, a.Calories, a.StartLatitude, a.StartLongitude, a.HasTrack);
+
+    [HttpGet("activities/{activityId:long}")]
+    public async Task<IActionResult> Get(long activityId, CancellationToken ct)
+    {
+        var (user, error) = await RequireAsync(admin: false);
+        if (error is not null)
+        {
+            return error;
+        }
+        if (await activities.GetAsync(user!.UserId, activityId, ct) is not var (a, summary))
+        {
+            return Problem(statusCode: StatusCodes.Status404NotFound, detail: "No such activity");
+        }
+        var d = GarminActivityDetails.From(summary);
+        return Ok(new GarminActivityDetailOut(
+            ToOut(a),
+            new GarminDurationsOut(d.MovingDurationSeconds, d.ElapsedDurationSeconds),
+            new GarminElevationOut(d.ElevationLossMeters, d.MinElevationMeters, d.MaxElevationMeters),
+            new GarminSpeedOut(d.AverageSpeed, d.MaxSpeed, d.AverageGradeAdjustedSpeed),
+            new GarminCadenceOut(d.AverageRunCadence, d.MaxRunCadence, d.AverageBikeCadence, d.MaxBikeCadence),
+            new GarminRunningDynamicsOut(d.AverageStrideLengthCm, d.AverageGroundContactMs, d.AverageVerticalOscillationCm, d.AverageVerticalRatio),
+            new GarminPowerOut(d.AveragePower, d.MaxPower, d.NormalizedPower, d.TrainingStressScore, d.IntensityFactor,
+                d.PowerCurve?.Select(p => new GarminPowerPointOut(p.Key, p.Value)).ToArray()),
+            new GarminTrainingOut(d.AerobicTrainingEffect, d.AnaerobicTrainingEffect, d.TrainingEffectLabel, d.TrainingLoad, d.Vo2Max),
+            d.HeartRateZonesSeconds,
+            d.PowerZonesSeconds,
+            d.AverageRespirationRate,
+            d.BodyBatteryChange));
     }
 
     [HttpGet("activities/{activityId:long}/track")]
@@ -119,6 +153,72 @@ public sealed record GarminActivityOut(
     [property: JsonPropertyName("start_lat")] double? StartLatitude,
     [property: JsonPropertyName("start_lon")] double? StartLongitude,
     [property: JsonPropertyName("has_track")] bool HasTrack);
+
+/// <summary>
+/// One activity: the list's fields under <c>activity</c>, then Garmin's other
+/// figures grouped by topic, null where the watch or the sport has none.
+/// Zones are seconds in zone 1, 2, ... as Garmin counted them with the user's
+/// zones at the time.
+/// </summary>
+public sealed record GarminActivityDetailOut(
+    [property: JsonPropertyName("activity")] GarminActivityOut Activity,
+    [property: JsonPropertyName("durations")] GarminDurationsOut Durations,
+    [property: JsonPropertyName("elevation")] GarminElevationOut Elevation,
+    [property: JsonPropertyName("speed")] GarminSpeedOut Speed,
+    [property: JsonPropertyName("cadence")] GarminCadenceOut Cadence,
+    [property: JsonPropertyName("running_dynamics")] GarminRunningDynamicsOut RunningDynamics,
+    [property: JsonPropertyName("power")] GarminPowerOut Power,
+    [property: JsonPropertyName("training")] GarminTrainingOut Training,
+    [property: JsonPropertyName("hr_zones_s")] double?[]? HeartRateZonesSeconds,
+    [property: JsonPropertyName("power_zones_s")] double?[]? PowerZonesSeconds,
+    [property: JsonPropertyName("respiration_avg")] double? AverageRespirationRate,
+    [property: JsonPropertyName("body_battery_change")] double? BodyBatteryChange);
+
+public sealed record GarminDurationsOut(
+    [property: JsonPropertyName("moving_s")] double? MovingSeconds,
+    [property: JsonPropertyName("elapsed_s")] double? ElapsedSeconds);
+
+public sealed record GarminElevationOut(
+    [property: JsonPropertyName("loss_m")] double? LossMeters,
+    [property: JsonPropertyName("min_m")] double? MinMeters,
+    [property: JsonPropertyName("max_m")] double? MaxMeters);
+
+public sealed record GarminSpeedOut(
+    [property: JsonPropertyName("average_mps")] double? Average,
+    [property: JsonPropertyName("max_mps")] double? Max,
+    [property: JsonPropertyName("grade_adjusted_mps")] double? GradeAdjusted);
+
+public sealed record GarminCadenceOut(
+    [property: JsonPropertyName("run_average_spm")] double? RunAverage,
+    [property: JsonPropertyName("run_max_spm")] double? RunMax,
+    [property: JsonPropertyName("bike_average_rpm")] double? BikeAverage,
+    [property: JsonPropertyName("bike_max_rpm")] double? BikeMax);
+
+public sealed record GarminRunningDynamicsOut(
+    [property: JsonPropertyName("stride_length_cm")] double? StrideLengthCm,
+    [property: JsonPropertyName("ground_contact_ms")] double? GroundContactMs,
+    [property: JsonPropertyName("vertical_oscillation_cm")] double? VerticalOscillationCm,
+    [property: JsonPropertyName("vertical_ratio")] double? VerticalRatio);
+
+/// <summary>Power in watts; <c>curve</c> is the best average power over each duration.</summary>
+public sealed record GarminPowerOut(
+    [property: JsonPropertyName("average_w")] double? Average,
+    [property: JsonPropertyName("max_w")] double? Max,
+    [property: JsonPropertyName("normalized_w")] double? Normalized,
+    [property: JsonPropertyName("training_stress_score")] double? TrainingStressScore,
+    [property: JsonPropertyName("intensity_factor")] double? IntensityFactor,
+    [property: JsonPropertyName("curve")] GarminPowerPointOut[]? Curve);
+
+public sealed record GarminPowerPointOut(
+    [property: JsonPropertyName("seconds")] int Seconds,
+    [property: JsonPropertyName("watts")] double Watts);
+
+public sealed record GarminTrainingOut(
+    [property: JsonPropertyName("aerobic_effect")] double? AerobicEffect,
+    [property: JsonPropertyName("anaerobic_effect")] double? AnaerobicEffect,
+    [property: JsonPropertyName("effect_label")] string? EffectLabel,
+    [property: JsonPropertyName("load")] double? Load,
+    [property: JsonPropertyName("vo2max")] double? Vo2Max);
 
 /// <summary>
 /// A track: <c>coordinates</c> as GeoJSON orders them ([longitude, latitude]),
