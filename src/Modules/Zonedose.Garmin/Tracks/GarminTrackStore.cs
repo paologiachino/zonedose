@@ -14,7 +14,11 @@ public sealed record StoredTrack(
     double[] Latitudes,
     double[] Seconds,
     double?[] AltitudesMeters,
-    int?[] HeartRates);
+    int?[] HeartRates,
+    double?[] DistancesMeters,
+    double?[] SpeedsMetersPerSecond,
+    int?[] PowersWatts,
+    double?[] CadencesRpm);
 
 /// <summary>
 /// Each user's GPS tracks. Every query runs in a transaction that sets
@@ -76,10 +80,13 @@ public sealed class GarminTrackStore : IAsyncDisposable
         {
             var start = points[0].Time;
             await using var insert = new NpgsqlCommand($"""
-                INSERT INTO {_table} (user_id, activity_id, started_at, track, altitudes_m, heart_rates, created_at)
-                VALUES ($1, $2, $3, ST_GeomFromText($4, 4326), $5, $6, $7)
+                INSERT INTO {_table} (user_id, activity_id, started_at, track, altitudes_m, heart_rates,
+                    distances_m, speeds_mps, powers_w, cadences_rpm, created_at)
+                VALUES ($1, $2, $3, ST_GeomFromText($4, 4326), $5, $6, $7, $8, $9, $10, $11)
                 ON CONFLICT (user_id, activity_id) DO UPDATE SET started_at = EXCLUDED.started_at, track = EXCLUDED.track,
-                    altitudes_m = EXCLUDED.altitudes_m, heart_rates = EXCLUDED.heart_rates, created_at = EXCLUDED.created_at
+                    altitudes_m = EXCLUDED.altitudes_m, heart_rates = EXCLUDED.heart_rates,
+                    distances_m = EXCLUDED.distances_m, speeds_mps = EXCLUDED.speeds_mps,
+                    powers_w = EXCLUDED.powers_w, cadences_rpm = EXCLUDED.cadences_rpm, created_at = EXCLUDED.created_at
                 """, conn, tx);
             insert.Parameters.AddWithValue(userId);
             insert.Parameters.AddWithValue(activityId);
@@ -87,6 +94,10 @@ public sealed class GarminTrackStore : IAsyncDisposable
             insert.Parameters.AddWithValue(Wkt(points, start));
             insert.Parameters.AddWithValue(points.Select(p => p.AltitudeMeters).ToArray());
             insert.Parameters.AddWithValue(points.Select(p => p.HeartRate).ToArray());
+            insert.Parameters.AddWithValue(points.Select(p => p.DistanceMeters).ToArray());
+            insert.Parameters.AddWithValue(points.Select(p => p.SpeedMetersPerSecond).ToArray());
+            insert.Parameters.AddWithValue(points.Select(p => p.PowerWatts).ToArray());
+            insert.Parameters.AddWithValue(points.Select(p => p.CadenceRpm).ToArray());
             insert.Parameters.AddWithValue(now);
             await insert.ExecuteNonQueryAsync(ct);
         }
@@ -111,7 +122,7 @@ public sealed class GarminTrackStore : IAsyncDisposable
         await using var tx = await conn.BeginTransactionAsync(ct);
         await RowSecurity.SetUserAsync(conn, userId, ct);
         await using var cmd = new NpgsqlCommand($"""
-            SELECT started_at, altitudes_m, heart_rates,
+            SELECT started_at, altitudes_m, heart_rates, distances_m, speeds_mps, powers_w, cadences_rpm,
                    ARRAY(SELECT ST_X(d.geom) FROM ST_DumpPoints(track) d ORDER BY d.path),
                    ARRAY(SELECT ST_Y(d.geom) FROM ST_DumpPoints(track) d ORDER BY d.path),
                    ARRAY(SELECT ST_M(d.geom) FROM ST_DumpPoints(track) d ORDER BY d.path)
@@ -124,14 +135,19 @@ public sealed class GarminTrackStore : IAsyncDisposable
         {
             if (await r.ReadAsync(ct))
             {
+                var count = r.GetFieldValue<double[]>(7).Length;
                 track = new StoredTrack(activityId, r.GetFieldValue<DateTimeOffset>(0),
-                    r.GetFieldValue<double[]>(3), r.GetFieldValue<double[]>(4), r.GetFieldValue<double[]>(5),
-                    r.GetFieldValue<double?[]>(1), r.GetFieldValue<int?[]>(2));
+                    r.GetFieldValue<double[]>(7), r.GetFieldValue<double[]>(8), r.GetFieldValue<double[]>(9),
+                    r.GetFieldValue<double?[]>(1), r.GetFieldValue<int?[]>(2),
+                    Aligned<double?>(r, 3, count), Aligned<double?>(r, 4, count), Aligned<int?>(r, 5, count), Aligned<double?>(r, 6, count));
             }
         }
         await tx.CommitAsync(ct);
         return track;
     }
+
+    /// <summary>A per-point array, or all nulls for a track stored before the column existed.</summary>
+    private static T[] Aligned<T>(NpgsqlDataReader r, int i, int count) => r.IsDBNull(i) ? new T[count] : r.GetFieldValue<T[]>(i);
 
     private async Task SetStatusAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string userId, long activityId, string status, CancellationToken ct)
     {

@@ -13,7 +13,7 @@ public sealed class GarminTrackTests(OrchardFixture orchard)
     private sealed record ActivityOut(long Id, bool Has_track);
 
     private sealed record TrackOut(long Activity_id, DateTimeOffset Started_at, double[][] Coordinates, double[] Seconds,
-        double?[] Altitude_m, int?[] Heart_rate);
+        double?[] Altitude_m, int?[] Heart_rate, double?[] Distance_m, double?[] Speed_mps, int?[] Power_w, double?[] Cadence_rpm);
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -53,6 +53,10 @@ public sealed class GarminTrackTests(OrchardFixture orchard)
         Assert.Equal([0.0, 5.0, 10.0], track.Seconds.Take(3));
         Assert.Equal(240, track.Altitude_m[0]!.Value, 1);
         Assert.Equal(140, track.Heart_rate[0]);
+        Assert.Equal(13.6, track.Distance_m[1]!.Value, 2);
+        Assert.Equal(2.72, track.Speed_mps[0]!.Value, 3);
+        Assert.Equal([250, 251, 252], track.Power_w.Take(3));
+        Assert.Equal(85.5, track.Cadence_rpm[0]);
 
         // In PostGIS as a real line: about 20 points x 13.6 m north-east
         await using var conn = new NpgsqlConnection(OrchardFixture.MigratorConnection);
@@ -145,5 +149,40 @@ public sealed class GarminTrackTests(OrchardFixture orchard)
 
         Assert.Equal((1, 0), (sync.Added, sync.Tracks_added));
         Assert.Equal(1, (await SyncAsync(user)).Tracks_added);
+    }
+
+    [Fact]
+    public async Task A_track_without_a_power_meter_or_stored_before_the_new_figures_has_nulls_for_them()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (user, id, key) = await ConnectedUserAsync();
+        var noPower = (FakeActivity.New(Day.AddDays(1)) with { Power = false }).WithTrack(5);
+        var older = FakeActivity.New(Day.AddDays(2)).WithTrack(5);
+        orchard.Garmin.AddActivities(key, noPower, older);
+        await SyncAsync(user);
+
+        var track = (await user.GetFromJsonAsync<TrackOut>($"/api/garmin/activities/{noPower.Id}/track", Token))!;
+        Assert.All(track.Power_w, Assert.Null);
+        Assert.Equal(85.5, track.Cadence_rpm[0]);
+
+        // As a track stored before the columns existed: the arrays come back aligned, all null
+        await using (var conn = new NpgsqlConnection(OrchardFixture.MigratorConnection))
+        {
+            await conn.OpenAsync(Token);
+            await using var cmd = new NpgsqlCommand($"""
+                UPDATE "{orchard.ZonedoseTablePrefix}_zonedose_garmin_tracks"
+                SET distances_m = NULL, speeds_mps = NULL, powers_w = NULL, cadences_rpm = NULL
+                WHERE user_id = $1 AND activity_id = $2
+                """, conn);
+            cmd.Parameters.AddWithValue(id);
+            cmd.Parameters.AddWithValue(older.Id);
+            Assert.Equal(1, await cmd.ExecuteNonQueryAsync(Token));
+        }
+        track = (await user.GetFromJsonAsync<TrackOut>($"/api/garmin/activities/{older.Id}/track", Token))!;
+        Assert.Equal(5, track.Coordinates.Length);
+        Assert.Equal(5, track.Power_w.Length);
+        Assert.All(track.Power_w, Assert.Null);
+        Assert.All(track.Distance_m, Assert.Null);
+        Assert.Equal(140, track.Heart_rate[0]);
     }
 }

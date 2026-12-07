@@ -21,11 +21,15 @@ public sealed record FakeActivity(long Id, string Name, DateTime StartUtc, strin
     /// <summary>"fit" (a zipped FIT file), "missing" (404) or "corrupt" (not a zip).</summary>
     public string File { get; init; } = "fit";
 
-    /// <summary>A track of <paramref name="count"/> points, 5 seconds apart, heading north-east from Turin.</summary>
+    /// <summary>
+    /// A track of <paramref name="count"/> points, 5 seconds apart, heading north-east from Turin,
+    /// with distance, speed, cadence and (with <see cref="Power"/>) power at each point.
+    /// </summary>
     public FakeActivity WithTrack(int count = 20) => this with
     {
         Track = [.. Enumerable.Range(0, count).Select(i => new FakePoint(
-            new DateTimeOffset(StartUtc).AddSeconds(i * 5), 45.07 + i * 0.0001, 7.68 + i * 0.0001, 240 + i, 140 + (i % 10)))],
+            new DateTimeOffset(StartUtc).AddSeconds(i * 5), 45.07 + i * 0.0001, 7.68 + i * 0.0001, 240 + i, 140 + (i % 10),
+            Distance: i * 13.6, Speed: 2.72, Power: Power ? 250 + i : null, Cadence: 85.5))],
     };
 
     private static long _next = 10_000_000_000;
