@@ -83,9 +83,45 @@ public sealed partial class GarminDailyTests(OrchardFixture orchard)
         {
         }
         await SyncAsync(user);
-        var resumeFrom = Iso(Today.AddDays(-7));
+        // Every source was read up to today: only the last two days again
+        var resumeFrom = Iso(Today.AddDays(-2));
         Assert.Equal(4, orchard.Garmin.DailyRequests.Count);
         Assert.All(orchard.Garmin.DailyRequests, r => Assert.Equal(resumeFrom, FirstDate().Match(r).Value));
+    }
+
+    [Fact]
+    public async Task A_first_sync_cut_short_by_garmin_resumes_each_source_where_it_stopped()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (user, _, key) = await ConnectedUserAsync();
+        var old = Today.AddDays(-300);
+        orchard.Garmin.AddDays(key, new FakeDay(old), new FakeDay(Today.AddDays(-1)));
+        orchard.Garmin.DailyBusy["sleep"] = true;
+        try
+        {
+            // Summary and HRV are read, then sleep gets 429: the rest waits
+            Assert.Equal(4, (await SyncAsync(user)).Days_synced);
+        }
+        finally
+        {
+            orchard.Garmin.DailyBusy.TryRemove("sleep", out _);
+        }
+        var cut = Assert.Single((await DaysAsync(user, old, old))!);
+        Assert.Equal(55, cut.Hrv_last_night);
+        Assert.Null(cut.Sleep_score);
+        while (orchard.Garmin.DailyRequests.TryDequeue(out _))
+        {
+        }
+
+        // Sleep and VO2 max were never read: they get their whole year now;
+        // summary and HRV only their last days
+        // 1 + 1 recent days of summary and HRV, 2 + 2 of sleep and VO2 max
+        Assert.Equal(6, (await SyncAsync(user)).Days_synced);
+        var resumed = Assert.Single((await DaysAsync(user, old, old))!);
+        Assert.Equal(81, resumed.Sleep_score);
+        Assert.Equal(52.4, resumed.Vo2max);
+        Assert.Equal(12, orchard.Garmin.DailyRequests.Count(r => r.Contains("dailySleepSummariesByDate", StringComparison.Ordinal)));
+        Assert.Single(orchard.Garmin.DailyRequests, r => r.Contains("hrv-service", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -103,6 +139,13 @@ public sealed partial class GarminDailyTests(OrchardFixture orchard)
         Assert.Null(d.Hrv_status);
         Assert.Null(d.Hrv_last_night);
         Assert.Equal(81, d.Sleep_score);
+
+        // Nothing came, yet the year was read: the next sync asks HRV for the last days only
+        while (orchard.Garmin.DailyRequests.TryDequeue(out _))
+        {
+        }
+        await SyncAsync(user);
+        Assert.Single(orchard.Garmin.DailyRequests, r => r.Contains("hrv-service", StringComparison.Ordinal));
     }
 
     [Fact]

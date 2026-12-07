@@ -40,24 +40,60 @@ public sealed class GarminDailyStore : IAsyncDisposable
 {
     private readonly NpgsqlDataSource _dataSource;
     private readonly string _table;
+    private readonly string _progress;
 
     public GarminDailyStore(ShellSettings shellSettings)
     {
         _dataSource = NpgsqlDataSource.Create(shellSettings["ConnectionString"]!);
         _table = GarminDailyTable.Name(shellSettings);
+        _progress = GarminDailyTable.ProgressName(shellSettings);
     }
 
-    /// <summary>The latest day stored for the user, from any source: where the next sync resumes.</summary>
-    public async Task<DateOnly?> LatestDateAsync(string userId, CancellationToken ct)
+    /// <summary>
+    /// How far each source has been read for the user: the progress recorded
+    /// by the sync, or, for data synced before progress was recorded, the
+    /// latest day stored. A source missing from the answer was never read.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, DateOnly>> SyncedToAsync(string userId, CancellationToken ct)
     {
         await using var conn = await _dataSource.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         await RowSecurity.SetUserAsync(conn, userId, ct);
-        await using var cmd = new NpgsqlCommand($"SELECT max(calendar_date) FROM {_table} WHERE user_id = $1", conn, tx);
+        await using var cmd = new NpgsqlCommand($"""
+            SELECT source, max(day) FROM (
+                SELECT source, synced_to AS day FROM {_progress} WHERE user_id = $1
+                UNION ALL
+                SELECT source, max(calendar_date) FROM {_table} WHERE user_id = $1 GROUP BY source
+            ) d GROUP BY source
+            """, conn, tx);
         cmd.Parameters.AddWithValue(userId);
-        var latest = await cmd.ExecuteScalarAsync(ct);
+        var latest = new Dictionary<string, DateOnly>();
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        {
+            while (await r.ReadAsync(ct))
+            {
+                latest[r.GetString(0)] = r.GetFieldValue<DateOnly>(1);
+            }
+        }
         await tx.CommitAsync(ct);
-        return latest is DateOnly d ? d : latest is DateTime dt ? DateOnly.FromDateTime(dt) : null;
+        return latest;
+    }
+
+    /// <summary>Records that the source has been read up to <paramref name="day"/> (never moves back).</summary>
+    public async Task MarkSyncedAsync(string userId, string source, DateOnly day, CancellationToken ct)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await RowSecurity.SetUserAsync(conn, userId, ct);
+        await using var cmd = new NpgsqlCommand($"""
+            INSERT INTO {_progress} (user_id, source, synced_to) VALUES ($1, $2, $3)
+            ON CONFLICT (user_id, source) DO UPDATE SET synced_to = greatest({_progress}.synced_to, EXCLUDED.synced_to)
+            """, conn, tx);
+        cmd.Parameters.AddWithValue(userId);
+        cmd.Parameters.AddWithValue(source);
+        cmd.Parameters.AddWithValue(day);
+        await cmd.ExecuteNonQueryAsync(ct);
+        await tx.CommitAsync(ct);
     }
 
     /// <summary>Saves what one source answered, day by day, replacing what was there; returns how many days.</summary>
