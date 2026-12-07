@@ -8,6 +8,7 @@ import { provideFakeSession, USERS } from '../../../testing/fake-session';
 import { routes } from '../../app.routes';
 import { Confirm } from '../../core/confirm';
 import { GarminKeyStatus } from './garmin.service';
+import { GarminStatusStore } from './garmin-status.store';
 
 const NOT_CONNECTED: GarminKeyStatus = {
   connected: false,
@@ -52,6 +53,8 @@ describe('GarminKey', () => {
       ],
     });
     backend = TestBed.inject(HttpTestingController);
+    // The sidebar frame asks the Garmin status itself: keep that request out of these tests
+    vi.spyOn(TestBed.inject(GarminStatusStore), 'load').mockResolvedValue(undefined);
   });
 
   afterEach(() => backend.verify());
@@ -81,6 +84,12 @@ describe('GarminKey', () => {
     await settle(harness);
   }
 
+  it('titles the page through the page header', async () => {
+    const page = await open(NOT_CONNECTED);
+    expect(page.querySelectorAll('h1')).toHaveLength(1);
+    expect(page.querySelector('app-page-header h1')?.textContent).toContain('Garmin');
+  });
+
   it('explains how to create a key when not connected, in a password field', async () => {
     const page = await open(NOT_CONNECTED);
 
@@ -99,6 +108,11 @@ describe('GarminKey', () => {
     expect(req.request.method).toBe('PUT');
     expect(req.request.body).toEqual({ api_key: 'synthetic-key' });
     req.flush({ ...CONNECTED, last_sync_at: null });
+    await settle(harness);
+    // The shared status (sidebar, dashboard) is reloaded after the save
+    const reload = backend.expectOne('/api/garmin/key');
+    expect(reload.request.method).toBe('GET');
+    reload.flush({ ...CONNECTED, last_sync_at: null });
     await settle(harness);
 
     expect(page.querySelector('[role=status]')?.textContent).toContain('verificata con Garmin');

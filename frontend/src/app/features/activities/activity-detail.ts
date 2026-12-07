@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 
+import { PageHeader } from '../../shared/page-header';
 import {
   describeGarminError,
   GarminActivityDetail,
@@ -44,7 +44,7 @@ function present(figures: Figure[]): Figure[] {
  */
 @Component({
   selector: 'app-activity-detail',
-  imports: [DatePipe, RouterLink, LineChart, TrackMap],
+  imports: [DatePipe, LineChart, PageHeader, TrackMap],
   templateUrl: './activity-detail.html',
 })
 export class ActivityDetail {
@@ -63,6 +63,15 @@ export class ActivityDetail {
   protected readonly sportBadges = SPORT_BADGES;
   protected readonly duration = formatDuration;
   protected readonly span = formatSpan;
+
+  /** The page title: the activity's name or type, a placeholder while there is nothing to name. */
+  protected readonly heading = computed(() => {
+    const d = this.detail();
+    if (d) {
+      return d.activity.name || activityTypeLabel(d.activity.type);
+    }
+    return this.loading() || this.error() ? 'Attività' : 'Attività non trovata';
+  });
 
   protected readonly main = computed(() => {
     const d = this.detail();

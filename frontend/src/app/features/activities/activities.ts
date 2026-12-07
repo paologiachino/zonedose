@@ -2,6 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 
+import { PageHeader } from '../../shared/page-header';
 import {
   ActivityFilter,
   describeGarminError,
@@ -108,7 +109,7 @@ function readQuery(params: ParamMap): ListQuery {
  */
 @Component({
   selector: 'app-activities',
-  imports: [DatePipe, RouterLink],
+  imports: [DatePipe, PageHeader, RouterLink],
   templateUrl: './activities.html',
 })
 export class Activities {

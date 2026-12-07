@@ -6,7 +6,9 @@ import { Confirm } from '../../core/confirm';
 import { landingPath } from '../../core/session/guards';
 import { SessionService } from '../../core/session/session.service';
 import { UserStatus } from '../../core/session/user';
+import { PageHeader } from '../../shared/page-header';
 import { AdminUser, AdminUsersService, describeAdminError } from './admin-users.service';
+import { PendingUsersStore } from './pending-users.store';
 
 const FILTERS: { status: UserStatus | undefined; label: string }[] = [
   { status: 'pending', label: 'In attesa' },
@@ -24,7 +26,7 @@ export const STATUS_LABELS: Record<UserStatus, string> = {
 /** User administration: list with a status filter, and approve / disable / role actions. */
 @Component({
   selector: 'app-admin-users',
-  imports: [DatePipe, RouterLink],
+  imports: [DatePipe, PageHeader, RouterLink],
   templateUrl: './admin-users.html',
 })
 export class AdminUsers {
@@ -32,6 +34,7 @@ export class AdminUsers {
   private readonly session = inject(SessionService);
   private readonly confirm = inject(Confirm);
   private readonly router = inject(Router);
+  private readonly pending = inject(PendingUsersStore);
 
   /** `?status=` in the address, bound by the router: the filter can be bookmarked. */
   readonly status = input<string>();
@@ -107,6 +110,8 @@ export class AdminUsers {
     this.error.set(null);
     try {
       const changed = await action();
+      // The status may have changed: the sidebar badge counts pending users
+      void this.pending.refresh();
       if (changed.id === this.myId()) {
         // My own role or status changed: the session decides where I can stay
         await this.session.load();

@@ -1,5 +1,5 @@
 <main class="mx-auto flex max-w-5xl flex-col gap-4 p-6">
-  <h1 class="text-2xl font-semibold">Utenti</h1>
+  <app-page-header [trail]="['Amministrazione', 'Utenti']" heading="Utenti" />
 
   <nav aria-label="Filtro per stato" class="flex flex-wrap gap-2">
     @for (filter of filters; track filter.label) {

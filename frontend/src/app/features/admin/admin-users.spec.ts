@@ -8,7 +8,9 @@ import { FakeSession, provideFakeSession, USERS } from '../../../testing/fake-se
 import { routes } from '../../app.routes';
 import { Confirm } from '../../core/confirm';
 import { User } from '../../core/session/user';
+import { GarminStatusStore } from '../garmin/garmin-status.store';
 import { AdminUser } from './admin-users.service';
+import { PendingUsersStore } from './pending-users.store';
 
 function adminView(user: User): AdminUser {
   return {
@@ -38,6 +40,7 @@ describe('AdminUsers', () => {
   let confirmAnswer: boolean;
   let questions: string[];
   let harness: RouterTestingHarness;
+  let pendingCount: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     confirmAnswer = true;
@@ -62,6 +65,11 @@ describe('AdminUsers', () => {
       ],
     });
     backend = TestBed.inject(HttpTestingController);
+    vi.spyOn(TestBed.inject(GarminStatusStore), 'load').mockResolvedValue(undefined);
+    // The pending count has its own store spec: keep its request out of these tests
+    pendingCount = vi
+      .spyOn(TestBed.inject(PendingUsersStore), 'refresh')
+      .mockResolvedValue(undefined);
   });
 
   afterEach(() => backend.verify());
@@ -87,6 +95,12 @@ describe('AdminUsers', () => {
     return found;
   }
 
+  it('titles the page through the page header', async () => {
+    const page = await open('/admin/users', []);
+    expect(page.querySelectorAll('h1')).toHaveLength(1);
+    expect(page.querySelector('app-page-header h1')?.textContent).toContain('Utenti');
+  });
+
   it('lists users with the status filter from the address', async () => {
     harness = await RouterTestingHarness.create();
     void harness.navigateByUrl('/admin/users?status=pending');
@@ -98,7 +112,9 @@ describe('AdminUsers', () => {
 
     const page = harness.routeNativeElement as HTMLElement;
     expect(page.textContent).toContain('new@example.com');
-    expect(page.querySelector('[aria-current=page]')?.textContent).toContain('In attesa');
+    expect(
+      page.querySelector('nav[aria-label="Filtro per stato"] [aria-current=page]')?.textContent,
+    ).toContain('In attesa');
   });
 
   it('lists every user without a filter', async () => {
@@ -122,6 +138,21 @@ describe('AdminUsers', () => {
 
     expect(page.textContent).not.toContain('new@example.com');
     expect(page.textContent).toContain('Nessun utente');
+  });
+
+  it('refreshes the pending count after approving', async () => {
+    const page = await open('/admin/users?status=pending', [PENDING]);
+    // The sidebar frame already asked once when it opened
+    const before = pendingCount.mock.calls.length;
+
+    button(page, 'new@example.com', 'Approva').click();
+    await settle(harness);
+    backend
+      .expectOne(`/api/admin/users/${PENDING.id}/approve`)
+      .flush({ ...PENDING, status: 'active' });
+    await settle(harness);
+
+    expect(pendingCount).toHaveBeenCalledTimes(before + 1);
   });
 
   it('asks before disabling, and does nothing when the answer is no', async () => {

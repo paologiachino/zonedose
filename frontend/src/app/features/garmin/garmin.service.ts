@@ -118,6 +118,38 @@ export interface GarminActivityDetail {
   body_battery_change: number | null;
 }
 
+/** Garmin's HRV status for a night. */
+export type HrvStatus = 'BALANCED' | 'UNBALANCED' | 'LOW' | 'POOR' | 'NONE';
+
+/** Garmin's verdict on a night's sleep. */
+export type SleepQuality = 'EXCELLENT' | 'GOOD' | 'FAIR' | 'POOR';
+
+/** One item of GET /api/garmin/daily: a day's health metrics, null where the watch measured nothing. */
+export interface GarminDaily {
+  /** Local calendar day, yyyy-MM-dd. */
+  date: string;
+  resting_hr: number | null;
+  stress_avg: number | null;
+  body_battery_high: number | null;
+  body_battery_low: number | null;
+  body_battery_charged: number | null;
+  body_battery_drained: number | null;
+  steps: number | null;
+  hrv_status: HrvStatus | null;
+  hrv_last_night: number | null;
+  hrv_weekly_avg: number | null;
+  hrv_balanced_low: number | null;
+  hrv_balanced_high: number | null;
+  sleep_score: number | null;
+  sleep_quality: SleepQuality | null;
+  sleep_s: number | null;
+  deep_sleep_s: number | null;
+  light_sleep_s: number | null;
+  rem_sleep_s: number | null;
+  awake_s: number | null;
+  vo2max: number | null;
+}
+
 const BASE = '/api/garmin';
 
 /** Calls to the Garmin API (src/Modules/Zonedose.Garmin/Controllers). */
@@ -157,6 +189,11 @@ export class GarminService {
       }
     }
     return firstValueFrom(this.http.get<GarminActivity[]>(`${BASE}/activities`, { params }));
+  }
+
+  /** Oldest first, only the days with data; `from` and `to` are yyyy-MM-dd and inclusive. */
+  daily(from: string, to: string): Promise<GarminDaily[]> {
+    return firstValueFrom(this.http.get<GarminDaily[]>(`${BASE}/daily`, { params: { from, to } }));
   }
 
   sports(): Promise<GarminSport[]> {
