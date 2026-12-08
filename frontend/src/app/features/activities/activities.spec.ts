@@ -11,6 +11,8 @@ import { FakeChartRenderer } from '../../shared/charts/fake-chart-renderer';
 import {
   GarminActivity,
   GarminActivityDetail,
+  GarminService,
+  GarminSharing,
   GarminSport,
   GarminTrack,
 } from '../garmin/garmin.service';
@@ -126,6 +128,8 @@ describe('activities pages', () => {
   let highlights: unknown[];
   let positions: unknown[];
   let chartFake: FakeChartRenderer;
+  /** The consent the visibility switch and the list read; its own requests are tested elsewhere. */
+  let sharing: GarminSharing;
 
   beforeEach(() => {
     drawn = [];
@@ -161,6 +165,10 @@ describe('activities pages', () => {
     backend = TestBed.inject(HttpTestingController);
     // The sidebar frame asks the Garmin status itself: keep that request out of these tests
     vi.spyOn(TestBed.inject(GarminStatusStore), 'load').mockResolvedValue(undefined);
+    sharing = { consented_at: '2026-12-08T10:00:00Z', default_visibility: 'public' };
+    vi.spyOn(TestBed.inject(GarminService), 'sharing').mockImplementation(() =>
+      Promise.resolve(sharing),
+    );
   });
 
   afterEach(() => backend.verify());
@@ -500,6 +508,7 @@ describe('activities pages', () => {
       });
       backend = TestBed.inject(HttpTestingController);
       vi.spyOn(TestBed.inject(GarminStatusStore), 'load').mockResolvedValue(undefined);
+      vi.spyOn(TestBed.inject(GarminService), 'sharing').mockResolvedValue(sharing);
       const page = await openList([activity(3, '2026-11-01T06:30:00Z')], url);
       expect(page.textContent).not.toContain('Confronta con');
       backend.verify();
@@ -573,6 +582,14 @@ describe('activities pages', () => {
     const page = await openList([activity(1, '2026-05-01T08:00:00Z')]);
     expect(page.querySelectorAll('h1')).toHaveLength(1);
     expect(page.querySelector('app-page-header h1')?.textContent).toContain('Attività');
+  });
+
+  it('puts the visibility switch on the activity page', async () => {
+    const page = await openDetail(1, detail(1), TRACK);
+    const privat = [...page.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Privata',
+    );
+    expect(privat?.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('titles the detail through the page header', async () => {
