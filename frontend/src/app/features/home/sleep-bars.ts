@@ -55,7 +55,8 @@ export function sleepOption(nights: readonly SleepNight[]): ChartOption {
     },
     yAxis: {
       type: 'value',
-      minInterval: 3600,
+      // ticks every two hours: ECharts' own decimal ticks would land between hours
+      interval: 7200,
       axisLabel: {
         formatter: (s: number) => `${Math.round(s / 3600)} h`,
         color: withAlpha(NAVY, 0.6),

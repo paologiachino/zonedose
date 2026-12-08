@@ -60,6 +60,8 @@ export function hrvOption(
         data: [...values],
         connectNulls: false,
         symbol: 'circle',
+        // every day gets its dot even when 90 days crowd the axis: an isolated night stays visible
+        showAllSymbol: true,
         symbolSize: 4,
         lineStyle: { color: CORAL, width: 2.5 },
         itemStyle: { color: CORAL },

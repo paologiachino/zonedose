@@ -70,6 +70,7 @@ interface HrvShape {
     data: (number | null)[];
     connectNulls: boolean;
     showSymbol?: boolean;
+    showAllSymbol?: boolean;
     lineStyle: { color: string };
     areaStyle?: object;
     markArea?: { data: [{ yAxis: number }, { yAxis: number }][] };
@@ -79,6 +80,7 @@ interface HrvShape {
 
 interface SleepShape {
   xAxis: { type: string; data: string[] };
+  yAxis: { interval: number; axisLabel: { formatter: (seconds: number) => string } };
   tooltip: { trigger: string; formatter: (params: unknown) => string };
   series: {
     type: string;
@@ -107,8 +109,9 @@ describe('hrvOption', () => {
     expect(line.connectNulls).toBe(false);
     expect(line.lineStyle.color).toBe(CORAL);
     expect(line.areaStyle).toBeDefined();
-    // an isolated day is still visible as a dot
+    // an isolated day is still visible as a dot, however many days are shown
     expect(line.showSymbol).not.toBe(false);
+    expect(line.showAllSymbol).toBe(true);
   });
 
   it('shades the personal range as a band', () => {
@@ -175,6 +178,12 @@ describe('sleepOption', () => {
     expect(o.xAxis).toMatchObject({ type: 'category', data: ['2026-12-01', '2026-12-02'] });
     expect(o.series[0].data).toEqual([3600, null]);
     expect(o.series[3].data).toEqual([600, null]);
+  });
+
+  it('marks the y axis on whole hours only', () => {
+    const y = option().yAxis;
+    expect(y.interval % 3600).toBe(0);
+    expect(y.axisLabel.formatter(2 * y.interval)).toBe(`${(2 * y.interval) / 3600} h`);
   });
 
   it('names the night and each stage in the tooltip', () => {
