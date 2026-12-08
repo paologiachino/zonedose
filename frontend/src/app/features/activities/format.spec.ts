@@ -20,6 +20,7 @@ import {
   zonesLabel,
 } from './format';
 import { linePath } from './line-chart';
+import { elevationProfile } from './elevation';
 
 /** A synthetic track of four points, one every 10 s, about 33 m apart. */
 const TRACK: GarminTrack = {
@@ -215,5 +216,23 @@ describe('zone bars', () => {
         { zone: 4, seconds: 60, percent: 2 },
       ]),
     ).toBe('Frequenza cardiaca: Z3 20:00 · 40%, Z4 1:00 · 2%');
+  });
+});
+
+describe('trackCharts indexes', () => {
+  it('samples the charts on the same points as the elevation profile', () => {
+    const range = Array.from({ length: 1000 }, (_, i) => i);
+    const t: GarminTrack = {
+      ...TRACK,
+      coordinates: range.map((i) => [7.68 + i * 0.0001, 45.07] as [number, number]),
+      seconds: range,
+      altitude_m: range.map((i) => i),
+      heart_rate: range.map(() => 140),
+      distance_m: range.map((i) => i * 10),
+      speed_mps: range.map(() => 3),
+      power_w: range.map(() => null),
+      cadence_rpm: range.map(() => null),
+    };
+    expect(trackCharts(t, 'running').indexes).toEqual(elevationProfile(t)!.indexes);
   });
 });

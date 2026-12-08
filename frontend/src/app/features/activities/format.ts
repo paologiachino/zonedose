@@ -306,7 +306,7 @@ export function trackCharts(
   track: GarminTrack,
   sport: Sport | undefined,
   by?: 'distance' | 'time',
-): { axis: Axis; series: Series[] } {
+): { axis: Axis; series: Series[]; indexes: number[] } {
   const picked = sampleIndexes(track.seconds.length);
   const pick = <T>(values: readonly T[]) => picked.map((i) => values[i] ?? null);
   const distances = pick(track.distance_m ?? []);
@@ -370,5 +370,10 @@ export function trackCharts(
     },
   ];
   // A chart with nothing to draw (no power meter, say) is left out
-  return { axis, series: candidates.filter((s) => s.values.some((v) => v !== null)) };
+  return {
+    axis,
+    series: candidates.filter((s) => s.values.some((v) => v !== null)),
+    // Full-track index of each point: the same as the elevation profile's
+    indexes: picked,
+  };
 }
