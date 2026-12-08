@@ -22,6 +22,7 @@ public sealed class Startup : StartupBase
         services.AddDataMigration<GarminKeyMigrations>();
         services.AddDataMigration<GarminActivityMigrations>();
         services.AddDataMigration<GarminSharingMigrations>();
+        services.AddSingleton<GarminSharingStore>();
         services.AddSingleton<GarminKeyStore>();
         services.AddSingleton<GarminActivityStore>();
         services.AddSingleton<GarminTrackStore>();
