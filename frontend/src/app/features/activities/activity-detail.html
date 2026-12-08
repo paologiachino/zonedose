@@ -54,31 +54,13 @@
         <div class="grid gap-4 sm:grid-cols-2">
           @for (
             group of [
-              { title: 'Frequenza cardiaca', zones: heartRateZones() },
-              { title: 'Potenza', zones: powerZones() },
+              { title: 'Frequenza cardiaca', zones: heartRateZones(), colours: hrColours },
+              { title: 'Potenza', zones: powerZones(), colours: powerColours },
             ];
             track group.title
           ) {
             @if (group.zones; as list) {
-              <div class="rounded-md border border-slate-200 bg-white p-3">
-                <h3 class="mb-2 text-sm font-medium">{{ group.title }}</h3>
-                <ul class="flex flex-col gap-1">
-                  @for (z of list; track z.zone) {
-                    <li class="grid grid-cols-[3rem_1fr_6rem] items-center gap-2 text-sm">
-                      <span class="text-slate-600">Z{{ z.zone }}</span>
-                      <span class="h-3 rounded bg-slate-100">
-                        <span
-                          class="block h-3 rounded bg-indigo-500"
-                          [style.width.%]="z.percent"
-                        ></span>
-                      </span>
-                      <span class="text-right tabular-nums">
-                        {{ duration(z.seconds) }} · {{ z.percent.toFixed(0) }}%
-                      </span>
-                    </li>
-                  }
-                </ul>
-              </div>
+              <app-zone-bars [title]="group.title" [zones]="list" [colours]="group.colours" />
             }
           }
         </div>

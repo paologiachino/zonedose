@@ -17,6 +17,8 @@ import {
   formatPaceFromSpeed,
   formatSpan,
   formatSpeed,
+  HR_ZONE_COLOURS,
+  POWER_ZONE_COLOURS,
   SPORT_BADGES,
   SPORT_LABELS,
   trackCharts,
@@ -27,6 +29,7 @@ import {
 import { ComparePicker } from './compare-picker';
 import { LineChart } from './line-chart';
 import { TrackMap } from './track-map';
+import { ZoneBars } from './zone-bars';
 
 /** A figure of the page: a label and its value, already formatted. */
 interface Figure {
@@ -45,7 +48,7 @@ function present(figures: Figure[]): Figure[] {
  */
 @Component({
   selector: 'app-activity-detail',
-  imports: [ComparePicker, DatePipe, LineChart, PageHeader, TrackMap],
+  imports: [ComparePicker, DatePipe, LineChart, PageHeader, TrackMap, ZoneBars],
   templateUrl: './activity-detail.html',
 })
 export class ActivityDetail {
@@ -62,8 +65,9 @@ export class ActivityDetail {
   protected readonly typeLabel = activityTypeLabel;
   protected readonly sportLabels = SPORT_LABELS;
   protected readonly sportBadges = SPORT_BADGES;
-  protected readonly duration = formatDuration;
   protected readonly span = formatSpan;
+  protected readonly hrColours = HR_ZONE_COLOURS;
+  protected readonly powerColours = POWER_ZONE_COLOURS;
 
   /** The page title: the activity's name or type, a placeholder while there is nothing to name. */
   protected readonly heading = computed(() => {

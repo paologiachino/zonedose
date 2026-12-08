@@ -1,0 +1,72 @@
+import { Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { Chart } from './chart';
+import { ChartOption, ChartRenderer } from './chart-renderer';
+import { FakeChartRenderer } from './fake-chart-renderer';
+
+@Component({
+  imports: [Chart],
+  template: `
+    @if (shown()) {
+      <app-chart
+        [option]="option()"
+        label="Zone"
+        [events]="['brushEnd']"
+        (chartEvent)="received.push($event)"
+      />
+    }
+  `,
+})
+class Host {
+  readonly shown = signal(true);
+  readonly option = signal<ChartOption>({ series: [{ type: 'bar', data: [1] }] });
+  readonly received: { type: string; params: unknown }[] = [];
+}
+
+describe('Chart', () => {
+  let fake: FakeChartRenderer;
+
+  beforeEach(() => {
+    fake = new FakeChartRenderer();
+    TestBed.configureTestingModule({ providers: [{ provide: ChartRenderer, useValue: fake }] });
+  });
+
+  async function render() {
+    const fixture = TestBed.createComponent(Host);
+    await fixture.whenStable();
+    return { fixture, host: fixture.componentInstance, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('draws the option in a labelled element and redraws when it changes', async () => {
+    const { fixture, host, el } = await render();
+    expect(el.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('Zone');
+    expect(fake.options.at(-1)).toEqual({ series: [{ type: 'bar', data: [1] }] });
+
+    host.option.set({ series: [{ type: 'bar', data: [2] }] });
+    await fixture.whenStable();
+    expect(fake.options.at(-1)).toEqual({ series: [{ type: 'bar', data: [2] }] });
+  });
+
+  it('forwards only the events it was asked for', async () => {
+    const { host } = await render();
+    fake.fire('brushEnd', { areas: [] });
+    fake.fire('click', {});
+    expect(host.received).toEqual([{ type: 'brushEnd', params: { areas: [] } }]);
+  });
+
+  it('disposes the chart when destroyed', async () => {
+    const { fixture, host } = await render();
+    expect(fake.live).toBe(1);
+    host.shown.set(false);
+    await fixture.whenStable();
+    expect(fake.live).toBe(0);
+  });
+
+  it('shows what the chart says when ECharts cannot be loaded', async () => {
+    fake.render = () => Promise.reject(new Error('chunk 404'));
+    const { el } = await render();
+    expect(el.textContent).toContain('Zone');
+  });
+});
