@@ -115,7 +115,16 @@
     @if (track(); as t) {
       <section aria-labelledby="track-title" class="flex flex-col gap-2">
         <h2 id="track-title" class="text-lg font-semibold">Percorso</h2>
-        <app-track-map [coordinates]="t.coordinates" />
+        <app-track-map
+          [coordinates]="t.coordinates"
+          [highlight]="selection()"
+          [position]="hover()"
+        />
+        <app-elevation-profile
+          [track]="t"
+          (selection)="selection.set($event)"
+          (hover)="hover.set($event)"
+        />
         @if (charts(); as c) {
           <div class="grid gap-3 sm:grid-cols-2">
             @for (s of c.series; track s.key) {

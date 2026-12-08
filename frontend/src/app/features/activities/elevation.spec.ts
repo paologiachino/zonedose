@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { GarminTrack } from '../garmin/garmin.service';
 import {
   ELEVATION_THRESHOLD_M,
+  elevationOption,
   elevationProfile,
   indexFromAxis,
   rangeFromAxis,
@@ -141,5 +142,23 @@ describe('axis to track', () => {
     expect(indexFromAxis(p, 0)).toBe(0);
     expect(indexFromAxis(p, 100)).toBe(999);
     expect(indexFromAxis(p, -3)).toBe(0);
+  });
+});
+
+describe('elevationOption', () => {
+  it('draws the profile as a filled line that can be selected along x', () => {
+    const p = elevationProfile(track({ points: 20, altitude: (i) => i }))!;
+    const o = elevationOption(p) as unknown as {
+      xAxis: { type: string };
+      series: { type: string; areaStyle: object; data: [number, number | null][] }[];
+      brush: { brushType: string; xAxisIndex: number };
+    };
+    expect(o.xAxis.type).toBe('value');
+    expect(o.series[0].type).toBe('line');
+    expect(o.series[0].areaStyle).toBeDefined();
+    expect(o.series[0].data.map(([x]) => x)).toEqual(p.axis.values);
+    expect(o.series[0].data.map(([, y]) => y)).toEqual(p.altitude);
+    expect(o.brush.brushType).toBe('lineX');
+    expect(o.brush.xAxisIndex).toBe(0);
   });
 });

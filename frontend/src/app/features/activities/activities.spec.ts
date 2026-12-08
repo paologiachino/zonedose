@@ -122,10 +122,12 @@ describe('activities pages', () => {
   let backend: HttpTestingController;
   let harness: RouterTestingHarness;
   let drawn: [number, number][][];
+  let highlights: unknown[];
   let chartFake: FakeChartRenderer;
 
   beforeEach(() => {
     drawn = [];
+    highlights = [];
     harness = undefined!;
     const [session] = provideFakeSession(USERS.active);
     TestBed.configureTestingModule({
@@ -143,7 +145,7 @@ describe('activities pages', () => {
             render: async (_element: HTMLElement, coordinates: [number, number][]) => {
               drawn.push(coordinates);
               return {
-                highlight: () => undefined,
+                highlight: (range: unknown) => highlights.push(range),
                 position: () => undefined,
                 remove: () => undefined,
               };
@@ -602,12 +604,29 @@ describe('activities pages', () => {
     expect(drawn).toEqual([TRACK.coordinates]);
     const charts = [...page.querySelectorAll('figcaption')].map((c) => c.textContent ?? '');
     expect(charts.map((c) => c.split(/\s{2,}|\n/)[0].trim())).toEqual([
+      expect.stringContaining('Profilo altimetrico'),
       expect.stringContaining('Frequenza cardiaca'),
       expect.stringContaining('Passo'),
       expect.stringContaining('Potenza'),
       expect.stringContaining('Cadenza'),
-      expect.stringContaining('Quota'),
     ]);
+  });
+
+  it('shows the selected stretch of the elevation profile on the map', async () => {
+    const page = await openDetail(1, detail(1), TRACK);
+    expect(page.querySelector('app-elevation-profile [role="img"]')).not.toBeNull();
+    chartFake.fire('brushEnd', { areas: [{ coordRange: [0, 0.4] }] });
+    await harness.fixture.whenStable();
+    expect(highlights.at(-1)).toEqual({ from: 0, to: 2 });
+  });
+
+  it('shows no elevation profile for a track without altitude', async () => {
+    const page = await openDetail(1, detail(1), {
+      ...TRACK,
+      altitude_m: [null, null, null],
+    });
+    expect(page.querySelector('app-elevation-profile figure')).toBeNull();
+    expect(page.textContent).toContain('Frequenza cardiaca');
   });
 
   it('offers to compare the activity with another', async () => {

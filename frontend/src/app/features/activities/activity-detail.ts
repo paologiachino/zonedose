@@ -28,6 +28,8 @@ import {
 } from './format';
 import { ComparePicker } from './compare-picker';
 import { LineChart } from './line-chart';
+import { ElevationProfileView } from './elevation-profile';
+import { TrackRange } from './elevation';
 import { TrackMap } from './track-map';
 import { ZoneBars } from './zone-bars';
 
@@ -48,7 +50,15 @@ function present(figures: Figure[]): Figure[] {
  */
 @Component({
   selector: 'app-activity-detail',
-  imports: [ComparePicker, DatePipe, LineChart, PageHeader, TrackMap, ZoneBars],
+  imports: [
+    ComparePicker,
+    DatePipe,
+    ElevationProfileView,
+    LineChart,
+    PageHeader,
+    TrackMap,
+    ZoneBars,
+  ],
   templateUrl: './activity-detail.html',
 })
 export class ActivityDetail {
@@ -61,6 +71,9 @@ export class ActivityDetail {
   protected readonly track = signal<GarminTrack | null>(null);
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
+  /** The stretch selected on the elevation profile and the point under the pointer, for the map. */
+  protected readonly selection = signal<TrackRange | null>(null);
+  protected readonly hover = signal<number | null>(null);
 
   protected readonly typeLabel = activityTypeLabel;
   protected readonly sportLabels = SPORT_LABELS;
@@ -174,7 +187,12 @@ export class ActivityDetail {
 
   protected readonly charts = computed(() => {
     const track = this.track();
-    return track ? trackCharts(track, this.detail()?.activity.sport) : null;
+    if (!track) {
+      return null;
+    }
+    const charts = trackCharts(track, this.detail()?.activity.sport);
+    // The altitude has its own profile, with the stretch selection
+    return { ...charts, series: charts.series.filter((s) => s.key !== 'altitude') };
   });
 
   constructor() {
@@ -186,6 +204,8 @@ export class ActivityDetail {
     this.error.set(null);
     this.detail.set(null);
     this.track.set(null);
+    this.selection.set(null);
+    this.hover.set(null);
     try {
       if (Number.isSafeInteger(id)) {
         const [detail, track] = await Promise.all([this.api.activity(id), this.api.track(id)]);

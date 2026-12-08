@@ -1,5 +1,6 @@
 /** The elevation profile of a track and the figures of a stretch of it, kept pure for the tests. */
 
+import type { ChartOption } from '../../shared/charts/chart-renderer';
 import type { GarminTrack } from '../garmin/garmin.service';
 import {
   Axis,
@@ -131,4 +132,56 @@ export function indexFromAxis(profile: ElevationProfile, x: number): number {
     }
   }
   return profile.indexes[best] ?? 0;
+}
+
+/**
+ * The profile as a filled line on a value x axis (so a selection reads back
+ * as axis values), with a tooltip that follows the pointer and a brush that
+ * selects along x only.
+ */
+export function elevationOption(profile: ElevationProfile): ChartOption {
+  const { axis } = profile;
+  return {
+    animation: false,
+    grid: { left: 48, right: 16, top: 12, bottom: 28 },
+    xAxis: {
+      type: 'value',
+      min: axis.values[0] ?? 0,
+      max: axis.values.at(-1) ?? 0,
+      axisLabel: { formatter: (v: number) => axis.format(v), color: '#64748b' },
+      splitLine: { show: false },
+    },
+    yAxis: {
+      type: 'value',
+      scale: true,
+      axisLabel: { formatter: '{value} m', color: '#64748b' },
+      splitLine: { lineStyle: { color: '#f1f5f9' } },
+    },
+    tooltip: {
+      trigger: 'axis',
+      formatter: (params: { value: [number, number | null] }[]) => {
+        const [x, y] = params[0]?.value ?? [0, null];
+        return `${axis.format(x)} · ${formatNumber(y, 'm')}`;
+      },
+    },
+    brush: {
+      xAxisIndex: 0,
+      brushType: 'lineX',
+      brushMode: 'single',
+      throttleType: 'debounce',
+      // Only the band: ECharts' own toolbox buttons stay hidden
+      toolbox: [],
+      brushStyle: { color: 'rgba(249, 115, 22, 0.15)', borderColor: '#f97316', borderWidth: 1 },
+    },
+    series: [
+      {
+        type: 'line',
+        showSymbol: false,
+        smooth: false,
+        lineStyle: { color: '#475569', width: 1.5 },
+        areaStyle: { color: '#cbd5e1', opacity: 0.6 },
+        data: axis.values.map((x, i) => [x, profile.altitude[i]]),
+      },
+    ],
+  };
 }

@@ -44,6 +44,8 @@ export class Chart {
   /** ECharts events to forward through chartEvent. */
   readonly events = input<string[]>([]);
   readonly chartEvent = output<{ type: string; params: unknown }>();
+  /** The chart is drawn: from now on dispatch() reaches it. */
+  readonly ready = output<void>();
 
   private readonly element = viewChild.required<ElementRef<HTMLElement>>('chart');
   private readonly renderer = inject(ChartRenderer);
@@ -78,6 +80,7 @@ export class Chart {
       this.drawn = option;
       // The option may have changed while ECharts was loading
       this.redraw(this.option());
+      this.ready.emit();
     });
     effect(() => {
       const option = this.option();
