@@ -25,8 +25,8 @@ inspiration, not the watch's look or brand.
   RECOVERY `#C0C0C0`, BASE `#66B2FF`, TEMPO `#E0A030`,
   LACTATE_THRESHOLD `#FF9933`, VO2MAX `#CC0000`,
   ANAEROBIC_CAPACITY and SPEED `#B266FF`, NO_BENEFIT and unknown `#475569`.
-  Dark text on the light pills (grey, azure, amber, orange), white on the
-  others, for contrast.
+  Navy text on the light pills (grey, azure, amber, orange) and on violet
+  (white on it is about 3:1), white on red and the neutral slate.
 - No pill when there is no benefit label; no card when every figure is
   missing (as today).
 - Accessible: the card is a `section` with a heading; numbers keep their

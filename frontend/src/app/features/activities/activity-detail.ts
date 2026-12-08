@@ -31,6 +31,7 @@ import { LineChart } from './line-chart';
 import { ElevationProfileView } from './elevation-profile';
 import { TrackRange } from './elevation';
 import { TrackMap } from './track-map';
+import { TrainingEffectCard } from './training-effect-card';
 import { ZoneBars } from './zone-bars';
 
 /** A figure of the page: a label and its value, already formatted. */
@@ -57,6 +58,7 @@ function present(figures: Figure[]): Figure[] {
     LineChart,
     PageHeader,
     TrackMap,
+    TrainingEffectCard,
     ZoneBars,
   ],
   templateUrl: './activity-detail.html',

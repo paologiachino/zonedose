@@ -154,6 +154,23 @@ const EFFECT_LABELS: Record<string, string> = {
   NO_BENEFIT: 'Nessun beneficio',
 };
 
+/** Colours of the main benefit, keyed by Garmin's label: light pills take dark text. */
+const EFFECT_COLOURS: Record<string, { background: string; text: string }> = {
+  RECOVERY: { background: '#C0C0C0', text: '#141b2d' },
+  BASE: { background: '#66B2FF', text: '#141b2d' },
+  TEMPO: { background: '#E0A030', text: '#141b2d' },
+  LACTATE_THRESHOLD: { background: '#FF9933', text: '#141b2d' },
+  VO2MAX: { background: '#CC0000', text: '#ffffff' },
+  ANAEROBIC_CAPACITY: { background: '#B266FF', text: '#141b2d' },
+  SPEED: { background: '#B266FF', text: '#141b2d' },
+};
+const NEUTRAL_EFFECT = { background: '#475569', text: '#ffffff' };
+
+/** The pill colours of a benefit; neutral for no benefit and labels Garmin may add. */
+export function effectColours(label: string | null): { background: string; text: string } {
+  return (label && EFFECT_COLOURS[label]) || NEUTRAL_EFFECT;
+}
+
 export function trainingEffectLabel(label: string | null): string {
   if (!label) {
     return '—';
