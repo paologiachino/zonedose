@@ -149,6 +149,7 @@ describe('activities pages', () => {
               return {
                 highlight: (range: unknown) => highlights.push(range),
                 position: (index: unknown) => positions.push(index),
+                setMode: () => undefined,
                 remove: () => undefined,
               };
             },

@@ -16,8 +16,13 @@ import type { GeoJSONSource } from 'maplibre-gl';
 
 import type { TrackRange } from './elevation';
 
+/** A flat map, or the track on the terrain with the camera tilted. */
+export type TrackMapMode = '2d' | '3d';
+
 /** What the page keeps of a drawn map, and what it can change on it afterwards. */
 export interface TrackMapHandle {
+  /** Switches between the flat map and the terrain. */
+  setMode(mode: TrackMapMode): void;
   /** Draws a stretch of the track over it, or removes it (null). */
   highlight(range: TrackRange | null): void;
   /** Marks a point of the track, or removes the mark (null). */
@@ -32,6 +37,14 @@ const BASE_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const BASE_MAX_ZOOM = 19;
 const BASE_ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+// AWS Open Data Terrain Tiles (Terrarium encoding): free, no key. Fetched only
+// once the 3D view is asked for.
+const TERRAIN_TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+const TERRAIN_MAX_ZOOM = 15;
+const TERRAIN_ATTRIBUTION =
+  'Terrain: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen and its sources</a>';
+/** How far the camera tilts in 3D, in degrees. */
+const TERRAIN_PITCH = 60;
 
 /**
  * MapLibre runs a web worker from its own file, which it looks for next to its
@@ -201,20 +214,74 @@ export class TrackMapRenderer {
         .addTo(map);
     });
     map.on('mouseleave', 'ends', () => tooltip.remove());
+    // Zoom buttons and a compass, which also brings a rotated map back to north
+    map.addControl(new maplibre.NavigationControl({ visualizePitch: true }), 'top-right');
 
-    // The stretch and the point: what was asked last, applied once the style is
-    // loaded (setData needs the sources); the camera keeps the user's view
+    // The stretch and the point: what was asked last, applied once the map has
+    // loaded (setData needs the sources); the camera keeps the user's view.
+    // A flag rather than isStyleLoaded(), which is false while tiles load.
     type Data = Parameters<GeoJSONSource['setData']>[0];
+    let loaded = false;
     let stretch: Data = EMPTY;
     let point: Data = EMPTY;
     const apply = () => {
-      if (!map.isStyleLoaded()) {
+      if (!loaded) {
         return;
       }
       (map.getSource('stretch') as GeoJSONSource | undefined)?.setData(stretch);
       (map.getSource('point') as GeoJSONSource | undefined)?.setData(point);
     };
-    map.on('load', apply);
+
+    // 2D or 3D: the last mode asked, applied once the map has loaded
+    let mode: TrackMapMode = '2d';
+    // The whole track in view, flat or tilted, north up
+    const showWholeTrack = (pitch: number) =>
+      'bounds' in view
+        ? map.fitBounds(view.bounds, { padding: FIT_PADDING, pitch, bearing: 0 })
+        : map.easeTo({ center: view.center, zoom: POINT_ZOOM, pitch, bearing: 0 });
+    const applyMode = () => {
+      if (!loaded) {
+        return;
+      }
+      if (mode === '3d') {
+        if (!map.getSource('terrain')) {
+          // Added on the first switch only, so the flat map fetches no elevation
+          // tile. Two sources, as MapLibre recommends: terrain and hillshade
+          // read the same tiles at different resolutions.
+          const dem = {
+            type: 'raster-dem' as const,
+            tiles: [TERRAIN_TILES],
+            tileSize: 256,
+            encoding: 'terrarium' as const,
+            maxzoom: TERRAIN_MAX_ZOOM,
+            attribution: TERRAIN_ATTRIBUTION,
+          };
+          map.addSource('terrain', dem);
+          map.addSource('hillshade', dem);
+          map.addLayer(
+            {
+              id: 'hillshade',
+              type: 'hillshade',
+              source: 'hillshade',
+              paint: { 'hillshade-exaggeration': 0.4 },
+            },
+            'route',
+          );
+        }
+        map.setLayoutProperty('hillshade', 'visibility', 'visible');
+        map.setTerrain({ source: 'terrain', exaggeration: 1 });
+        showWholeTrack(TERRAIN_PITCH);
+      } else if (map.getSource('terrain')) {
+        map.setTerrain(null);
+        map.setLayoutProperty('hillshade', 'visibility', 'none');
+        showWholeTrack(0);
+      }
+    };
+    map.on('load', () => {
+      loaded = true;
+      apply();
+      applyMode();
+    });
     return {
       highlight: (range) => {
         stretch = range
@@ -236,6 +303,10 @@ export class TrackMapRenderer {
           : EMPTY;
         apply();
       },
+      setMode: (next) => {
+        mode = next;
+        applyMode();
+      },
       remove: () => map.remove(),
     };
   }
@@ -246,6 +317,18 @@ export class TrackMapRenderer {
   selector: 'app-track-map',
   template: `<div class="relative h-96 w-full overflow-hidden rounded-md border border-slate-200">
     <div #map class="h-full w-full" role="img" aria-label="Mappa del percorso"></div>
+    @if (status() === 'ready') {
+      <button
+        type="button"
+        aria-label="Vista 3D"
+        class="absolute top-2 left-2 rounded-full px-3 py-1.5 text-sm font-semibold shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
+        [class]="mode() === '3d' ? 'bg-navy text-white' : 'bg-white text-navy hover:bg-pearl'"
+        [attr.aria-pressed]="mode() === '3d'"
+        (click)="toggleMode()"
+      >
+        3D
+      </button>
+    }
     @if (status() === 'failed') {
       <p
         class="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-slate-600"
@@ -269,6 +352,8 @@ export class TrackMap {
   readonly position = input<number | null>(null);
   /** Whether the map is still coming, drawn, impossible in this browser, or failed to load. */
   readonly status = signal<'loading' | 'ready' | 'unavailable' | 'failed'>('loading');
+  /** Flat map or terrain; flat at first, so no elevation tile is fetched until asked. */
+  readonly mode = signal<TrackMapMode>('2d');
 
   private readonly element = viewChild.required<ElementRef<HTMLElement>>('map');
   private readonly renderer = inject(TrackMapRenderer);
@@ -314,5 +399,12 @@ export class TrackMap {
       const index = this.position();
       this.handle?.position(index);
     });
+  }
+
+  /** Flat map to terrain and back. */
+  protected toggleMode(): void {
+    const mode = this.mode() === '3d' ? '2d' : '3d';
+    this.mode.set(mode);
+    this.handle?.setMode(mode);
   }
 }
