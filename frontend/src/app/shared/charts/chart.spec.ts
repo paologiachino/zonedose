@@ -77,4 +77,18 @@ describe('Chart', () => {
     await fixture.whenStable();
     expect(host.readyCount).toBe(1);
   });
+
+  it('joins no group unless given one', async () => {
+    await render();
+    expect(fake.groups).toEqual([undefined]);
+  });
+
+  it('joins the group it is given', async () => {
+    TestBed.overrideTemplate(
+      Host,
+      `<app-chart [option]="option()" label="Zone" group="activity-1" />`,
+    );
+    await render();
+    expect(fake.groups).toEqual(['activity-1']);
+  });
 });

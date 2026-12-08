@@ -65,6 +65,7 @@ interface AxisPointer {
           [option]="option()"
           [label]="label()"
           height="12rem"
+          [group]="group()"
           [events]="['brushEnd', 'updateAxisPointer', 'globalout']"
           (chartEvent)="onChartEvent($event)"
           (ready)="onReady()"
@@ -90,6 +91,8 @@ interface AxisPointer {
 })
 export class ElevationProfileView {
   readonly track = input.required<GarminTrack>();
+  /** Charts of the same group move their pointers together. */
+  readonly group = input<string | null>(null);
   readonly selection = output<TrackRange | null>();
   readonly hover = output<number | null>();
 
@@ -155,15 +158,25 @@ export class ElevationProfileView {
       this.select(band ? rangeFromAxis(profile, band[0], band[1]) : null);
     } else if (event.type === 'updateAxisPointer') {
       const x = (event.params as AxisPointer).axesInfo?.[0]?.value;
-      this.hover.emit(x === undefined ? null : indexFromAxis(profile, x));
+      this.emitHover(x === undefined ? null : indexFromAxis(profile, x));
     } else if (event.type === 'globalout') {
-      this.hover.emit(null);
+      this.emitHover(null);
     }
   }
 
   protected clear(): void {
     this.chart()?.dispatch({ type: 'brush', areas: [] });
     this.select(null);
+  }
+
+  private lastHover: number | null = null;
+
+  /** Once per point: the pointer fires on every move, the map needs only changes. */
+  private emitHover(index: number | null): void {
+    if (index !== this.lastHover) {
+      this.lastHover = index;
+      this.hover.emit(index);
+    }
   }
 
   private select(range: TrackRange | null): void {

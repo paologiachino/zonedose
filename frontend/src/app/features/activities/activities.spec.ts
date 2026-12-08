@@ -123,11 +123,13 @@ describe('activities pages', () => {
   let harness: RouterTestingHarness;
   let drawn: [number, number][][];
   let highlights: unknown[];
+  let positions: unknown[];
   let chartFake: FakeChartRenderer;
 
   beforeEach(() => {
     drawn = [];
     highlights = [];
+    positions = [];
     harness = undefined!;
     const [session] = provideFakeSession(USERS.active);
     TestBed.configureTestingModule({
@@ -146,7 +148,7 @@ describe('activities pages', () => {
               drawn.push(coordinates);
               return {
                 highlight: (range: unknown) => highlights.push(range),
-                position: () => undefined,
+                position: (index: unknown) => positions.push(index),
                 setMode: () => undefined,
                 remove: () => undefined,
               };
@@ -619,6 +621,44 @@ describe('activities pages', () => {
     chartFake.fire('brushEnd', { areas: [{ coordRange: [0, 0.4] }] });
     await harness.fixture.whenStable();
     expect(highlights.at(-1)).toEqual({ from: 0, to: 2 });
+  });
+
+  /** The profile and the line charts: the zone bars are not along the track. */
+  function trackCharts() {
+    return chartFake.charts.filter((c) => JSON.stringify(c.options[0]).includes('"type":"line"'));
+  }
+
+  it('links every chart along the track in one group', async () => {
+    await openDetail(1, detail(1), TRACK);
+    expect(trackCharts().length).toBeGreaterThan(1);
+    expect(new Set(trackCharts().map((c) => c.group))).toEqual(new Set(['activity-1']));
+  });
+
+  it('shades the stretch selected on the profile on every chart', async () => {
+    await openDetail(1, detail(1), TRACK);
+    chartFake.fire('brushEnd', { areas: [{ coordRange: [0, 0.4] }] });
+    await harness.fixture.whenStable();
+    const lines = trackCharts().filter((c) => !JSON.stringify(c.options[0]).includes('brush'));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) {
+      expect(JSON.stringify(line.options.at(-1))).toContain('markArea');
+    }
+  });
+
+  it('moves the point on the map with the pointer on any chart', async () => {
+    await openDetail(1, detail(1), TRACK);
+    chartFake.fire('updateAxisPointer', { axesInfo: [{ value: 0.4 }] });
+    await harness.fixture.whenStable();
+    expect(positions.at(-1)).toBe(2);
+    chartFake.fire('globalout', {});
+    await harness.fixture.whenStable();
+    expect(positions.at(-1)).toBeNull();
+  });
+
+  it('links the line charts even without an elevation profile', async () => {
+    await openDetail(1, detail(1), { ...TRACK, altitude_m: [null, null, null] });
+    expect(trackCharts().length).toBeGreaterThan(0);
+    expect(new Set(trackCharts().map((c) => c.group))).toEqual(new Set(['activity-1']));
   });
 
   it('shows no elevation profile for a track without altitude', async () => {

@@ -43,6 +43,8 @@ export class Chart {
   readonly height = input('16rem');
   /** ECharts events to forward through chartEvent. */
   readonly events = input<string[]>([]);
+  /** Charts of the same group move their pointers and tooltips together. */
+  readonly group = input<string | null>(null);
   readonly chartEvent = output<{ type: string; params: unknown }>();
   /** The chart is drawn: from now on dispatch() reaches it. */
   readonly ready = output<void>();
@@ -64,7 +66,11 @@ export class Chart {
       const option = this.option();
       let handle: ChartHandle;
       try {
-        handle = await this.renderer.render(this.element().nativeElement, option);
+        handle = await this.renderer.render(
+          this.element().nativeElement,
+          option,
+          this.group() ?? undefined,
+        );
       } catch {
         this.failed.set(!destroyed);
         return;

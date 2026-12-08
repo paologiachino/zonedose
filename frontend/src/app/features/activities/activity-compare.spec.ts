@@ -6,6 +6,8 @@ import { RouterTestingHarness } from '@angular/router/testing';
 
 import { provideFakeSession, USERS } from '../../../testing/fake-session';
 import { routes } from '../../app.routes';
+import { ChartRenderer } from '../../shared/charts/chart-renderer';
+import { FakeChartRenderer } from '../../shared/charts/fake-chart-renderer';
 import type { GarminActivityDetail, GarminTrack, Sport } from '../garmin/garmin.service';
 import { GarminStatusStore } from '../garmin/garmin-status.store';
 
@@ -86,6 +88,7 @@ async function settle(harness: RouterTestingHarness): Promise<void> {
 }
 
 describe('comparison page', () => {
+  let chartFake: FakeChartRenderer;
   let backend: HttpTestingController;
   let harness: RouterTestingHarness;
   const notFound = { status: 404, statusText: 'Not Found' };
@@ -101,6 +104,8 @@ describe('comparison page', () => {
         provideRouter(routes, withComponentInputBinding()),
         provideHttpClient(),
         provideHttpClientTesting(),
+        // No real chart in jsdom
+        { provide: ChartRenderer, useFactory: () => (chartFake = new FakeChartRenderer()) },
       ],
     });
     backend = TestBed.inject(HttpTestingController);
@@ -159,6 +164,19 @@ describe('comparison page', () => {
     )!;
     expect(duration.textContent).toContain('−1:00');
     expect(duration.querySelector('.text-emerald-700')).not.toBeNull();
+  });
+
+  it('draws each measure with both activities, a legend and no group', async () => {
+    await open('/activities/compare?a=2&b=1');
+    await answer(NEWER, OLDER, track(2), track(1));
+    expect(chartFake.charts.length).toBeGreaterThan(0);
+    expect(new Set(chartFake.groups)).toEqual(new Set([undefined]));
+    const option = chartFake.charts[0].options.at(-1) as {
+      legend?: { data: string[] };
+      series: unknown[];
+    };
+    expect(option.series).toHaveLength(2);
+    expect(option.legend?.data).toHaveLength(2);
   });
 
   it('shows the time of both activities in each zone', async () => {

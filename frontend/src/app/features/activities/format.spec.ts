@@ -19,7 +19,7 @@ import {
   zones,
   zonesLabel,
 } from './format';
-import { linePath } from './line-chart';
+import { elevationProfile } from './elevation';
 
 /** A synthetic track of four points, one every 10 s, about 33 m apart. */
 const TRACK: GarminTrack = {
@@ -134,25 +134,6 @@ describe('format', () => {
     expect(series.find((s) => s.key === 'cadence')!.format(85)).toBe('85 rpm');
   });
 
-  it('draws a line with a new segment after each gap, pace upside down', () => {
-    const xs = [0, 1, 2, 3];
-    const bounds = { min: 0, max: 10 };
-    expect(linePath(xs, { values: [0, 10, null, 5], inverted: false }, bounds)).toBe(
-      'M0.0 136.0L200.0 4.0M600.0 70.0',
-    );
-    expect(linePath(xs, { values: [0, null, null, 10], inverted: true }, bounds)).toBe(
-      'M0.0 4.0M600.0 136.0',
-    );
-    expect(linePath(xs, { values: [null], inverted: false }, null)).toBe('');
-  });
-
-  it('leaves room on the right when the x range is wider than the line', () => {
-    const bounds = { min: 0, max: 10 };
-    expect(linePath([0, 1], { values: [0, 10], inverted: false }, bounds, { min: 0, max: 2 })).toBe(
-      'M0.0 136.0L300.0 4.0',
-    );
-  });
-
   it('turns the chosen period into dates counted back from today', () => {
     const today = new Date(2026, 11, 7);
     const none = { q: '', sport: '' as const, type: '', period: '' as const, from: '', to: '' };
@@ -215,5 +196,23 @@ describe('zone bars', () => {
         { zone: 4, seconds: 60, percent: 2 },
       ]),
     ).toBe('Frequenza cardiaca: Z3 20:00 · 40%, Z4 1:00 · 2%');
+  });
+});
+
+describe('trackCharts indexes', () => {
+  it('samples the charts on the same points as the elevation profile', () => {
+    const range = Array.from({ length: 1000 }, (_, i) => i);
+    const t: GarminTrack = {
+      ...TRACK,
+      coordinates: range.map((i) => [7.68 + i * 0.0001, 45.07] as [number, number]),
+      seconds: range,
+      altitude_m: range.map((i) => i),
+      heart_rate: range.map(() => 140),
+      distance_m: range.map((i) => i * 10),
+      speed_mps: range.map(() => 3),
+      power_w: range.map(() => null),
+      cadence_rpm: range.map(() => null),
+    };
+    expect(trackCharts(t, 'running').indexes).toEqual(elevationProfile(t)!.indexes);
   });
 });

@@ -123,7 +123,10 @@ export function rangeFromAxis(profile: ElevationProfile, x0: number, x1: number)
 }
 
 /** The full-track index of the profile point nearest to an axis value. */
-export function indexFromAxis(profile: ElevationProfile, x: number): number {
+export function indexFromAxis(
+  profile: Pick<ElevationProfile, 'axis' | 'indexes'>,
+  x: number,
+): number {
   const xs = profile.axis.values;
   let best = 0;
   for (let i = 1; i < xs.length; i++) {
