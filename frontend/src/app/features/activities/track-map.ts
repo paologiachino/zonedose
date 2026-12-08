@@ -234,10 +234,11 @@ export class TrackMapRenderer {
 
     // 2D or 3D: the last mode asked, applied once the map has loaded
     let mode: TrackMapMode = '2d';
-    const showWholeTrack = () =>
+    // The whole track in view, flat or tilted, north up
+    const showWholeTrack = (pitch: number) =>
       'bounds' in view
-        ? map.fitBounds(view.bounds, { padding: FIT_PADDING, pitch: 0, bearing: 0 })
-        : map.easeTo({ center: view.center, zoom: POINT_ZOOM, pitch: 0, bearing: 0 });
+        ? map.fitBounds(view.bounds, { padding: FIT_PADDING, pitch, bearing: 0 })
+        : map.easeTo({ center: view.center, zoom: POINT_ZOOM, pitch, bearing: 0 });
     const applyMode = () => {
       if (!loaded) {
         return;
@@ -269,11 +270,11 @@ export class TrackMapRenderer {
         }
         map.setLayoutProperty('hillshade', 'visibility', 'visible');
         map.setTerrain({ source: 'terrain', exaggeration: 1 });
-        map.easeTo({ pitch: TERRAIN_PITCH });
+        showWholeTrack(TERRAIN_PITCH);
       } else if (map.getSource('terrain')) {
         map.setTerrain(null);
         map.setLayoutProperty('hillshade', 'visibility', 'none');
-        showWholeTrack();
+        showWholeTrack(0);
       }
     };
     map.on('load', () => {
