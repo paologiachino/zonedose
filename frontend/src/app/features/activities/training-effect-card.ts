@@ -25,7 +25,7 @@ import { effectColours, formatNumber, trainingEffectLabel } from './format';
           [style.background-color]="b.colours.background"
           [style.color]="b.colours.text"
         >
-          {{ b.label }}
+          <span class="sr-only">Beneficio principale: </span>{{ b.label }}
         </p>
       }
       <dl class="grid w-full max-w-sm grid-cols-2 gap-2">

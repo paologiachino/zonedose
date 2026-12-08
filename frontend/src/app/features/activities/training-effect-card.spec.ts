@@ -24,7 +24,9 @@ describe('TrainingEffectCard', () => {
     });
     expect(el.querySelector('h2')?.textContent).toContain('Effetto allenamento');
     const pill = el.querySelector('[data-test="benefit"]') as HTMLElement;
-    expect(pill.textContent?.trim()).toBe('Tempo');
+    // The label is there for screen readers, hidden on screen
+    expect(pill.querySelector('.sr-only')?.textContent).toContain('Beneficio principale');
+    expect(pill.textContent?.replace(/\s+/g, ' ').trim()).toBe('Beneficio principale: Tempo');
     expect(pill.style.backgroundColor).toBe('rgb(224, 160, 48)');
     const text = el.textContent ?? '';
     expect(text).toMatch(/Aerobico\s*4,5/);
