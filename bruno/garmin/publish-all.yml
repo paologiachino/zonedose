@@ -1,0 +1,25 @@
+info:
+  name: Publish all activities
+  type: http
+  seq: 14
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/garmin/sharing/publish-all"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: neq
+      value: "500"
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  Makes public the signed-in user's activities already synced whose visibility
+  came from the default (for example those synced before the consent). Activities
+  the user made private by hand stay private. Returns `{"changed": n}`.
+
+  `409` without consent (see Get sharing), `401` not signed in, `403` the
+  account is not active.

@@ -7,6 +7,7 @@ using Zonedose.Garmin.Activities;
 using Zonedose.Garmin.Api;
 using Zonedose.Garmin.Daily;
 using Zonedose.Garmin.Keys;
+using Zonedose.Garmin.Sharing;
 using Zonedose.Garmin.Tracks;
 
 namespace Zonedose.Garmin;
@@ -20,6 +21,8 @@ public sealed class Startup : StartupBase
 
         services.AddDataMigration<GarminKeyMigrations>();
         services.AddDataMigration<GarminActivityMigrations>();
+        services.AddDataMigration<GarminSharingMigrations>();
+        services.AddSingleton<GarminSharingStore>();
         services.AddSingleton<GarminKeyStore>();
         services.AddSingleton<GarminActivityStore>();
         services.AddSingleton<GarminTrackStore>();
