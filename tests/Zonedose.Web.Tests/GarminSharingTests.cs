@@ -1,6 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using OrchardCore.Environment.Shell;
+using OrchardCore.Environment.Shell.Scope;
+using Zonedose.Garmin.Activities;
 
 namespace Zonedose.Web.Tests;
 
@@ -11,6 +15,8 @@ public sealed class GarminSharingTests(OrchardFixture orchard)
     private sealed record SharingOut(DateTimeOffset? Consented_at, string Default_visibility);
 
     private sealed record ActivityOut(long Id, string Visibility);
+
+    private sealed record PublishOut(int Changed);
 
     private const string Path = "/api/garmin/sharing";
 
@@ -154,6 +160,101 @@ public sealed class GarminSharingTests(OrchardFixture orchard)
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(Path, Token)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await pending.GetAsync(Path, Token)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await pending.SendApiAsync(HttpMethod.Put, Path, new { consent = true, default_visibility = "public" })).StatusCode);
+    }
+
+    private async Task<(HttpClient Client, string UserId)> SyncedUserAsync(params FakeActivity[] activities)
+    {
+        var (client, userId) = await orchard.ActiveUserAsync();
+        var key = orchard.Garmin.Accept("test-garmin-" + Guid.NewGuid().ToString("N"));
+        Assert.Equal(HttpStatusCode.OK, (await client.SendApiAsync(HttpMethod.Put, "/api/garmin/key", new { api_key = key })).StatusCode);
+        orchard.Garmin.AddActivities(key, activities);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/api/garmin/sync")).StatusCode);
+        return (client, userId);
+    }
+
+    private static async Task<Dictionary<long, string>> VisibilitiesAsync(HttpClient client) =>
+        (await client.GetFromJsonAsync<ActivityOut[]>("/api/garmin/activities", Token))!.ToDictionary(a => a.Id, a => a.Visibility);
+
+    private static async Task SetVisibilityAsync(HttpClient client, long id, string visibility) =>
+        Assert.Equal(HttpStatusCode.OK, (await client.SendApiAsync(HttpMethod.Patch, $"/api/garmin/activities/{id}", new { visibility })).StatusCode);
+
+    private async Task<bool> SharedWithOthersAsync(string userId, long activityId)
+    {
+        var shared = false;
+        var scope = await orchard.Factory.Services.GetRequiredService<IShellHost>().GetScopeAsync("zonedose");
+        await scope.UsingAsync(async s =>
+            shared = await s.ServiceProvider.GetRequiredService<GarminActivityStore>().SharedWithOthersAsync(userId, activityId, Token));
+        return shared;
+    }
+
+    [Fact]
+    public async Task Publish_all_needs_consent()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (user, _) = await SyncedUserAsync(FakeActivity.New(Day));
+
+        Assert.Equal(HttpStatusCode.Conflict, (await user.PostAsync(Path + "/publish-all")).StatusCode);
+        Assert.All((await VisibilitiesAsync(user)).Values, v => Assert.Equal("private", v));
+    }
+
+    [Fact]
+    public async Task Publish_all_skips_activities_hidden_by_hand()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var hidden = FakeActivity.New(Day);
+        var (user, _) = await SyncedUserAsync(hidden, FakeActivity.New(Day.AddDays(-1)), FakeActivity.New(Day.AddDays(-2)));
+        await SetVisibilityAsync(user, hidden.Id, "private");
+        await PutAsync(user, true, "public");
+
+        var response = await user.PostAsync(Path + "/publish-all");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(2, (await response.Content.ReadFromJsonAsync<PublishOut>(Token))!.Changed);
+        var visibilities = await VisibilitiesAsync(user);
+        Assert.Equal("private", visibilities[hidden.Id]);
+        Assert.Equal(2, visibilities.Values.Count(v => v == "public"));
+    }
+
+    [Fact]
+    public async Task Withdrawing_consent_keeps_each_choice_for_later()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var shown = FakeActivity.New(Day);
+        var hidden = FakeActivity.New(Day.AddDays(-1));
+        var (user, userId) = await SyncedUserAsync(shown, hidden);
+        await PutAsync(user, true, "public");
+        Assert.Equal(HttpStatusCode.OK, (await user.PostAsync(Path + "/publish-all")).StatusCode);
+        await SetVisibilityAsync(user, hidden.Id, "private");
+        Assert.True(await SharedWithOthersAsync(userId, shown.Id));
+
+        await PutAsync(user, false, "public");
+        Assert.False(await SharedWithOthersAsync(userId, shown.Id));
+        Assert.False(await SharedWithOthersAsync(userId, hidden.Id));
+        Assert.Equal("public", (await VisibilitiesAsync(user))[shown.Id]);
+
+        await PutAsync(user, true, "public");
+        Assert.True(await SharedWithOthersAsync(userId, shown.Id));
+        Assert.False(await SharedWithOthersAsync(userId, hidden.Id));
+    }
+
+    [Theory]
+    [InlineData("public", true, "1", true)]
+    [InlineData("public", false, null, false)]
+    [InlineData("public", true, "0", false)]
+    [InlineData("private", true, "1", false)]
+    public async Task Shared_with_others_follows_the_rule(string visibility, bool consent, string? version, bool expected)
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var ride = FakeActivity.New(Day);
+        var (user, userId) = await SyncedUserAsync(ride);
+        await SetVisibilityAsync(user, ride.Id, visibility);
+        await PutAsync(user, consent, "public");
+        if (consent && version is not null)
+        {
+            await SetVersionAsync(userId, version);
+        }
+
+        Assert.Equal(expected, await SharedWithOthersAsync(userId, ride.Id));
     }
 
     private async Task<long> VisibleRowsAsync(string? userId)

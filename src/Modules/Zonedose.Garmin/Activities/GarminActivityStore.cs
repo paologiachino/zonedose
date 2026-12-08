@@ -348,6 +348,58 @@ public sealed class GarminActivityStore : IAsyncDisposable
         return changed == 1;
     }
 
+    /// <summary>
+    /// Makes public every activity of the user whose visibility came from the
+    /// default, leaving alone those the user chose by hand; returns how many
+    /// changed. The caller checks the consent first.
+    /// </summary>
+    public async Task<int> PublishUnchosenAsync(string userId, CancellationToken ct)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await RowSecurity.SetUserAsync(conn, userId, ct);
+        await using var cmd = new NpgsqlCommand($"""
+            UPDATE {_table} SET visibility = 'public'
+            WHERE user_id = $1 AND visibility = 'private' AND visibility_chosen_at IS NULL
+            """, conn, tx);
+        cmd.Parameters.AddWithValue(userId);
+        var changed = await cmd.ExecuteNonQueryAsync(ct);
+        await tx.CommitAsync(ct);
+        return changed;
+    }
+
+    /// <summary>
+    /// Whether other people may see an activity (decision 0004), over an activity
+    /// <c>a</c> LEFT JOINed to its owner's sharing row <c>s</c> on user_id: public,
+    /// and a consent given to the current version, which the query passes as
+    /// <paramref name="versionParameter"/> (<see cref="GarminVisibility.ConsentVersion"/>).
+    /// The one place the rule is written: the cross-user reads of later steps reuse it.
+    /// </summary>
+    private static string EffectivelyPublic(string versionParameter) =>
+        $"a.visibility = 'public' AND s.consented_at IS NOT NULL AND s.consent_version = {versionParameter}";
+
+    /// <summary>
+    /// Whether the user's activity is visible to other people now. Read with the
+    /// owner's own RLS transaction: no other user's row is involved.
+    /// </summary>
+    public async Task<bool> SharedWithOthersAsync(string userId, long activityId, CancellationToken ct)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await RowSecurity.SetUserAsync(conn, userId, ct);
+        await using var cmd = new NpgsqlCommand($"""
+            SELECT coalesce(bool_or({EffectivelyPublic("$3")}), false)
+            FROM {_table} a LEFT JOIN {_sharing} s ON s.user_id = a.user_id
+            WHERE a.user_id = $1 AND a.activity_id = $2
+            """, conn, tx);
+        cmd.Parameters.AddWithValue(userId);
+        cmd.Parameters.AddWithValue(activityId);
+        cmd.Parameters.AddWithValue(GarminVisibility.ConsentVersion);
+        var shared = (bool)(await cmd.ExecuteScalarAsync(ct))!;
+        await tx.CommitAsync(ct);
+        return shared;
+    }
+
     private static string EscapeLike(string text) =>
         text.Replace(@"\", @"\\", StringComparison.Ordinal).Replace("%", @"\%", StringComparison.Ordinal).Replace("_", @"\_", StringComparison.Ordinal);
 
