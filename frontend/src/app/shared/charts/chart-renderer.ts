@@ -43,7 +43,17 @@ export class ChartRenderer {
 
   /** Loads ECharts once, with only the charts and components Zonedose uses. */
   private load(): Promise<typeof import('./echarts-setup')> {
-    this.core ??= import('./echarts-setup');
+    this.core ??= this.importEcharts().catch((error: unknown) => {
+      // A failed load (a deploy replaced the chunk, the network dropped) is
+      // not kept: the next chart tries again
+      this.core = undefined;
+      throw error;
+    });
     return this.core;
+  }
+
+  /** The dynamic import itself, apart so a test can make it fail. */
+  private importEcharts(): Promise<typeof import('./echarts-setup')> {
+    return import('./echarts-setup');
   }
 }

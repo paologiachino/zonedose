@@ -63,4 +63,10 @@ describe('Chart', () => {
     await fixture.whenStable();
     expect(fake.live).toBe(0);
   });
+
+  it('shows what the chart says when ECharts cannot be loaded', async () => {
+    fake.render = () => Promise.reject(new Error('chunk 404'));
+    const { el } = await render();
+    expect(el.textContent).toContain('Zone');
+  });
 });

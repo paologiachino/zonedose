@@ -7,6 +7,7 @@ import {
   inject,
   input,
   output,
+  signal,
   untracked,
   viewChild,
 } from '@angular/core';
@@ -20,13 +21,20 @@ import { ChartHandle, ChartOption, ChartRenderer } from './chart-renderer';
  */
 @Component({
   selector: 'app-chart',
-  template: `<div
-    #chart
-    class="w-full"
-    [style.height]="height()"
-    role="img"
-    [attr.aria-label]="label()"
-  ></div>`,
+  template: `
+    @if (failed()) {
+      <!-- ECharts could not be loaded: say in words what the chart shows -->
+      <p class="text-sm text-slate-600">{{ label() }}</p>
+    }
+    <div
+      #chart
+      class="w-full"
+      [class.hidden]="failed()"
+      [style.height]="height()"
+      role="img"
+      [attr.aria-label]="label()"
+    ></div>
+  `,
 })
 export class Chart {
   readonly option = input.required<ChartOption>();
@@ -39,6 +47,7 @@ export class Chart {
 
   private readonly element = viewChild.required<ElementRef<HTMLElement>>('chart');
   private readonly renderer = inject(ChartRenderer);
+  protected readonly failed = signal(false);
   private handle?: ChartHandle;
   private drawn?: ChartOption;
 
@@ -51,7 +60,13 @@ export class Chart {
     // After the first render: the chart needs its element in the page, with a size
     afterNextRender(async () => {
       const option = this.option();
-      const handle = await this.renderer.render(this.element().nativeElement, option);
+      let handle: ChartHandle;
+      try {
+        handle = await this.renderer.render(this.element().nativeElement, option);
+      } catch {
+        this.failed.set(!destroyed);
+        return;
+      }
       if (destroyed) {
         handle.dispose();
         return;
