@@ -196,6 +196,31 @@ describe('lineOption', () => {
   });
 });
 
+describe('lineOption comparison tooltip', () => {
+  it('shows both activities even when ECharts offers only the nearer line', () => {
+    const o = shape(
+      lineOption(
+        { ...KM, values: [0, 1, 2] },
+        { ...HR, values: [100, 110, 120] },
+        {
+          colour: '#4f46e5',
+          firstLabel: 'Giro di oggi',
+          second: {
+            axis: { ...KM, values: [0.05, 1.05, 1.95] },
+            series: { ...HR, values: [90, 95, 99] },
+            label: 'Giro di ieri',
+            colour: '#f97316',
+          },
+        },
+      ),
+    );
+    // The two lines are sampled apart: ECharts hands over just the closer one
+    const text = o.tooltip.formatter([{ axisValue: 1.05, seriesIndex: 1, value: [1.05, 95] }]);
+    expect(text).toContain('Giro di oggi: 110 bpm');
+    expect(text).toContain('Giro di ieri: 95 bpm');
+  });
+});
+
 describe('selectionOnAxis', () => {
   const axis: Axis = { values: [0, 0.2, 0.4], label: 'km', format: (v) => `${v} km` };
 

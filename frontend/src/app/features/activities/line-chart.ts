@@ -118,11 +118,24 @@ export interface LineOptions {
 /** The selected stretch, shaded as on the elevation profile. */
 const SELECTION_FILL = 'rgba(249, 115, 22, 0.15)';
 
-/** What ECharts gives the tooltip formatter for each line, with trigger 'axis'. */
+/** What ECharts gives the tooltip formatter, with trigger 'axis': the pointer's x is what is used. */
 interface TooltipPoint {
   axisValue: number;
-  seriesIndex: number;
-  value: [number, number | null];
+}
+
+/** The index of the value nearest to x in ascending values (binary search). */
+function nearestIndex(values: readonly number[], x: number): number {
+  let low = 0;
+  let high = values.length - 1;
+  while (high - low > 1) {
+    const mid = (low + high) >> 1;
+    if (values[mid] <= x) {
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+  return Math.abs(values[high] - x) < Math.abs(values[low] - x) ? high : low;
 }
 
 /**
@@ -167,15 +180,16 @@ export function lineOption(axis: Axis, series: Series, options: LineOptions): Ch
       trigger: 'axis',
       formatter: (params: TooltipPoint[]) => {
         const x = params[0]?.axisValue ?? 0;
-        const rows = params
-          .filter((p) => {
-            // Past the end of a shorter line ECharts still offers its last point
-            const end = lines[p.seriesIndex]?.axis.values.at(-1);
-            return end === undefined || x <= end;
+        // ECharts offers only the line whose point is nearest the pointer; two
+        // activities are sampled apart, so each line's value is looked up here
+        const rows = lines
+          .filter((line) => {
+            // Past the end of a shorter line there is nothing to show for it
+            const end = line.axis.values.at(-1);
+            return end !== undefined && x <= end;
           })
-          .map((p) => {
-            const line = lines[p.seriesIndex];
-            const v = p.value[1];
+          .map((line) => {
+            const v = line.series.values[nearestIndex(line.axis.values, x)] ?? null;
             const text = v === null ? '—' : line.series.format(v);
             return second ? `${line.label}: ${text}` : text;
           });
