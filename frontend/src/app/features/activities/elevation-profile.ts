@@ -19,6 +19,13 @@ const SELECT_ALONG_X = {
   brushOption: { brushType: 'lineX', brushMode: 'single' },
 };
 
+/** Hands the pointer back to the page: dragging no longer selects. */
+const STOP_SELECTING = {
+  type: 'takeGlobalCursor',
+  key: 'brush',
+  brushOption: { brushType: false },
+};
+
 /** What ECharts sends: the brushed band, and the axis value under the pointer. */
 interface BrushEnd {
   areas?: { coordRange?: [number, number] }[];
@@ -45,7 +52,7 @@ interface AxisPointer {
               type="button"
               class="rounded border border-slate-300 px-2 py-0.5 text-xs"
               [attr.aria-pressed]="selecting()"
-              (click)="startSelecting()"
+              (click)="toggleSelecting()"
             >
               Seleziona tratto
             </button>
@@ -66,8 +73,8 @@ interface AxisPointer {
           <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
             <span><span class="text-slate-500">Distanza</span> {{ distance(s.distance_m) }}</span>
             <span><span class="text-slate-500">Tempo</span> {{ duration(s.seconds) }}</span>
-            <span><span class="text-slate-500">D+</span>{{ number(s.gain_m, 'm') }}</span>
-            <span><span class="text-slate-500">D−</span>{{ number(s.loss_m, 'm') }}</span>
+            <span><span class="text-slate-500">D+</span> {{ number(s.gain_m, 'm') }}</span>
+            <span><span class="text-slate-500">D−</span> {{ number(s.loss_m, 'm') }}</span>
             <button
               type="button"
               class="ml-auto rounded border border-slate-300 px-2 py-0.5 text-xs"
@@ -119,6 +126,16 @@ export class ElevationProfileView {
 
   protected onReady(): void {
     if (!this.coarse) {
+      this.startSelecting();
+    }
+  }
+
+  /** Touch screens: on to select a stretch, off again so a swipe scrolls the page. */
+  protected toggleSelecting(): void {
+    if (this.selecting()) {
+      this.chart()?.dispatch(STOP_SELECTING);
+      this.selecting.set(false);
+    } else {
       this.startSelecting();
     }
   }

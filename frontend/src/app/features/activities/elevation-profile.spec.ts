@@ -90,7 +90,7 @@ describe('ElevationProfileView', () => {
     const text = el.textContent ?? '';
     expect(text).toContain(formatDistance(stats.distance_m));
     expect(text).toContain(formatDuration(stats.seconds));
-    expect(text).toContain(`D+${formatNumber(stats.gain_m, 'm')}`);
+    expect(text).toMatch(new RegExp(`D\\+\\s+${formatNumber(stats.gain_m, 'm')}`));
     expect(stats.gain_m).toBeGreaterThan(20);
   });
 
@@ -139,5 +139,21 @@ describe('ElevationProfileView', () => {
     expect(fake.actions).toContainEqual(
       expect.objectContaining({ type: 'takeGlobalCursor', key: 'brush' }),
     );
+  });
+
+  it('turns selection off again with a second tap, so the page scrolls', async () => {
+    stubPointer(true);
+    const { fixture, el } = await render();
+    button(el, 'Seleziona tratto').click();
+    await fixture.whenStable();
+    expect(button(el, 'Seleziona tratto').getAttribute('aria-pressed')).toBe('true');
+    button(el, 'Seleziona tratto').click();
+    await fixture.whenStable();
+    expect(fake.actions.at(-1)).toEqual({
+      type: 'takeGlobalCursor',
+      key: 'brush',
+      brushOption: { brushType: false },
+    });
+    expect(button(el, 'Seleziona tratto').getAttribute('aria-pressed')).toBe('false');
   });
 });
