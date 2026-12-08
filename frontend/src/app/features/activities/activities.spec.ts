@@ -6,6 +6,8 @@ import { RouterTestingHarness } from '@angular/router/testing';
 
 import { provideFakeSession, USERS } from '../../../testing/fake-session';
 import { routes } from '../../app.routes';
+import { ChartRenderer } from '../../shared/charts/chart-renderer';
+import { FakeChartRenderer } from '../../shared/charts/fake-chart-renderer';
 import {
   GarminActivity,
   GarminActivityDetail,
@@ -120,6 +122,7 @@ describe('activities pages', () => {
   let backend: HttpTestingController;
   let harness: RouterTestingHarness;
   let drawn: [number, number][][];
+  let chartFake: FakeChartRenderer;
 
   beforeEach(() => {
     drawn = [];
@@ -131,6 +134,8 @@ describe('activities pages', () => {
         provideRouter(routes, withComponentInputBinding()),
         provideHttpClient(),
         provideHttpClientTesting(),
+        // No real chart in jsdom either
+        { provide: ChartRenderer, useFactory: () => (chartFake = new FakeChartRenderer()) },
         // No real map in jsdom: record what would be drawn
         {
           provide: TrackMapRenderer,
@@ -578,8 +583,11 @@ describe('activities pages', () => {
     expect(text).toContain('148 bpm');
     expect(text).toContain('Tempo'); // Training Effect benefit
     expect(text).toContain('3,4');
-    expect(text).toContain('Z3');
-    expect(text).toContain('20:00 · 40%');
+    const zoneCharts = [...page.querySelectorAll('app-zone-bars [role="img"]')];
+    expect(zoneCharts.map((c) => c.getAttribute('aria-label'))).toEqual([
+      expect.stringContaining('Z3 20:00 · 40%'),
+    ]);
+    expect(JSON.stringify(chartFake.options)).toContain('#00CC00');
     expect(text).toContain('272 W');
     expect(text).toContain('20 min');
     expect(text).toContain('172 passi/min');

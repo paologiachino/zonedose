@@ -9,11 +9,15 @@ import {
   formatPaceFromSpeed,
   formatSpan,
   formatSpeed,
+  HR_ZONE_COLOURS,
+  POWER_ZONE_COLOURS,
   sampleIndexes,
   trackCharts,
   trackLength,
   trainingEffectLabel,
+  zoneBarsOption,
   zones,
+  zonesLabel,
 } from './format';
 import { linePath } from './line-chart';
 
@@ -163,5 +167,53 @@ describe('format', () => {
     expect(
       toFilter({ ...none, period: 'custom', from: '2026-03-01', to: '2026-03-31' }, today),
     ).toEqual({ from: '2026-03-01', to: '2026-03-31' });
+  });
+});
+
+/** The parts of a zone bars option the tests read. */
+interface ZoneBarsShape {
+  yAxis: { data: string[]; inverse: boolean };
+  series: {
+    data: { value: number; itemStyle: { color: string }; label: { formatter: string } }[];
+  }[];
+}
+
+describe('zone bars', () => {
+  it('builds horizontal zone bars, Z1 on top, one colour per zone', () => {
+    const o = zoneBarsOption(
+      [
+        { zone: 1, seconds: 600, percent: 20 },
+        { zone: 2, seconds: 2400, percent: 80 },
+      ],
+      HR_ZONE_COLOURS,
+    ) as unknown as ZoneBarsShape;
+    expect(o.yAxis.data).toEqual(['Z1', 'Z2']);
+    expect(o.yAxis.inverse).toBe(true);
+    const bars = o.series[0].data;
+    expect(bars.map((d) => d.value)).toEqual([20, 80]);
+    expect(bars.map((d) => d.itemStyle.color)).toEqual(['#C0C0C0', '#66B2FF']);
+    expect(bars.map((d) => d.label.formatter)).toEqual(['10:00 · 20%', '40:00 · 80%']);
+  });
+
+  it('has the agreed colours', () => {
+    expect(HR_ZONE_COLOURS).toEqual(['#C0C0C0', '#66B2FF', '#00CC00', '#FF9933', '#CC0000']);
+    expect(POWER_ZONE_COLOURS).toEqual([
+      '#C0C0C0',
+      '#66B2FF',
+      '#00CC00',
+      '#FFCC33',
+      '#FF9933',
+      '#CC0000',
+      '#B266FF',
+    ]);
+  });
+
+  it('describes the zones for screen readers', () => {
+    expect(
+      zonesLabel('Frequenza cardiaca', [
+        { zone: 3, seconds: 1200, percent: 40 },
+        { zone: 4, seconds: 60, percent: 2 },
+      ]),
+    ).toBe('Frequenza cardiaca: Z3 20:00 · 40%, Z4 1:00 · 2%');
   });
 });
