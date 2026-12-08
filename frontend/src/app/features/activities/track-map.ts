@@ -37,6 +37,14 @@ const BASE_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const BASE_MAX_ZOOM = 19;
 const BASE_ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+// AWS Open Data Terrain Tiles (Terrarium encoding): free, no key. Fetched only
+// once the 3D view is asked for.
+const TERRAIN_TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+const TERRAIN_MAX_ZOOM = 15;
+const TERRAIN_ATTRIBUTION =
+  'Terrain: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen and its sources</a>';
+/** How far the camera tilts in 3D, in degrees. */
+const TERRAIN_PITCH = 60;
 
 /**
  * MapLibre runs a web worker from its own file, which it looks for next to its
@@ -206,20 +214,73 @@ export class TrackMapRenderer {
         .addTo(map);
     });
     map.on('mouseleave', 'ends', () => tooltip.remove());
+    // Zoom buttons and a compass, which also brings a rotated map back to north
+    map.addControl(new maplibre.NavigationControl({ visualizePitch: true }), 'top-right');
 
-    // The stretch and the point: what was asked last, applied once the style is
-    // loaded (setData needs the sources); the camera keeps the user's view
+    // The stretch and the point: what was asked last, applied once the map has
+    // loaded (setData needs the sources); the camera keeps the user's view.
+    // A flag rather than isStyleLoaded(), which is false while tiles load.
     type Data = Parameters<GeoJSONSource['setData']>[0];
+    let loaded = false;
     let stretch: Data = EMPTY;
     let point: Data = EMPTY;
     const apply = () => {
-      if (!map.isStyleLoaded()) {
+      if (!loaded) {
         return;
       }
       (map.getSource('stretch') as GeoJSONSource | undefined)?.setData(stretch);
       (map.getSource('point') as GeoJSONSource | undefined)?.setData(point);
     };
-    map.on('load', apply);
+
+    // 2D or 3D: the last mode asked, applied once the map has loaded
+    let mode: TrackMapMode = '2d';
+    const showWholeTrack = () =>
+      'bounds' in view
+        ? map.fitBounds(view.bounds, { padding: FIT_PADDING, pitch: 0, bearing: 0 })
+        : map.easeTo({ center: view.center, zoom: POINT_ZOOM, pitch: 0, bearing: 0 });
+    const applyMode = () => {
+      if (!loaded) {
+        return;
+      }
+      if (mode === '3d') {
+        if (!map.getSource('terrain')) {
+          // Added on the first switch only, so the flat map fetches no elevation
+          // tile. Two sources, as MapLibre recommends: terrain and hillshade
+          // read the same tiles at different resolutions.
+          const dem = {
+            type: 'raster-dem' as const,
+            tiles: [TERRAIN_TILES],
+            tileSize: 256,
+            encoding: 'terrarium' as const,
+            maxzoom: TERRAIN_MAX_ZOOM,
+            attribution: TERRAIN_ATTRIBUTION,
+          };
+          map.addSource('terrain', dem);
+          map.addSource('hillshade', dem);
+          map.addLayer(
+            {
+              id: 'hillshade',
+              type: 'hillshade',
+              source: 'hillshade',
+              paint: { 'hillshade-exaggeration': 0.4 },
+            },
+            'route',
+          );
+        }
+        map.setLayoutProperty('hillshade', 'visibility', 'visible');
+        map.setTerrain({ source: 'terrain', exaggeration: 1 });
+        map.easeTo({ pitch: TERRAIN_PITCH });
+      } else if (map.getSource('terrain')) {
+        map.setTerrain(null);
+        map.setLayoutProperty('hillshade', 'visibility', 'none');
+        showWholeTrack();
+      }
+    };
+    map.on('load', () => {
+      loaded = true;
+      apply();
+      applyMode();
+    });
     return {
       highlight: (range) => {
         stretch = range
@@ -241,7 +302,10 @@ export class TrackMapRenderer {
           : EMPTY;
         apply();
       },
-      setMode: () => undefined,
+      setMode: (next) => {
+        mode = next;
+        applyMode();
+      },
       remove: () => map.remove(),
     };
   }
