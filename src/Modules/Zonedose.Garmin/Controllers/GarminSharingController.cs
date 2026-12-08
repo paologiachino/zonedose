@@ -25,7 +25,7 @@ namespace Zonedose.Garmin.Controllers;
 /// how many changed. 409 without consent.</item>
 /// </list>
 /// Nobody sees anyone else's activities yet: the first reader is the segment
-/// leaderboards. What others will see is <c>SharedActivity</c>.
+/// leaderboards. What others will see is <see cref="SharedActivity"/>.
 /// </summary>
 [Route("api/garmin/sharing")]
 public sealed class GarminSharingController(UserManager<IUser> userManager, GarminSharingStore sharing, GarminActivityStore activities, TimeProvider clock)
