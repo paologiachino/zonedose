@@ -120,6 +120,8 @@ export class Activities {
 
   protected readonly activities = signal<GarminActivity[]>([]);
   protected readonly sports = signal<GarminSport[]>([]);
+  /** False when the user has not consented to share; null until known, or if it cannot be read. */
+  protected readonly sharingOn = signal<boolean | null>(null);
   protected readonly query = signal<ListQuery>(readQuery(this.route.snapshot.queryParamMap));
   protected readonly loading = signal(true);
   protected readonly loadingMore = signal(false);
@@ -155,6 +157,7 @@ export class Activities {
 
   constructor() {
     void this.loadSports();
+    void this.loadSharing();
     const subscription = this.route.queryParamMap.subscribe((params) => {
       this.query.set(readQuery(params));
       this.readCompare(params.get('compare'));
@@ -320,6 +323,14 @@ export class Activities {
       if (request === this.request) {
         this.loading.set(false);
       }
+    }
+  }
+
+  private async loadSharing(): Promise<void> {
+    try {
+      this.sharingOn.set((await this.api.sharing()).consented_at !== null);
+    } catch {
+      // Only the note depends on it: without the answer there is no note
     }
   }
 

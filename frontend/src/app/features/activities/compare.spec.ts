@@ -47,6 +47,7 @@ function detail(
       start_lat: null,
       start_lon: null,
       has_track: false,
+      visibility: 'private',
     },
     durations: { moving_s: fields.moving ?? null, elapsed_s: fields.duration ?? null },
     elevation: { loss_m: null, min_m: null, max_m: null },
