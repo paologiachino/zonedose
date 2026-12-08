@@ -10,10 +10,19 @@ const COORDINATES: [number, number][] = [
 /** A renderer whose result the test decides, and when. */
 function fakeRenderer() {
   let resolve!: (handle: TrackMapHandle | null) => void;
-  const result = new Promise<TrackMapHandle | null>((r) => (resolve = r));
+  let reject!: (error: Error) => void;
+  const result = new Promise<TrackMapHandle | null>((ok, fail) => {
+    resolve = ok;
+    reject = fail;
+  });
   const handle = { remove: vi.fn() };
   const render = vi.fn<TrackMapRenderer['render']>(() => result);
-  return { render, handle, resolve: (value: TrackMapHandle | null) => resolve(value) };
+  return {
+    render,
+    handle,
+    resolve: (value: TrackMapHandle | null) => resolve(value),
+    reject: (error: Error) => reject(error),
+  };
 }
 
 /** Lets the component receive the renderer's result, then render. */
@@ -54,6 +63,15 @@ describe('TrackMap', () => {
     expect(fixture.nativeElement.textContent).toContain(
       'Il browser non riesce a mostrare la mappa (WebGL non disponibile).',
     );
+  });
+
+  it('says when the map could not be loaded', async () => {
+    const fixture = await create();
+    renderer.reject(new Error('chunk failed'));
+    await settle(fixture);
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('Non è stato possibile caricare la mappa.');
+    expect(text).not.toContain('WebGL');
   });
 
   it('removes the map when destroyed', async () => {

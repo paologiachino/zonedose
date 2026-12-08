@@ -23,9 +23,22 @@ const BASE_MAX_ZOOM = 19;
 const BASE_ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 
-// MapLibre runs a web worker from its own file, which it looks for next to its
-// module; once bundled it is not there, so the build copies it (angular.json)
-const WORKER_PATH = 'maplibre/maplibre-gl-worker.mjs';
+/**
+ * MapLibre runs a web worker from its own file, which it looks for next to its
+ * module: once bundled it is not there. Its code comes into the map's lazy chunk
+ * as text and runs from a Blob, which needs no server MIME type for .mjs files
+ * and changes with the bundle's hash, so no stale worker survives an upgrade.
+ */
+let workerUrl: string | undefined;
+async function maplibreWorkerUrl(): Promise<string> {
+  if (!workerUrl) {
+    const { default: source } = await import('maplibre-gl/dist/maplibre-gl-worker.mjs', {
+      with: { loader: 'text' },
+    });
+    workerUrl = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+  }
+  return workerUrl;
+}
 
 const ROUTE_COLOR = '#4f46e5';
 const START_COLOR = '#16a34a';
@@ -67,8 +80,8 @@ export class TrackMapRenderer {
     coordinates: readonly [number, number][],
   ): Promise<TrackMapHandle | null> {
     // MapLibre is loaded only when a map is shown, so other pages stay light
-    const maplibre = await import('maplibre-gl');
-    maplibre.setWorkerUrl(new URL(WORKER_PATH, document.baseURI).href);
+    const [maplibre, worker] = await Promise.all([import('maplibre-gl'), maplibreWorkerUrl()]);
+    maplibre.setWorkerUrl(worker);
     const view = trackView(coordinates);
     const ends = {
       type: 'FeatureCollection' as const,
@@ -86,7 +99,8 @@ export class TrackMapRenderer {
       map = new maplibre.Map({
         container: element,
         scrollZoom: false,
-        attributionControl: { compact: true },
+        // Never collapsed to an "i" button: the OpenStreetMap credit stays visible
+        attributionControl: { compact: false },
         ...('bounds' in view
           ? { bounds: view.bounds, fitBoundsOptions: { padding: FIT_PADDING } }
           : { center: view.center, zoom: POINT_ZOOM }),
@@ -134,8 +148,9 @@ export class TrackMapRenderer {
           ],
         },
       });
-    } catch {
+    } catch (error) {
       // No WebGL in this browser: MapLibre cannot create its context
+      console.error('The track map cannot be created', error);
       return null;
     }
     // A tooltip on the start and finish circles
@@ -161,7 +176,13 @@ export class TrackMapRenderer {
   selector: 'app-track-map',
   template: `<div class="relative h-96 w-full overflow-hidden rounded-md border border-slate-200">
     <div #map class="h-full w-full" role="img" aria-label="Mappa del percorso"></div>
-    @if (status() === 'unavailable') {
+    @if (status() === 'failed') {
+      <p
+        class="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-slate-600"
+      >
+        Non è stato possibile caricare la mappa.
+      </p>
+    } @else if (status() === 'unavailable') {
       <p
         class="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-slate-600"
       >
@@ -172,8 +193,8 @@ export class TrackMapRenderer {
 })
 export class TrackMap {
   readonly coordinates = input.required<[number, number][]>();
-  /** Whether the map is still coming, drawn, or impossible in this browser. */
-  readonly status = signal<'loading' | 'ready' | 'unavailable'>('loading');
+  /** Whether the map is still coming, drawn, impossible in this browser, or failed to load. */
+  readonly status = signal<'loading' | 'ready' | 'unavailable' | 'failed'>('loading');
 
   private readonly element = viewChild.required<ElementRef<HTMLElement>>('map');
   private readonly renderer = inject(TrackMapRenderer);
@@ -188,7 +209,17 @@ export class TrackMap {
     });
     // After the first render: the map needs its element in the page, with a size
     afterNextRender(async () => {
-      const drawn = await this.renderer.render(this.element().nativeElement, this.coordinates());
+      let drawn: TrackMapHandle | null;
+      try {
+        drawn = await this.renderer.render(this.element().nativeElement, this.coordinates());
+      } catch (error) {
+        // Offline, or a deploy removed the map's chunk
+        console.error('The track map could not be loaded', error);
+        if (!destroyed) {
+          this.status.set('failed');
+        }
+        return;
+      }
       if (destroyed) {
         // The page was left while the map was loading
         drawn?.remove();

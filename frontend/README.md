@@ -52,7 +52,7 @@ src/testing/  test helpers: synthetic users and a fake session
 - Sign-in and onboarding (Google login, "pending approval" state).
 - Private dashboard (HRV, training readiness, VO2max, training status, FTP, endurance score, sleep, heart rate).
 - Activity list and search by sport type, with a detail view per sport.
-- Map with contour lines and different styles per sport (MapLibre GL). For now the track map is Leaflet with OpenStreetMap tiles (`features/activities/track-map.ts`): light, behind a service so the provider can change in one place. The tile server sees which area is displayed.
+- Map with contour lines and different styles per sport (MapLibre GL). The track map already uses MapLibre GL with OpenStreetMap raster tiles (`features/activities/track-map.ts`), loaded only when a map is shown and behind a service so the provider can change in one place. The tile server sees which area is displayed.
 - Cycling segments and comparison between activities.
 - Awards, achievements, badges and goals.
 - Profile and settings (Garmin key, Instagram and Komoot accounts, token for Claude).
