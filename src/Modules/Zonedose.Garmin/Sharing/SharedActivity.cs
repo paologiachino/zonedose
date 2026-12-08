@@ -87,6 +87,8 @@ public sealed record SharedActivity(
     /// </summary>
     private static SharedTrack? Trim(StoredTrack track)
     {
+        // The watch's distance counts from the start of the recording, so a first
+        // GPS fix taken later starts the zone earlier on the route: the safer side
         var along = track.DistancesMeters.Length > 0 && track.DistancesMeters.All(d => d is not null)
             ? [.. track.DistancesMeters.Select(d => d!.Value)]
             : Cumulative(track.Latitudes, track.Longitudes);

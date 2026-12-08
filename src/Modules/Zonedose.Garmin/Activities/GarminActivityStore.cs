@@ -327,7 +327,6 @@ public sealed class GarminActivityStore : IAsyncDisposable
     /// <summary>The day the activity started where it took place (UTC if Garmin gave no local time).</summary>
     private const string LocalDate = "coalesce(start_time_local, start_time AT TIME ZONE 'UTC')::date";
 
-    /// <summary>The search text matched literally: % and _ are not wildcards (ILIKE's escape is a backslash).</summary>
     /// <summary>
     /// Sets the visibility the owner chose for one activity, and when; false if
     /// the user has no activity with that id.
@@ -400,6 +399,7 @@ public sealed class GarminActivityStore : IAsyncDisposable
         return shared;
     }
 
+    /// <summary>The search text matched literally: % and _ are not wildcards (ILIKE's escape is a backslash).</summary>
     private static string EscapeLike(string text) =>
         text.Replace(@"\", @"\\", StringComparison.Ordinal).Replace("%", @"\%", StringComparison.Ordinal).Replace("_", @"\_", StringComparison.Ordinal);
 

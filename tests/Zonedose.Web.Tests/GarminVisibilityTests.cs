@@ -144,6 +144,28 @@ public sealed class GarminVisibilityTests(OrchardFixture orchard)
     }
 
     [Fact]
+    public async Task A_ride_hidden_by_hand_stays_hidden_after_a_resync_with_consent()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (user, userId, key) = await ConnectedUserAsync();
+        await ConsentAsync(userId, "public");
+        var ride = FakeActivity.New(Day);
+        orchard.Garmin.AddActivities(key, ride);
+        await SyncAsync(user);
+        Assert.Equal("public", Assert.Single(await ListAsync(user)).Visibility);
+        Assert.Equal(HttpStatusCode.OK, (await PatchAsync(user, ride.Id, new { visibility = "private" })).StatusCode);
+        var chosenAt = await ChosenAtAsync(userId, ride.Id);
+
+        orchard.Garmin.Replace(key, ride with { Name = "Synthetic renamed run" });
+        await SyncAsync(user);
+
+        var stored = Assert.Single(await ListAsync(user));
+        Assert.Equal("Synthetic renamed run", stored.Name);
+        Assert.Equal("private", stored.Visibility);
+        Assert.Equal(chosenAt, await ChosenAtAsync(userId, ride.Id));
+    }
+
+    [Fact]
     public async Task An_unknown_visibility_is_refused()
     {
         Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
