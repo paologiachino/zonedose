@@ -18,7 +18,7 @@ function fakeRenderer() {
     resolve = ok;
     reject = fail;
   });
-  const handle = { highlight: vi.fn(), position: vi.fn(), remove: vi.fn() };
+  const handle = { highlight: vi.fn(), position: vi.fn(), setMode: vi.fn(), remove: vi.fn() };
   const render = vi.fn<TrackMapRenderer['render']>(() => result);
   return {
     render,
@@ -50,6 +50,41 @@ describe('TrackMap', () => {
     await fixture.whenStable();
     return fixture;
   }
+
+  /** The 3D toggle, if shown. */
+  const toggle = (fixture: { nativeElement: HTMLElement }) =>
+    fixture.nativeElement.querySelector<HTMLButtonElement>('button[aria-label="Vista 3D"]');
+
+  it('shows the toggle only once the map is ready', async () => {
+    const fixture = await create();
+    expect(toggle(fixture)).toBeNull();
+    renderer.resolve(renderer.handle);
+    await settle(fixture);
+    expect(toggle(fixture)?.textContent?.trim()).toBe('3D');
+    expect(toggle(fixture)?.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('switches between 2D and 3D', async () => {
+    const fixture = await create();
+    renderer.resolve(renderer.handle);
+    await settle(fixture);
+    toggle(fixture)!.click();
+    await fixture.whenStable();
+    expect(renderer.handle.setMode).toHaveBeenLastCalledWith('3d');
+    expect(toggle(fixture)?.getAttribute('aria-pressed')).toBe('true');
+    toggle(fixture)!.click();
+    await fixture.whenStable();
+    expect(renderer.handle.setMode).toHaveBeenLastCalledWith('2d');
+    expect(renderer.handle.setMode).toHaveBeenCalledTimes(2);
+    expect(toggle(fixture)?.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('hides the toggle without a map', async () => {
+    const fixture = await create();
+    renderer.resolve(null);
+    await settle(fixture);
+    expect(toggle(fixture)).toBeNull();
+  });
 
   it('draws the coordinates it is given', async () => {
     const fixture = await create();
@@ -154,6 +189,7 @@ class FakeMap {
     return {
       highlight: (range) => this.highlights.push(range),
       position: (index) => this.positions.push(index),
+      setMode: () => undefined,
       remove: () => (this.removed = true),
     };
   }
