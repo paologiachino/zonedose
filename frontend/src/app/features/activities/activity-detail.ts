@@ -31,6 +31,7 @@ import { LineChart } from './line-chart';
 import { ElevationProfileView } from './elevation-profile';
 import { TrackRange } from './elevation';
 import { TrackMap } from './track-map';
+import { TrainingEffectCard } from './training-effect-card';
 import { VisibilitySwitch } from './visibility-switch';
 import { ZoneBars } from './zone-bars';
 
@@ -58,6 +59,7 @@ function present(figures: Figure[]): Figure[] {
     LineChart,
     PageHeader,
     TrackMap,
+    TrainingEffectCard,
     VisibilitySwitch,
     ZoneBars,
   ],

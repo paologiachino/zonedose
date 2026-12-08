@@ -639,7 +639,9 @@ describe('activities pages', () => {
     expect(text).toContain('10,00 km');
     expect(text).toContain('5:00 /km'); // moving time over distance
     expect(text).toContain('148 bpm');
-    expect(text).toContain('Tempo'); // Training Effect benefit
+    expect(
+      page.querySelector('app-training-effect-card [data-test="benefit"]')?.textContent,
+    ).toContain('Tempo');
     expect(text).toContain('3,4');
     const zoneCharts = [...page.querySelectorAll('app-zone-bars [role="img"]')];
     expect(zoneCharts.map((c) => c.getAttribute('aria-label'))).toEqual([
