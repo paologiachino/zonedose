@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 
 import { Confirm } from '../../core/confirm';
 import { PageHeader } from '../../shared/page-header';
+import { GarminSharing } from './garmin-sharing';
 import { GarminStatusStore } from './garmin-status.store';
 import { describeGarminError, GarminKeyStatus, GarminService } from './garmin.service';
 
@@ -17,7 +18,7 @@ export const GARMIN_KEY_PAGE = 'https://connect.garmin.com/app/settings/personal
  */
 @Component({
   selector: 'app-garmin-key',
-  imports: [DatePipe, FormsModule, PageHeader, RouterLink],
+  imports: [DatePipe, FormsModule, GarminSharing, PageHeader, RouterLink],
   templateUrl: './garmin-key.html',
 })
 export class GarminKey {

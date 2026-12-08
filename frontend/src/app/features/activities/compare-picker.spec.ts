@@ -27,6 +27,7 @@ function activity(
     start_lat: 45.07,
     start_lon: 7.68,
     has_track: true,
+    visibility: 'private',
   };
 }
 

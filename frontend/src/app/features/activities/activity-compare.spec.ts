@@ -29,6 +29,7 @@ function detail(id: number, start: string, sport: Sport = 'running'): GarminActi
       start_lat: 45.07,
       start_lon: 7.68,
       has_track: true,
+      visibility: 'private',
     },
     durations: { moving_s: 3150 - id * 60, elapsed_s: 3200 - id * 60 },
     elevation: { loss_m: 78, min_m: 230, max_m: 310 },

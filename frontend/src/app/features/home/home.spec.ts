@@ -88,6 +88,7 @@ function activity(id: number, values: Partial<GarminActivity> = {}): GarminActiv
     start_lat: null,
     start_lon: null,
     has_track: false,
+    visibility: 'private',
     ...values,
   };
 }

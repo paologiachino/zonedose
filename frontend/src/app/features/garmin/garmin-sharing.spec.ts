@@ -1,0 +1,144 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+
+import { Confirm } from '../../core/confirm';
+import { GarminSharing as SharingChoice } from './garmin.service';
+import { GarminSharing } from './garmin-sharing';
+
+const NONE: SharingChoice = { consented_at: null, default_visibility: 'public' };
+const GIVEN: SharingChoice = { consented_at: '2026-12-08T10:00:00Z', default_visibility: 'public' };
+
+describe('GarminSharing', () => {
+  let backend: HttpTestingController;
+  let fixture: ComponentFixture<GarminSharing>;
+  let confirmAnswer: boolean;
+  let asked: string[];
+
+  beforeEach(() => {
+    confirmAnswer = true;
+    asked = [];
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: Confirm,
+          useValue: {
+            ask: (text: string) => {
+              asked.push(text);
+              return confirmAnswer;
+            },
+          },
+        },
+      ],
+    });
+    backend = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => backend.verify());
+
+  const el = () => fixture.nativeElement as HTMLElement;
+  const button = (text: string) =>
+    [...el().querySelectorAll('button')].find((b) => b.textContent?.includes(text));
+
+  async function settle(): Promise<void> {
+    for (let i = 0; i < 5; i++) {
+      await Promise.resolve();
+    }
+    await fixture.whenStable();
+  }
+
+  async function open(choice: SharingChoice): Promise<void> {
+    fixture = TestBed.createComponent(GarminSharing);
+    await settle();
+    backend.expectOne('/api/garmin/sharing').flush(choice);
+    await settle();
+  }
+
+  it('explains what others see and starts with the consent unticked', async () => {
+    await open(NONE);
+    expect(el().textContent).toContain('Condivisione');
+    expect(el().textContent).toContain('senza i primi e gli ultimi 200 metri');
+    expect(el().textContent).toContain('Non vedranno mai la frequenza cardiaca');
+    const box = el().querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    expect(box.checked).toBe(false);
+    expect(button('Rendi pubbliche')).toBeUndefined();
+  });
+
+  it('sends the consent only once ticked', async () => {
+    await open(NONE);
+    button('Salva')!.click();
+    await settle();
+    backend.expectNone('/api/garmin/sharing');
+    expect(el().querySelector('[role="alert"]')?.textContent).toContain('Spunta');
+
+    const box = el().querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    box.click();
+    await settle();
+    button('Salva')!.click();
+    await settle();
+    const req = backend.expectOne({ method: 'PUT', url: '/api/garmin/sharing' });
+    expect(req.request.body).toEqual({ consent: true, default_visibility: 'public' });
+    req.flush(GIVEN);
+    await settle();
+    expect(el().textContent).toContain('Consenso dato il');
+  });
+
+  it('withdraws the consent', async () => {
+    await open(GIVEN);
+    button('Ritira il consenso')!.click();
+    await settle();
+    const req = backend.expectOne({ method: 'PUT', url: '/api/garmin/sharing' });
+    expect(req.request.body).toEqual({ consent: false, default_visibility: 'public' });
+    req.flush(NONE);
+    await settle();
+    expect(el().querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(false);
+  });
+
+  it('changes the visibility of new activities keeping the consent', async () => {
+    await open(GIVEN);
+    const priv = el().querySelector<HTMLInputElement>('input[type="radio"][value="private"]')!;
+    priv.click();
+    await settle();
+    const req = backend.expectOne({ method: 'PUT', url: '/api/garmin/sharing' });
+    expect(req.request.body).toEqual({ consent: true, default_visibility: 'private' });
+    req.flush({ ...GIVEN, default_visibility: 'private' });
+    await settle();
+    expect(priv.checked).toBe(true);
+  });
+
+  it('asks before publishing the past activities', async () => {
+    await open(GIVEN);
+    confirmAnswer = false;
+    button('Rendi pubbliche')!.click();
+    await settle();
+    backend.expectNone('/api/garmin/sharing/publish-all');
+    expect(asked[0]).toContain('tranne quelle che hai reso private a mano');
+
+    confirmAnswer = true;
+    button('Rendi pubbliche')!.click();
+    await settle();
+    backend
+      .expectOne({ method: 'POST', url: '/api/garmin/sharing/publish-all' })
+      .flush({ changed: 3 });
+    await settle();
+    expect(el().querySelector('[role="status"]')?.textContent).toContain(
+      '3 attività rese pubbliche',
+    );
+  });
+
+  it('says so when saving fails', async () => {
+    await open(GIVEN);
+    button('Ritira il consenso')!.click();
+    await settle();
+    backend
+      .expectOne({ method: 'PUT', url: '/api/garmin/sharing' })
+      .flush({ detail: 'Server error' }, { status: 500, statusText: 'Server Error' });
+    await settle();
+    expect(el().querySelector('[role="alert"]')).not.toBeNull();
+    expect(el().textContent).toContain('Consenso dato il');
+  });
+});
