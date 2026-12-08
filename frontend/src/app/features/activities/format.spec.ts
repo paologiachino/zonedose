@@ -19,7 +19,6 @@ import {
   zones,
   zonesLabel,
 } from './format';
-import { linePath } from './line-chart';
 import { elevationProfile } from './elevation';
 
 /** A synthetic track of four points, one every 10 s, about 33 m apart. */
@@ -133,25 +132,6 @@ describe('format', () => {
     expect(axis.format(axis.values.at(-1)!)).toBe('0:30');
     expect(series.find((s) => s.key === 'speed')!.values[0]).toBeCloseTo(11.88);
     expect(series.find((s) => s.key === 'cadence')!.format(85)).toBe('85 rpm');
-  });
-
-  it('draws a line with a new segment after each gap, pace upside down', () => {
-    const xs = [0, 1, 2, 3];
-    const bounds = { min: 0, max: 10 };
-    expect(linePath(xs, { values: [0, 10, null, 5], inverted: false }, bounds)).toBe(
-      'M0.0 136.0L200.0 4.0M600.0 70.0',
-    );
-    expect(linePath(xs, { values: [0, null, null, 10], inverted: true }, bounds)).toBe(
-      'M0.0 4.0M600.0 136.0',
-    );
-    expect(linePath(xs, { values: [null], inverted: false }, null)).toBe('');
-  });
-
-  it('leaves room on the right when the x range is wider than the line', () => {
-    const bounds = { min: 0, max: 10 };
-    expect(linePath([0, 1], { values: [0, 10], inverted: false }, bounds, { min: 0, max: 2 })).toBe(
-      'M0.0 136.0L300.0 4.0',
-    );
   });
 
   it('turns the chosen period into dates counted back from today', () => {

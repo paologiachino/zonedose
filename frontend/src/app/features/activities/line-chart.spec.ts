@@ -1,4 +1,8 @@
 import { TestBed } from '@angular/core/testing';
+import { beforeEach } from 'vitest';
+
+import { ChartRenderer } from '../../shared/charts/chart-renderer';
+import { FakeChartRenderer } from '../../shared/charts/fake-chart-renderer';
 
 import { Axis, Series } from './format';
 import { LineChart, lineOption, selectionOnAxis } from './line-chart';
@@ -13,36 +17,76 @@ const series = (values: (number | null)[]): Series => ({
 });
 
 describe('LineChart', () => {
-  it('draws one line without a legend', async () => {
-    const fixture = TestBed.createComponent(LineChart);
-    fixture.componentRef.setInput('axis', axis([0, 1]));
-    fixture.componentRef.setInput('series', series([120, 140]));
-    await fixture.whenStable();
-    const el: HTMLElement = fixture.nativeElement;
-    expect(el.querySelectorAll('path').length).toBe(1);
-    expect(el.textContent).not.toContain('Giro');
+  let fake: FakeChartRenderer;
+
+  beforeEach(() => {
+    fake = new FakeChartRenderer();
+    TestBed.configureTestingModule({ providers: [{ provide: ChartRenderer, useValue: fake }] });
   });
 
-  it('draws a second line on a shared scale, with a legend', async () => {
+  async function render(inputs: Record<string, unknown>) {
     const fixture = TestBed.createComponent(LineChart);
-    fixture.componentRef.setInput('axis', axis([0, 1]));
-    fixture.componentRef.setInput('series', series([120, 140]));
-    fixture.componentRef.setInput('firstLabel', 'Giro di oggi');
-    fixture.componentRef.setInput('second', {
-      axis: axis([0, 2]),
-      series: series([100, 160]),
-      label: 'Giro di ieri',
-    });
+    for (const [name, value] of Object.entries(inputs)) {
+      fixture.componentRef.setInput(name, value);
+    }
+    const hovers: (number | null)[] = [];
+    fixture.componentInstance.hover.subscribe((h) => hovers.push(h));
     await fixture.whenStable();
-    const el: HTMLElement = fixture.nativeElement;
-    const paths = el.querySelectorAll('path');
-    expect(paths.length).toBe(2);
-    // The first line ends at x = 1 of 2: half the width
-    expect(paths[0].getAttribute('d')).toContain('L300.0');
-    expect(el.textContent).toContain('Giro di oggi');
-    expect(el.textContent).toContain('Giro di ieri');
-    expect(el.textContent).toContain('100 bpm');
-    expect(el.textContent).toContain('2 km');
+    return { fixture, hovers, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('keeps its title, range and label, without a legend', async () => {
+    const { el } = await render({ axis: axis([0, 1]), series: series([120, 140]) });
+    expect(el.querySelector('figcaption')?.textContent).toContain('Frequenza cardiaca');
+    expect(el.textContent).toContain('120 bpm');
+    expect(el.textContent).toContain('140 bpm');
+    expect(el.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(
+      "Frequenza cardiaca lungo l'attività",
+    );
+    expect(shape(fake.options.at(-1)).legend).toBeUndefined();
+  });
+
+  it('joins the group it is given', async () => {
+    await render({ axis: axis([0, 1]), series: series([120, 140]), group: 'activity-1' });
+    expect(fake.groups).toEqual(['activity-1']);
+  });
+
+  it('reports the hovered point once per point, and when the pointer leaves', async () => {
+    const { hovers } = await render({
+      axis: axis([0, 1, 2]),
+      series: series([120, 140, 130]),
+      indexes: [0, 5, 10],
+    });
+    fake.fire('updateAxisPointer', { axesInfo: [{ value: 0.9 }] });
+    fake.fire('updateAxisPointer', { axesInfo: [{ value: 1.1 }] });
+    fake.fire('updateAxisPointer', { axesInfo: [{ value: 2 }] });
+    fake.fire('globalout', {});
+    expect(hovers).toEqual([5, 10, null]);
+  });
+
+  it('shades the stretch selected on the profile', async () => {
+    const { fixture } = await render({
+      axis: axis([0, 1, 2]),
+      series: series([120, 140, 130]),
+      indexes: [0, 5, 10],
+    });
+    fixture.componentRef.setInput('selection', { from: 5, to: 10 });
+    await fixture.whenStable();
+    expect(shape(fake.options.at(-1)).series[0].markArea?.data).toEqual([
+      [{ xAxis: 1 }, { xAxis: 2 }],
+    ]);
+  });
+
+  it('overlays a second activity with its legend', async () => {
+    await render({
+      axis: axis([0, 1]),
+      series: series([120, 140]),
+      firstLabel: 'Giro di oggi',
+      second: { axis: axis([0, 2]), series: series([100, 160]), label: 'Giro di ieri' },
+    });
+    const o = shape(fake.options.at(-1));
+    expect(o.legend?.data).toEqual(['Giro di oggi', 'Giro di ieri']);
+    expect(o.series.map((s) => s.lineStyle.color)).toEqual(['#4f46e5', '#f97316']);
   });
 });
 

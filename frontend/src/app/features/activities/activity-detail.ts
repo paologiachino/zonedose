@@ -74,6 +74,8 @@ export class ActivityDetail {
   /** The stretch selected on the elevation profile and the point under the pointer, for the map. */
   protected readonly selection = signal<TrackRange | null>(null);
   protected readonly hover = signal<number | null>(null);
+  /** The charts along the track move their pointers together. */
+  protected readonly group = computed(() => `activity-${this.id()}`);
 
   protected readonly typeLabel = activityTypeLabel;
   protected readonly sportLabels = SPORT_LABELS;
@@ -192,7 +194,13 @@ export class ActivityDetail {
     }
     const charts = trackCharts(track, this.detail()?.activity.sport);
     // The altitude has its own profile, with the stretch selection
-    return { ...charts, series: charts.series.filter((s) => s.key !== 'altitude') };
+    const xs = charts.axis.values;
+    return {
+      ...charts,
+      series: charts.series.filter((s) => s.key !== 'altitude'),
+      // The same x scale as the elevation profile, so the pointers line up
+      xRange: { min: xs[0] ?? 0, max: xs.at(-1) ?? 0 },
+    };
   });
 
   constructor() {

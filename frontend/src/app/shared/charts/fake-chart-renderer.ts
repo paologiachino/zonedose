@@ -9,6 +9,8 @@ export class FakeChartRenderer {
   readonly options: ChartOption[] = [];
   /** The group of each chart rendered, in order. */
   readonly groups: (string | undefined)[] = [];
+  /** Each chart rendered, with its group and its options (first render and updates). */
+  readonly charts: { group?: string; options: ChartOption[] }[] = [];
   /** Every action dispatched to a chart. */
   readonly actions: Record<string, unknown>[] = [];
   /** Charts rendered and not yet disposed. */
@@ -19,9 +21,14 @@ export class FakeChartRenderer {
   async render(_element: HTMLElement, option: ChartOption, group?: string): Promise<ChartHandle> {
     this.options.push(option);
     this.groups.push(group);
+    const chart = { group, options: [option] };
+    this.charts.push(chart);
     this.live++;
     return {
-      setOption: (next) => this.options.push(next),
+      setOption: (next) => {
+        this.options.push(next);
+        chart.options.push(next);
+      },
       on: (event, handler) =>
         this.handlers.set(event, [...(this.handlers.get(event) ?? []), handler]),
       dispatchAction: (action) => this.actions.push(action),

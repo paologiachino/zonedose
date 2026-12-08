@@ -156,4 +156,13 @@ describe('ElevationProfileView', () => {
     });
     expect(button(el, 'Seleziona tratto').getAttribute('aria-pressed')).toBe('false');
   });
+
+  it('reports each hovered point once, however often the pointer moves on it', async () => {
+    stubPointer(false);
+    const { host } = await render();
+    fake.fire('updateAxisPointer', { axesInfo: [{ value: 0 }] });
+    fake.fire('updateAxisPointer', { axesInfo: [{ value: 0.001 }] });
+    fake.fire('updateAxisPointer', { axesInfo: [{ value: 5 }] });
+    expect(host.hovers).toEqual([0, 500]);
+  });
 });

@@ -1,20 +1,23 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, input, output } from '@angular/core';
+
+import { Chart } from '../../shared/charts/chart';
 
 import type { ChartOption } from '../../shared/charts/chart-renderer';
-import type { TrackRange } from './elevation';
+import { indexFromAxis, TrackRange } from './elevation';
 import { Axis, Series } from './format';
 
-/** Drawing area of the SVG, in its own units (it scales to the width). */
-const WIDTH = 600;
-const HEIGHT = 140;
+/** The first activity's line, and the second one's in a comparison. */
+const FIRST_COLOUR = '#4f46e5';
+const SECOND_COLOUR = '#f97316';
 
 /**
- * One measure along the activity as a line, in plain SVG: no chart library
- * for a few lines. Gaps where the watch measured nothing; the y range is the
- * measure's own, with pace drawn upside down (faster is higher).
+ * One measure along the activity, drawn with ECharts. On the activity page it
+ * joins the page's group, so its pointer moves with the elevation profile's
+ * and the other charts', and it shades the stretch selected on the profile.
  */
 @Component({
   selector: 'app-line-chart',
+  imports: [Chart],
   template: `
     <figure class="rounded-md border border-slate-200 bg-white p-3">
       <figcaption class="mb-1 flex items-baseline justify-between text-sm">
@@ -23,46 +26,14 @@ const HEIGHT = 140;
           <span class="text-slate-500">{{ r.low }} – {{ r.high }}</span>
         }
       </figcaption>
-      <svg
-        [attr.viewBox]="'0 0 ' + width + ' ' + height"
-        preserveAspectRatio="none"
-        class="h-32 w-full"
-        role="img"
-        [attr.aria-label]="ariaLabel()"
-      >
-        <path
-          [attr.d]="path()"
-          fill="none"
-          [attr.stroke]="firstColour"
-          stroke-width="1.5"
-          vector-effect="non-scaling-stroke"
-        />
-        @if (second()) {
-          <path
-            [attr.d]="secondPath()"
-            fill="none"
-            [attr.stroke]="secondColour"
-            stroke-width="1.5"
-            vector-effect="non-scaling-stroke"
-          />
-        }
-      </svg>
-      <div class="flex justify-between text-xs text-slate-500">
-        <span>{{ axis().format(xRange().min) }}</span>
-        <span>{{ axis().format(xRange().max) }}</span>
-      </div>
-      @if (second(); as s) {
-        <div class="mt-1 flex flex-wrap gap-x-4 text-xs text-slate-600">
-          <span class="flex items-center gap-1">
-            <span class="inline-block h-0.5 w-4" [style.background]="firstColour"></span>
-            {{ firstLabel() }}
-          </span>
-          <span class="flex items-center gap-1">
-            <span class="inline-block h-0.5 w-4" [style.background]="secondColour"></span>
-            {{ s.label }}
-          </span>
-        </div>
-      }
+      <app-chart
+        [option]="option()"
+        [label]="ariaLabel()"
+        [group]="group()"
+        height="10rem"
+        [events]="['updateAxisPointer', 'globalout']"
+        (chartEvent)="onChartEvent($event)"
+      />
     </figure>
   `,
 })
@@ -72,81 +43,63 @@ export class LineChart {
   /** Another activity's line on the same scales (comparison), with its legend. */
   readonly second = input<{ axis: Axis; series: Series; label: string } | null>(null);
   readonly firstLabel = input<string | null>(null);
+  /** Charts of the same group move their pointers together. */
+  readonly group = input<string | null>(null);
+  /** Full-track index of each point, to report the hovered one. */
+  readonly indexes = input<number[] | null>(null);
+  /** The stretch selected on the elevation profile, as full-track indexes. */
+  readonly selection = input<TrackRange | null>(null);
+  /** The x scale shared with the other charts of the page. */
+  readonly xRange = input<{ min: number; max: number } | null>(null);
+  /** The full-track index under the pointer, or null when it leaves; once per point. */
+  readonly hover = output<number | null>();
 
-  protected readonly firstColour = '#4f46e5';
-  protected readonly secondColour = '#f97316';
-
-  protected readonly width = WIDTH;
   protected readonly ariaLabel = computed(() => `${this.series().label} lungo l'attività`);
-  protected readonly height = HEIGHT;
 
-  /** The y range of every line drawn. */
-  private readonly bounds = computed(() => {
+  /** The lowest and highest value, best last (the fastest pace is the lowest number). */
+  protected readonly range = computed(() => {
     const present = [...this.series().values, ...(this.second()?.series.values ?? [])].filter(
       (v): v is number => v !== null,
     );
     if (present.length === 0) {
       return null;
     }
-    return { min: Math.min(...present), max: Math.max(...present) };
-  });
-
-  /** The x range of every line drawn. */
-  protected readonly xRange = computed(() => {
-    const xs = [...this.axis().values, ...(this.second()?.axis.values ?? [])];
-    return xs.length === 0 ? { min: 0, max: 0 } : { min: Math.min(...xs), max: Math.max(...xs) };
-  });
-
-  /** The lowest and highest value, best last (the fastest pace is the lowest number). */
-  protected readonly range = computed(() => {
-    const b = this.bounds();
-    if (!b) {
-      return null;
-    }
     const { format, inverted } = this.series();
+    const [min, max] = [Math.min(...present), Math.max(...present)];
     return inverted
-      ? { low: format(b.max), high: format(b.min) }
-      : { low: format(b.min), high: format(b.max) };
+      ? { low: format(max), high: format(min) }
+      : { low: format(min), high: format(max) };
   });
 
-  /** The SVG path: a new segment ("M") after every gap. */
-  protected readonly path = computed(() =>
-    linePath(this.axis().values, this.series(), this.bounds(), this.xRange()),
-  );
-
-  protected readonly secondPath = computed(() => {
-    const s = this.second();
-    return s ? linePath(s.axis.values, s.series, this.bounds(), this.xRange()) : '';
+  protected readonly option = computed(() => {
+    const second = this.second();
+    const indexes = this.indexes();
+    return lineOption(this.axis(), this.series(), {
+      colour: FIRST_COLOUR,
+      firstLabel: this.firstLabel(),
+      second: second ? { ...second, colour: SECOND_COLOUR } : null,
+      selection: indexes ? selectionOnAxis(indexes, this.axis(), this.selection()) : null,
+      xRange: this.xRange(),
+    });
   });
-}
 
-export function linePath(
-  xs: readonly number[],
-  series: Pick<Series, 'values' | 'inverted'>,
-  bounds: { min: number; max: number } | null,
-  xRange?: { min: number; max: number },
-): string {
-  if (!bounds || xs.length === 0) {
-    return '';
-  }
-  const x0 = xRange?.min ?? xs[0];
-  const xSpan = (xRange?.max ?? xs.at(-1) ?? x0) - x0 || 1;
-  const ySpan = bounds.max - bounds.min || 1;
-  let path = '';
-  let pen = false;
-  series.values.forEach((v, i) => {
-    if (v === null) {
-      pen = false;
+  private lastHover: number | null = null;
+
+  protected onChartEvent(event: { type: string; params: unknown }): void {
+    const indexes = this.indexes();
+    if (!indexes) {
       return;
     }
-    const x = ((xs[i] - x0) / xSpan) * WIDTH;
-    const share = (v - bounds.min) / ySpan;
-    // SVG y grows downwards; a small margin keeps the line off the edges
-    const y = 4 + (series.inverted ? share : 1 - share) * (HEIGHT - 8);
-    path += `${pen ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`;
-    pen = true;
-  });
-  return path;
+    let index: number | null = null;
+    if (event.type === 'updateAxisPointer') {
+      const x = (event.params as { axesInfo?: { value?: number }[] }).axesInfo?.[0]?.value;
+      index = x === undefined ? null : indexFromAxis({ axis: this.axis(), indexes }, x);
+    }
+    if (index !== this.lastHover) {
+      this.lastHover = index;
+      this.hover.emit(index);
+    }
+  }
 }
 
 /** How a line chart is drawn besides its measure. */

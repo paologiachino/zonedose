@@ -122,13 +122,22 @@
         />
         <app-elevation-profile
           [track]="t"
+          [group]="group()"
           (selection)="selection.set($event)"
           (hover)="hover.set($event)"
         />
         @if (charts(); as c) {
           <div class="grid gap-3 sm:grid-cols-2">
             @for (s of c.series; track s.key) {
-              <app-line-chart [axis]="c.axis" [series]="s" />
+              <app-line-chart
+                [axis]="c.axis"
+                [series]="s"
+                [group]="group()"
+                [indexes]="c.indexes"
+                [selection]="selection()"
+                [xRange]="c.xRange"
+                (hover)="hover.set($event)"
+              />
             }
           </div>
         }
