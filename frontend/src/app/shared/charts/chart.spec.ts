@@ -15,6 +15,7 @@ import { FakeChartRenderer } from './fake-chart-renderer';
         label="Zone"
         [events]="['brushEnd']"
         (chartEvent)="received.push($event)"
+        (ready)="readyCount = readyCount + 1"
       />
     }
   `,
@@ -23,6 +24,7 @@ class Host {
   readonly shown = signal(true);
   readonly option = signal<ChartOption>({ series: [{ type: 'bar', data: [1] }] });
   readonly received: { type: string; params: unknown }[] = [];
+  readyCount = 0;
 }
 
 describe('Chart', () => {
@@ -68,5 +70,11 @@ describe('Chart', () => {
     fake.render = () => Promise.reject(new Error('chunk 404'));
     const { el } = await render();
     expect(el.textContent).toContain('Zone');
+  });
+
+  it('tells once when the chart is drawn, so actions can be sent to it', async () => {
+    const { fixture, host } = await render();
+    await fixture.whenStable();
+    expect(host.readyCount).toBe(1);
   });
 });

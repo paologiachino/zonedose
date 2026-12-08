@@ -2,6 +2,7 @@ import {
   afterNextRender,
   Component,
   DestroyRef,
+  effect,
   ElementRef,
   inject,
   Injectable,
@@ -10,8 +11,17 @@ import {
   viewChild,
 } from '@angular/core';
 
-/** What the page keeps of a drawn map. */
+// Types only: MapLibre itself is loaded on demand
+import type { GeoJSONSource } from 'maplibre-gl';
+
+import type { TrackRange } from './elevation';
+
+/** What the page keeps of a drawn map, and what it can change on it afterwards. */
 export interface TrackMapHandle {
+  /** Draws a stretch of the track over it, or removes it (null). */
+  highlight(range: TrackRange | null): void;
+  /** Marks a point of the track, or removes the mark (null). */
+  position(index: number | null): void;
   /** Removes the map and frees what it holds. */
   remove(): void;
 }
@@ -43,6 +53,9 @@ async function maplibreWorkerUrl(): Promise<string> {
 const ROUTE_COLOR = '#4f46e5';
 const START_COLOR = '#16a34a';
 const FINISH_COLOR = '#dc2626';
+/** The stretch selected on the elevation profile: the comparison colour. */
+const HIGHLIGHT_COLOR = '#f97316';
+const EMPTY = { type: 'FeatureCollection' as const, features: [] };
 const FIT_PADDING = 16;
 /** Zoom for a track of one point, which has no extent to fit. */
 const POINT_ZOOM = 15;
@@ -123,6 +136,9 @@ export class TrackMapRenderer {
               },
             },
             ends: { type: 'geojson', data: ends },
+            // Filled by highlight() and position(); empty until then
+            stretch: { type: 'geojson', data: EMPTY },
+            point: { type: 'geojson', data: EMPTY },
           },
           layers: [
             { id: 'base', type: 'raster', source: 'base' },
@@ -133,6 +149,13 @@ export class TrackMapRenderer {
               layout: { 'line-join': 'round', 'line-cap': 'round' },
               paint: { 'line-color': ROUTE_COLOR, 'line-width': 4 },
             },
+            {
+              id: 'stretch',
+              type: 'line',
+              source: 'stretch',
+              layout: { 'line-join': 'round', 'line-cap': 'round' },
+              paint: { 'line-color': HIGHLIGHT_COLOR, 'line-width': 6, 'line-opacity': 0.9 },
+            },
             // Circles rather than markers: no image files to ship
             {
               id: 'ends',
@@ -142,6 +165,17 @@ export class TrackMapRenderer {
                 'circle-radius': 6,
                 'circle-color': ['get', 'color'],
                 'circle-stroke-color': '#ffffff',
+                'circle-stroke-width': 2,
+              },
+            },
+            {
+              id: 'point',
+              type: 'circle',
+              source: 'point',
+              paint: {
+                'circle-radius': 5,
+                'circle-color': '#ffffff',
+                'circle-stroke-color': '#0f172a',
                 'circle-stroke-width': 2,
               },
             },
@@ -167,11 +201,47 @@ export class TrackMapRenderer {
         .addTo(map);
     });
     map.on('mouseleave', 'ends', () => tooltip.remove());
-    return { remove: () => map.remove() };
+
+    // The stretch and the point: what was asked last, applied once the style is
+    // loaded (setData needs the sources); the camera keeps the user's view
+    type Data = Parameters<GeoJSONSource['setData']>[0];
+    let stretch: Data = EMPTY;
+    let point: Data = EMPTY;
+    const apply = () => {
+      if (!map.isStyleLoaded()) {
+        return;
+      }
+      (map.getSource('stretch') as GeoJSONSource | undefined)?.setData(stretch);
+      (map.getSource('point') as GeoJSONSource | undefined)?.setData(point);
+    };
+    map.on('load', apply);
+    return {
+      highlight: (range) => {
+        stretch = range
+          ? {
+              type: 'Feature',
+              properties: {},
+              geometry: {
+                type: 'LineString',
+                coordinates: coordinates.slice(range.from, range.to + 1).map((c) => [...c]),
+              },
+            }
+          : EMPTY;
+        apply();
+      },
+      position: (index) => {
+        const at = index === null ? undefined : coordinates[index];
+        point = at
+          ? { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [...at] } }
+          : EMPTY;
+        apply();
+      },
+      remove: () => map.remove(),
+    };
   }
 }
 
-/** The map of one track. */
+/** The map of one track, with an optional stretch and point drawn over it. */
 @Component({
   selector: 'app-track-map',
   template: `<div class="relative h-96 w-full overflow-hidden rounded-md border border-slate-200">
@@ -193,19 +263,24 @@ export class TrackMapRenderer {
 })
 export class TrackMap {
   readonly coordinates = input.required<[number, number][]>();
+  /** A stretch of the track to draw over it, as track indexes. */
+  readonly highlight = input<TrackRange | null>(null);
+  /** A point of the track to mark, as a track index. */
+  readonly position = input<number | null>(null);
   /** Whether the map is still coming, drawn, impossible in this browser, or failed to load. */
   readonly status = signal<'loading' | 'ready' | 'unavailable' | 'failed'>('loading');
 
   private readonly element = viewChild.required<ElementRef<HTMLElement>>('map');
   private readonly renderer = inject(TrackMapRenderer);
 
+  private handle: TrackMapHandle | null = null;
+
   constructor() {
     const destroyRef = inject(DestroyRef);
-    let handle: TrackMapHandle | null = null;
     let destroyed = false;
     destroyRef.onDestroy(() => {
       destroyed = true;
-      handle?.remove();
+      this.handle?.remove();
     });
     // After the first render: the map needs its element in the page, with a size
     afterNextRender(async () => {
@@ -225,8 +300,19 @@ export class TrackMap {
         drawn?.remove();
         return;
       }
-      handle = drawn;
+      this.handle = drawn;
       this.status.set(drawn ? 'ready' : 'unavailable');
+      // What was asked while the map was loading
+      drawn?.highlight(this.highlight());
+      drawn?.position(this.position());
+    });
+    effect(() => {
+      const range = this.highlight();
+      this.handle?.highlight(range);
+    });
+    effect(() => {
+      const index = this.position();
+      this.handle?.position(index);
     });
   }
 }
