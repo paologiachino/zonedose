@@ -24,6 +24,15 @@ export interface GarminSyncResult {
   synced_at: string;
 }
 
+/** Who may see an activity: other approved accounts, once its owner consents to share. */
+export type Visibility = 'private' | 'public';
+
+/** GET /api/garmin/sharing: the consent to share (null: none) and the visibility of new activities. */
+export interface GarminSharing {
+  consented_at: string | null;
+  default_visibility: Visibility;
+}
+
 /** One item of GET /api/garmin/activities. */
 export interface GarminActivity {
   id: number;
@@ -40,6 +49,7 @@ export interface GarminActivity {
   start_lat: number | null;
   start_lon: number | null;
   has_track: boolean;
+  visibility: Visibility;
 }
 
 /** One item of GET /api/garmin/activities/{id}/similar. */
@@ -173,6 +183,33 @@ export class GarminService {
 
   deleteKey(): Promise<void> {
     return firstValueFrom(this.http.delete<void>(`${BASE}/key`));
+  }
+
+  sharing(): Promise<GarminSharing> {
+    return firstValueFrom(this.http.get<GarminSharing>(`${BASE}/sharing`));
+  }
+
+  saveSharing(consent: boolean, defaultVisibility: Visibility): Promise<GarminSharing> {
+    return firstValueFrom(
+      this.http.put<GarminSharing>(`${BASE}/sharing`, {
+        consent,
+        default_visibility: defaultVisibility,
+      }),
+    );
+  }
+
+  /** Makes public the activities whose visibility came from the default; returns how many changed. */
+  async publishAll(): Promise<number> {
+    const result = await firstValueFrom(
+      this.http.post<{ changed: number }>(`${BASE}/sharing/publish-all`, null),
+    );
+    return result.changed;
+  }
+
+  setVisibility(activityId: number, visibility: Visibility): Promise<GarminActivity> {
+    return firstValueFrom(
+      this.http.patch<GarminActivity>(`${BASE}/activities/${activityId}`, { visibility }),
+    );
   }
 
   sync(): Promise<GarminSyncResult> {

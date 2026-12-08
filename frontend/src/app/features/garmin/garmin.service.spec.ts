@@ -42,6 +42,35 @@ describe('GarminService', () => {
 
   afterEach(() => backend.verify());
 
+  it('reads and saves the sharing choice', async () => {
+    const choice = { consented_at: null, default_visibility: 'public' };
+    const read = api.sharing();
+    backend.expectOne({ method: 'GET', url: '/api/garmin/sharing' }).flush(choice);
+    expect(await read).toEqual(choice);
+
+    const saved = api.saveSharing(true, 'private');
+    const req = backend.expectOne({ method: 'PUT', url: '/api/garmin/sharing' });
+    expect(req.request.body).toEqual({ consent: true, default_visibility: 'private' });
+    req.flush({ consented_at: '2026-12-08T10:00:00Z', default_visibility: 'private' });
+    expect((await saved).default_visibility).toBe('private');
+  });
+
+  it('publishes the past activities and says how many changed', async () => {
+    const published = api.publishAll();
+    backend
+      .expectOne({ method: 'POST', url: '/api/garmin/sharing/publish-all' })
+      .flush({ changed: 3 });
+    expect(await published).toBe(3);
+  });
+
+  it('sets the visibility of one activity', async () => {
+    const set = api.setVisibility(7, 'public');
+    const req = backend.expectOne({ method: 'PATCH', url: '/api/garmin/activities/7' });
+    expect(req.request.body).toEqual({ visibility: 'public' });
+    req.flush({ id: 7, visibility: 'public' });
+    expect((await set).visibility).toBe('public');
+  });
+
   it('asks the similar activities with a limit', async () => {
     const similar = api.similar(7);
     const req = backend.expectOne((r) => r.url === '/api/garmin/activities/7/similar');

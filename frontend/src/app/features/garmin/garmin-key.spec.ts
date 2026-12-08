@@ -7,7 +7,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { provideFakeSession, USERS } from '../../../testing/fake-session';
 import { routes } from '../../app.routes';
 import { Confirm } from '../../core/confirm';
-import { GarminKeyStatus } from './garmin.service';
+import { GarminKeyStatus, GarminService } from './garmin.service';
 import { GarminStatusStore } from './garmin-status.store';
 
 const NOT_CONNECTED: GarminKeyStatus = {
@@ -55,6 +55,11 @@ describe('GarminKey', () => {
     backend = TestBed.inject(HttpTestingController);
     // The sidebar frame asks the Garmin status itself: keep that request out of these tests
     vi.spyOn(TestBed.inject(GarminStatusStore), 'load').mockResolvedValue(undefined);
+    // The sharing section has its own tests (garmin-sharing.spec.ts)
+    vi.spyOn(TestBed.inject(GarminService), 'sharing').mockResolvedValue({
+      consented_at: null,
+      default_visibility: 'public',
+    });
   });
 
   afterEach(() => backend.verify());
@@ -204,5 +209,14 @@ describe('GarminKey', () => {
 
     expect(page.textContent).toContain('Garmin scollegato');
     expect(page.querySelector('#garmin-api-key')).toBeTruthy();
+  });
+  it('shows no sharing section before connecting', async () => {
+    const page = await open(NOT_CONNECTED);
+    expect(page.querySelector('app-garmin-sharing')).toBeNull();
+  });
+
+  it('shows the sharing section once connected', async () => {
+    const page = await open(CONNECTED);
+    expect(page.querySelector('app-garmin-sharing')).not.toBeNull();
   });
 });
