@@ -1,0 +1,33 @@
+info:
+  name: Set sharing
+  type: http
+  seq: 13
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/api/garmin/sharing"
+  body:
+    type: json
+    data: |-
+      {
+        "consent": true,
+        "default_visibility": "public"
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: neq
+      value: "500"
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  Gives or withdraws the consent to share, and sets the visibility of new
+  activities. Giving it again keeps the date of a consent already given to the
+  current version; withdrawing hides every activity at once and keeps each
+  activity's own choice for a later consent. Returns the same body as Get sharing.
+
+  `422` `consent` or `default_visibility` missing, or a visibility other than
+  `public` and `private`; `401` not signed in, `403` the account is not active.
