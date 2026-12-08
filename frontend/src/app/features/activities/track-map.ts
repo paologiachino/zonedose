@@ -16,8 +16,13 @@ import type { GeoJSONSource } from 'maplibre-gl';
 
 import type { TrackRange } from './elevation';
 
+/** A flat map, or the track on the terrain with the camera tilted. */
+export type TrackMapMode = '2d' | '3d';
+
 /** What the page keeps of a drawn map, and what it can change on it afterwards. */
 export interface TrackMapHandle {
+  /** Switches between the flat map and the terrain. */
+  setMode(mode: TrackMapMode): void;
   /** Draws a stretch of the track over it, or removes it (null). */
   highlight(range: TrackRange | null): void;
   /** Marks a point of the track, or removes the mark (null). */
@@ -236,6 +241,7 @@ export class TrackMapRenderer {
           : EMPTY;
         apply();
       },
+      setMode: () => undefined,
       remove: () => map.remove(),
     };
   }
@@ -246,6 +252,18 @@ export class TrackMapRenderer {
   selector: 'app-track-map',
   template: `<div class="relative h-96 w-full overflow-hidden rounded-md border border-slate-200">
     <div #map class="h-full w-full" role="img" aria-label="Mappa del percorso"></div>
+    @if (status() === 'ready') {
+      <button
+        type="button"
+        aria-label="Vista 3D"
+        class="absolute top-2 left-2 rounded-full px-3 py-1.5 text-sm font-semibold shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
+        [class]="mode() === '3d' ? 'bg-navy text-white' : 'bg-white text-navy hover:bg-pearl'"
+        [attr.aria-pressed]="mode() === '3d'"
+        (click)="toggleMode()"
+      >
+        3D
+      </button>
+    }
     @if (status() === 'failed') {
       <p
         class="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-slate-600"
@@ -269,6 +287,8 @@ export class TrackMap {
   readonly position = input<number | null>(null);
   /** Whether the map is still coming, drawn, impossible in this browser, or failed to load. */
   readonly status = signal<'loading' | 'ready' | 'unavailable' | 'failed'>('loading');
+  /** Flat map or terrain; flat at first, so no elevation tile is fetched until asked. */
+  readonly mode = signal<TrackMapMode>('2d');
 
   private readonly element = viewChild.required<ElementRef<HTMLElement>>('map');
   private readonly renderer = inject(TrackMapRenderer);
@@ -314,5 +334,12 @@ export class TrackMap {
       const index = this.position();
       this.handle?.position(index);
     });
+  }
+
+  /** Flat map to terrain and back. */
+  protected toggleMode(): void {
+    const mode = this.mode() === '3d' ? '2d' : '3d';
+    this.mode.set(mode);
+    this.handle?.setMode(mode);
   }
 }
