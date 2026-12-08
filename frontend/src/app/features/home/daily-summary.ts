@@ -64,6 +64,22 @@ const SHORT_DATE = new Intl.DateTimeFormat('it-IT', {
   month: 'short',
 });
 
+/** A short date such as "mar 1 dic". */
+export function shortDate(date: string): string {
+  return SHORT_DATE.format(parseLocal(date)).replace(/[.,]/g, '');
+}
+
+/** 27120 s -> "7h 32m"; under an hour "45m"; null -> "—". */
+export function hoursMinutes(seconds: number | null): string {
+  if (seconds === null) {
+    return '—';
+  }
+  const minutes = Math.round(seconds / 60);
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
 /** "oggi", "ieri", otherwise a short date such as "mar 1 dic". */
 export function dayLabel(date: string, today: string): string {
   if (date === today) {
@@ -73,7 +89,7 @@ export function dayLabel(date: string, today: string): string {
   if (date === localDate(new Date(t.getFullYear(), t.getMonth(), t.getDate() - 1))) {
     return 'ieri';
   }
-  return SHORT_DATE.format(parseLocal(date)).replace(/[.,]/g, '');
+  return shortDate(date);
 }
 
 type NumericKey = {
