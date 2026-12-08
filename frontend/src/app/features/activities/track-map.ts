@@ -6,8 +6,15 @@ import {
   inject,
   Injectable,
   input,
+  signal,
   viewChild,
 } from '@angular/core';
+
+/** What the page keeps of a drawn map. */
+export interface TrackMapHandle {
+  /** Removes the map and frees what it holds. */
+  remove(): void;
+}
 
 /**
  * Draws a track on a map. Behind a service so the pages can be tested without
@@ -15,11 +22,11 @@ import {
  */
 @Injectable({ providedIn: 'root' })
 export class TrackMapRenderer {
-  /** Draws the track in the element; returns what removes the map. */
+  /** Draws the track in the element; null when the browser cannot show the map. */
   async render(
     element: HTMLElement,
     coordinates: readonly [number, number][],
-  ): Promise<() => void> {
+  ): Promise<TrackMapHandle | null> {
     // Leaflet is loaded only when a map is shown, so other pages stay light
     const module = await import('leaflet');
     // Leaflet is a CommonJS package: depending on the bundler it comes as the
@@ -42,42 +49,50 @@ export class TrackMapRenderer {
       .bindTooltip('Arrivo')
       .addTo(map);
     map.fitBounds(line.getBounds(), { padding: [16, 16] });
-    return () => map.remove();
+    return { remove: () => map.remove() };
   }
 }
 
 /** The map of one track. */
 @Component({
   selector: 'app-track-map',
-  template: `<div
-    #map
-    class="h-96 w-full rounded-md border border-slate-200"
-    role="img"
-    aria-label="Mappa del percorso"
-  ></div>`,
+  template: `<div class="relative h-96 w-full overflow-hidden rounded-md border border-slate-200">
+    <div #map class="h-full w-full" role="img" aria-label="Mappa del percorso"></div>
+    @if (status() === 'unavailable') {
+      <p
+        class="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-slate-600"
+      >
+        Il browser non riesce a mostrare la mappa (WebGL non disponibile).
+      </p>
+    }
+  </div>`,
 })
 export class TrackMap {
   readonly coordinates = input.required<[number, number][]>();
+  /** Whether the map is still coming, drawn, or impossible in this browser. */
+  readonly status = signal<'loading' | 'ready' | 'unavailable'>('loading');
 
   private readonly element = viewChild.required<ElementRef<HTMLElement>>('map');
   private readonly renderer = inject(TrackMapRenderer);
 
   constructor() {
     const destroyRef = inject(DestroyRef);
-    let remove: (() => void) | undefined;
+    let handle: TrackMapHandle | null = null;
     let destroyed = false;
     destroyRef.onDestroy(() => {
       destroyed = true;
-      remove?.();
+      handle?.remove();
     });
     // After the first render: the map needs its element in the page, with a size
     afterNextRender(async () => {
-      const cleanup = await this.renderer.render(this.element().nativeElement, this.coordinates());
+      const drawn = await this.renderer.render(this.element().nativeElement, this.coordinates());
       if (destroyed) {
-        cleanup();
-      } else {
-        remove = cleanup;
+        // The page was left while the map was loading
+        drawn?.remove();
+        return;
       }
+      handle = drawn;
+      this.status.set(drawn ? 'ready' : 'unavailable');
     });
   }
 }
