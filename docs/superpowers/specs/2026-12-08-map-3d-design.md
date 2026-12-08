@@ -1,6 +1,6 @@
 # 3D activity map — design
 
-Date: 2026-12-08 · Status: draft, awaiting the owner's approval
+Date: 2026-12-08 · Status: approved by the owner (2026-12-08)
 
 ## Intent
 
