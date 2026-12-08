@@ -1,10 +1,9 @@
 import { Component, computed, input } from '@angular/core';
 
-/** Drawing area of the chart, in its own units (it scales to the width). */
-const WIDTH = 400;
-const HEIGHT = 140;
-/** Share of each night's slot the bar fills; the rest is the gap between bars. */
-const BAR_SHARE = 0.7;
+import { Chart } from '../../shared/charts/chart';
+import { ChartOption } from '../../shared/charts/chart-renderer';
+import { CORAL, NAVY, withAlpha } from '../../shared/charts/palette';
+import { hoursMinutes, shortDate } from './daily-summary';
 
 export interface SleepNight {
   date: string;
@@ -14,42 +13,73 @@ export interface SleepNight {
   awake_s: number | null;
 }
 
-/** Stage order from the bottom of the bar up, with its Tailwind fill. */
+/** Stage order from the bottom of the bar up, with its colour and legend swatch. */
 const STAGES = [
-  { key: 'deep_s', fill: 'fill-navy', swatch: 'bg-navy', label: 'profondo' },
-  { key: 'light_s', fill: 'fill-navy/35', swatch: 'bg-navy/35', label: 'leggero' },
-  { key: 'rem_s', fill: 'fill-navy/70', swatch: 'bg-navy/70', label: 'REM' },
-  { key: 'awake_s', fill: 'fill-coral', swatch: 'bg-coral', label: 'sveglio' },
+  { key: 'deep_s', colour: NAVY, swatch: 'bg-navy', label: 'profondo' },
+  { key: 'light_s', colour: withAlpha(NAVY, 0.35), swatch: 'bg-navy/35', label: 'leggero' },
+  { key: 'rem_s', colour: withAlpha(NAVY, 0.7), swatch: 'bg-navy/70', label: 'REM' },
+  { key: 'awake_s', colour: CORAL, swatch: 'bg-coral', label: 'sveglio' },
 ] as const;
 
 /**
- * Sleep stages per night as stacked bars, in plain SVG, scaled to the longest
- * night. A night without data keeps its (empty) slot so days stay aligned.
- * The legend is plain HTML so it reads and tests without the SVG.
+ * Sleep stages per night as stacked bars. A night without data keeps its
+ * (empty) slot so days stay aligned.
  */
+export function sleepOption(nights: readonly SleepNight[]): ChartOption {
+  return {
+    animation: false,
+    grid: { left: 36, right: 8, top: 8, bottom: 24 },
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      formatter: (params: unknown) => {
+        const [point] = params as { dataIndex: number }[];
+        const night = nights[point?.dataIndex ?? -1];
+        if (!night) {
+          return '';
+        }
+        const stages = STAGES.filter((s) => night[s.key] !== null).map(
+          (s) => `${s.label} ${hoursMinutes(night[s.key])}`,
+        );
+        return [shortDate(night.date), ...(stages.length > 0 ? stages : ['nessun dato'])].join(
+          '<br>',
+        );
+      },
+    },
+    xAxis: {
+      type: 'category',
+      data: nights.map((n) => n.date),
+      axisLabel: { formatter: (date: string) => shortDate(date), color: withAlpha(NAVY, 0.6) },
+      axisLine: { lineStyle: { color: withAlpha(NAVY, 0.2) } },
+      axisTick: { show: false },
+    },
+    yAxis: {
+      type: 'value',
+      // ticks every two hours: ECharts' own decimal ticks would land between hours
+      interval: 7200,
+      axisLabel: {
+        formatter: (s: number) => `${Math.round(s / 3600)} h`,
+        color: withAlpha(NAVY, 0.6),
+      },
+      splitLine: { lineStyle: { color: withAlpha(NAVY, 0.06) } },
+    },
+    series: STAGES.map((stage) => ({
+      type: 'bar',
+      name: stage.label,
+      stack: 'sleep',
+      barCategoryGap: '30%',
+      itemStyle: { color: stage.colour },
+      data: nights.map((n) => n[stage.key]),
+    })),
+  };
+}
+
+/** Sleep stages per night, drawn with ECharts; the legend is plain HTML. */
 @Component({
   selector: 'app-sleep-bars',
+  imports: [Chart],
   template: `
-    <svg
-      [attr.viewBox]="'0 0 ' + width + ' ' + height"
-      class="h-auto w-full"
-      role="img"
-      [attr.aria-label]="ariaLabel()"
-    >
-      @for (night of bars(); track night.date) {
-        <g>
-          @for (seg of night.segments; track seg.label) {
-            <rect
-              [attr.x]="night.x"
-              [attr.y]="seg.y"
-              [attr.width]="night.width"
-              [attr.height]="seg.height"
-              [class]="seg.fill"
-            />
-          }
-        </g>
-      }
-    </svg>
+    <app-chart [option]="option()" [label]="ariaLabel()" height="12rem" />
     <ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-navy/60">
       @for (stage of stages; track stage.label) {
         <li class="flex items-center gap-1.5">
@@ -62,8 +92,6 @@ const STAGES = [
 export class SleepBars {
   readonly nights = input.required<readonly SleepNight[]>();
 
-  protected readonly width = WIDTH;
-  protected readonly height = HEIGHT;
   protected readonly stages = STAGES;
 
   /** Counts the nights with any stage measured, not the calendar days. */
@@ -72,24 +100,5 @@ export class SleepBars {
     return `Sonno per notte, ${count} ${count === 1 ? 'notte' : 'notti'}`;
   });
 
-  protected readonly bars = computed(() => {
-    const nights = this.nights();
-    const totals = nights.map((n) => STAGES.reduce((sum, s) => sum + (n[s.key] ?? 0), 0));
-    const longest = Math.max(0, ...totals);
-    const slot = nights.length > 0 ? WIDTH / nights.length : 0;
-    const barWidth = slot * BAR_SHARE;
-    return nights.map((night, i) => {
-      let top = HEIGHT;
-      const segments = STAGES.flatMap((stage) => {
-        const seconds = night[stage.key] ?? 0;
-        if (seconds <= 0 || longest === 0) {
-          return [];
-        }
-        const height = (seconds / longest) * HEIGHT;
-        top -= height;
-        return [{ label: stage.label, fill: stage.fill, y: top, height }];
-      });
-      return { date: night.date, x: i * slot + (slot - barWidth) / 2, width: barWidth, segments };
-    });
-  });
+  protected readonly option = computed(() => sleepOption(this.nights()));
 }

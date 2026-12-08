@@ -20,6 +20,7 @@ import {
 import {
   Dated,
   dayLabel,
+  hoursMinutes,
   localDate,
   Period,
   periodRange,
@@ -72,17 +73,6 @@ const STAGES = [
   { key: 'rem_s', label: 'REM', classes: 'bg-navy/70' },
   { key: 'awake_s', label: 'sveglio', classes: 'bg-coral' },
 ] as const;
-
-/** 27120 s -> "7h 32m"; under an hour "45m"; null -> "—". */
-export function hoursMinutes(seconds: number | null): string {
-  if (seconds === null) {
-    return '—';
-  }
-  const minutes = Math.round(seconds / 60);
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
-}
 
 /** Italian digits (11.482), or a dash when missing. */
 function num(value: number | null | undefined): string {

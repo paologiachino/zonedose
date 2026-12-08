@@ -1,9 +1,12 @@
 import { Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
-import { HrvTrend } from './hrv-trend';
-import { SleepBars } from './sleep-bars';
+import { ChartRenderer } from '../../shared/charts/chart-renderer';
+import { FakeChartRenderer } from '../../shared/charts/fake-chart-renderer';
+import { CORAL, NAVY } from '../../shared/charts/palette';
+import { HrvTrend, hrvOption } from './hrv-trend';
+import { SleepBars, sleepOption } from './sleep-bars';
 import { Sparkline } from './sparkline';
 
 function render<T>(component: Type<T>, inputs: Record<string, unknown>): HTMLElement {
@@ -29,56 +32,6 @@ describe('charts', () => {
     expect(el.querySelectorAll('path, polyline, circle')).toHaveLength(0);
   });
 
-  it('hrv trend shows the band and an accessible summary', () => {
-    const el = render(HrvTrend, {
-      values: [58, null, 62],
-      low: 52,
-      high: 68,
-      weeklyAvg: 60,
-    });
-    expect(el.querySelectorAll('rect')).toHaveLength(1);
-    expect(el.querySelector('svg')?.getAttribute('aria-label')).toBe('HRV notturno: da 58 a 62 ms');
-  });
-
-  it('hrv trend never draws a negative band height when low is above high', () => {
-    const el = render(HrvTrend, { values: [58, 62], low: 68, high: 52 });
-    const rect = el.querySelector('rect');
-    expect(rect).not.toBeNull();
-    expect(Number(rect?.getAttribute('height'))).toBeGreaterThan(0);
-  });
-
-  it('hrv trend has no band without a range and says so without data', () => {
-    const el = render(HrvTrend, { values: [null, null] });
-    expect(el.querySelectorAll('rect')).toHaveLength(0);
-    expect(el.querySelector('svg')?.getAttribute('aria-label')).toBe('HRV notturno: nessun dato');
-  });
-
-  it('sleep bars draw one bar per night and a legend', () => {
-    const el = render(SleepBars, {
-      nights: [
-        { date: '2026-12-01', deep_s: 3600, light_s: 14400, rem_s: 5400, awake_s: 600 },
-        { date: '2026-12-02', deep_s: null, light_s: null, rem_s: null, awake_s: null },
-      ],
-    });
-    expect(el.querySelectorAll('svg g')).toHaveLength(2);
-    expect(el.querySelectorAll('svg g')[0].querySelectorAll('rect')).toHaveLength(4);
-    expect(el.querySelectorAll('svg g')[1].querySelectorAll('rect')).toHaveLength(0);
-    expect(el.querySelectorAll('li')).toHaveLength(4);
-    expect(el.textContent).toContain('profondo');
-    expect(el.querySelector('svg')?.getAttribute('aria-label')).toBe('Sonno per notte, 1 notte');
-  });
-
-  it('sleep bars count only the nights with data in the label', () => {
-    const el = render(SleepBars, {
-      nights: [
-        { date: '2026-12-01', deep_s: 3600, light_s: null, rem_s: null, awake_s: null },
-        { date: '2026-12-02', deep_s: null, light_s: null, rem_s: null, awake_s: null },
-        { date: '2026-12-03', deep_s: null, light_s: 100, rem_s: null, awake_s: null },
-      ],
-    });
-    expect(el.querySelector('svg')?.getAttribute('aria-label')).toBe('Sonno per notte, 2 notti');
-  });
-
   it('sparkline keeps the last-point dot, with its radius, inside the viewBox', () => {
     const el = render(Sparkline, { values: [1, 5, 3, 9], label: 'x' });
     const dot = el.querySelector('circle');
@@ -99,11 +52,204 @@ describe('charts', () => {
   it('an isolated point is drawn as a zero-length segment', () => {
     const cases: [Type<unknown>, Record<string, unknown>][] = [
       [Sparkline, { values: [1, null, 3, null, 5], label: 'x' }],
-      [HrvTrend, { values: [50, null, 60, null, 55] }],
     ];
     for (const [Chart, inputs] of cases) {
       const d = render(Chart, inputs).querySelector('path[fill="none"]')?.getAttribute('d') ?? '';
       expect(d.match(/M(\S+ \S+)L\1(?=M|$)/g)).toHaveLength(3);
     }
+  });
+});
+
+/** The parts of an option these tests read. */
+interface HrvShape {
+  xAxis: { type: string; data: string[] };
+  yAxis: { min: number; max: number };
+  tooltip: { trigger: string; formatter: (params: unknown) => string };
+  series: {
+    type: string;
+    data: (number | null)[];
+    connectNulls: boolean;
+    showSymbol?: boolean;
+    showAllSymbol?: boolean;
+    lineStyle: { color: string };
+    areaStyle?: object;
+    markArea?: { data: [{ yAxis: number }, { yAxis: number }][] };
+    markLine?: { data: { yAxis: number }[]; lineStyle: { type: string } };
+  }[];
+}
+
+interface SleepShape {
+  xAxis: { type: string; data: string[] };
+  yAxis: { interval: number; axisLabel: { formatter: (seconds: number) => string } };
+  tooltip: { trigger: string; formatter: (params: unknown) => string };
+  series: {
+    type: string;
+    name: string;
+    stack: string;
+    data: (number | null)[];
+    itemStyle: { color: string };
+  }[];
+}
+
+const DATES = ['2026-12-01', '2026-12-02', '2026-12-03'];
+
+describe('hrvOption', () => {
+  const option = (
+    values: (number | null)[],
+    band: { low: number; high: number } | null,
+    avg: number | null,
+  ) => hrvOption(values, DATES, band, avg) as unknown as HrvShape;
+
+  it('draws a coral line over an area, one point per day, gaps kept', () => {
+    const o = option([58, null, 62], null, null);
+    const line = o.series[0];
+    expect(o.xAxis).toMatchObject({ type: 'category', data: DATES });
+    expect(line.type).toBe('line');
+    expect(line.data).toEqual([58, null, 62]);
+    expect(line.connectNulls).toBe(false);
+    expect(line.lineStyle.color).toBe(CORAL);
+    expect(line.areaStyle).toBeDefined();
+    // an isolated day is still visible as a dot, however many days are shown
+    expect(line.showSymbol).not.toBe(false);
+    expect(line.showAllSymbol).toBe(true);
+  });
+
+  it('shades the personal range as a band', () => {
+    expect(option([58, 62, 60], { low: 52, high: 68 }, null).series[0].markArea?.data).toEqual([
+      [{ yAxis: 52 }, { yAxis: 68 }],
+    ]);
+  });
+
+  it('swaps a range given upside down', () => {
+    expect(option([58, 62, 60], { low: 68, high: 52 }, null).series[0].markArea?.data).toEqual([
+      [{ yAxis: 52 }, { yAxis: 68 }],
+    ]);
+  });
+
+  it('has no band without a range and no average line without an average', () => {
+    const line = option([58, 62, 60], null, null).series[0];
+    expect(line.markArea).toBeUndefined();
+    expect(line.markLine).toBeUndefined();
+  });
+
+  it('draws the weekly average dashed', () => {
+    const markLine = option([58, 62, 60], null, 60).series[0].markLine;
+    expect(markLine?.data).toEqual([{ yAxis: 60 }]);
+    expect(markLine?.lineStyle.type).toBe('dashed');
+  });
+
+  it('keeps the band and the average inside the y range', () => {
+    const o = option([58, 62, 60], { low: 40, high: 70 }, 75);
+    expect(o.yAxis.min).toBeLessThanOrEqual(40);
+    expect(o.yAxis.max).toBeGreaterThanOrEqual(75);
+  });
+
+  it('names the day and the value in the tooltip, a dash when missing', () => {
+    const o = option([58, null, 62], null, null);
+    expect(o.tooltip.trigger).toBe('axis');
+    const day = o.tooltip.formatter([{ dataIndex: 2, value: 62 }]);
+    expect(day).toContain('3 dic');
+    expect(day).toContain('62 ms');
+    expect(o.tooltip.formatter([{ dataIndex: 1, value: null }])).toContain('—');
+  });
+});
+
+describe('sleepOption', () => {
+  const nights = [
+    { date: '2026-12-01', deep_s: 3600, light_s: 14400, rem_s: 5400, awake_s: 600 },
+    { date: '2026-12-02', deep_s: null, light_s: null, rem_s: null, awake_s: null },
+  ];
+  const option = () => sleepOption(nights) as unknown as SleepShape;
+
+  it('stacks deep, light, REM and awake in the theme colours', () => {
+    const series = option().series;
+    expect(series.map((s) => s.name)).toEqual(['profondo', 'leggero', 'REM', 'sveglio']);
+    expect(series.every((s) => s.type === 'bar' && s.stack === series[0].stack)).toBe(true);
+    expect(series.map((s) => s.itemStyle.color)).toEqual([
+      NAVY,
+      'rgba(20, 27, 45, 0.35)',
+      'rgba(20, 27, 45, 0.7)',
+      CORAL,
+    ]);
+  });
+
+  it('keeps one slot per night, empty nights included', () => {
+    const o = option();
+    expect(o.xAxis).toMatchObject({ type: 'category', data: ['2026-12-01', '2026-12-02'] });
+    expect(o.series[0].data).toEqual([3600, null]);
+    expect(o.series[3].data).toEqual([600, null]);
+  });
+
+  it('marks the y axis on whole hours only', () => {
+    const y = option().yAxis;
+    expect(y.interval % 3600).toBe(0);
+    expect(y.axisLabel.formatter(2 * y.interval)).toBe(`${(2 * y.interval) / 3600} h`);
+  });
+
+  it('names the night and each stage in the tooltip', () => {
+    const o = option();
+    expect(o.tooltip.trigger).toBe('axis');
+    const text = o.tooltip.formatter([{ dataIndex: 0 }]);
+    expect(text).toContain('1 dic');
+    expect(text).toContain('profondo 1h 0m');
+    expect(text).toContain('leggero 4h 0m');
+    expect(text).toContain('REM 1h 30m');
+    expect(text).toContain('sveglio 10m');
+    expect(o.tooltip.formatter([{ dataIndex: 1 }])).toContain('nessun dato');
+  });
+});
+
+describe('home charts on ECharts', () => {
+  let fake: FakeChartRenderer;
+
+  beforeEach(() => {
+    fake = new FakeChartRenderer();
+    TestBed.configureTestingModule({ providers: [{ provide: ChartRenderer, useValue: fake }] });
+  });
+
+  const label = (el: HTMLElement) => el.querySelector('[role="img"]')?.getAttribute('aria-label');
+
+  it('hrv trend keeps its accessible summary', () => {
+    const el = render(HrvTrend, {
+      values: [58, null, 62],
+      dates: DATES,
+      low: 52,
+      high: 68,
+      weeklyAvg: 60,
+    });
+    expect(label(el)).toBe('HRV notturno: da 58 a 62 ms');
+  });
+
+  it('hrv trend says when there is no data', () => {
+    const el = render(HrvTrend, { values: [null, null], dates: DATES.slice(0, 2) });
+    expect(label(el)).toBe('HRV notturno: nessun dato');
+  });
+
+  it('hrv trend draws its option', async () => {
+    const fixture = TestBed.createComponent(HrvTrend);
+    fixture.componentRef.setInput('values', [58, null, 62]);
+    fixture.componentRef.setInput('dates', DATES);
+    await fixture.whenStable();
+    expect((fake.options.at(-1) as unknown as HrvShape).series[0].data).toEqual([58, null, 62]);
+  });
+
+  it('sleep bars keep the legend and count only nights with data', () => {
+    const el = render(SleepBars, {
+      nights: [
+        { date: '2026-12-01', deep_s: 3600, light_s: null, rem_s: null, awake_s: null },
+        { date: '2026-12-02', deep_s: null, light_s: null, rem_s: null, awake_s: null },
+        { date: '2026-12-03', deep_s: null, light_s: 100, rem_s: null, awake_s: null },
+      ],
+    });
+    expect(el.querySelectorAll('li')).toHaveLength(4);
+    expect(el.textContent).toContain('profondo');
+    expect(label(el)).toBe('Sonno per notte, 2 notti');
+  });
+
+  it('sleep bars say one night in the singular', () => {
+    const el = render(SleepBars, {
+      nights: [{ date: '2026-12-01', deep_s: 3600, light_s: null, rem_s: null, awake_s: null }],
+    });
+    expect(label(el)).toBe('Sonno per notte, 1 notte');
   });
 });
