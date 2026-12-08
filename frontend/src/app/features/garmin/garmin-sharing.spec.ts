@@ -41,6 +41,8 @@ describe('GarminSharing', () => {
   afterEach(() => backend.verify());
 
   const el = () => fixture.nativeElement as HTMLElement;
+  const radio = (value: string) =>
+    el().querySelector<HTMLInputElement>(`input[type="radio"][value="${value}"]`)!;
   const button = (text: string) =>
     [...el().querySelectorAll('button')].find((b) => b.textContent?.includes(text));
 
@@ -63,6 +65,7 @@ describe('GarminSharing', () => {
     expect(el().textContent).toContain('Condivisione');
     expect(el().textContent).toContain('senza i primi e gli ultimi 200 metri');
     expect(el().textContent).toContain('Non vedranno mai la frequenza cardiaca');
+    expect(el().textContent).toContain('dinamiche di corsa');
     const box = el().querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     expect(box.checked).toBe(false);
     expect(button('Rendi pubbliche')).toBeUndefined();
@@ -103,11 +106,41 @@ describe('GarminSharing', () => {
     const priv = el().querySelector<HTMLInputElement>('input[type="radio"][value="private"]')!;
     priv.click();
     await settle();
+    // The consent is read again first: a preference never grants it by itself
+    backend.expectOne({ method: 'GET', url: '/api/garmin/sharing' }).flush(GIVEN);
+    await settle();
     const req = backend.expectOne({ method: 'PUT', url: '/api/garmin/sharing' });
     expect(req.request.body).toEqual({ consent: true, default_visibility: 'private' });
     req.flush({ ...GIVEN, default_visibility: 'private' });
     await settle();
-    expect(priv.checked).toBe(true);
+    expect(radio('private').checked).toBe(true);
+  });
+
+  it('puts the radio back when saving the preference fails', async () => {
+    await open(GIVEN);
+    radio('private').click();
+    await settle();
+    backend.expectOne({ method: 'GET', url: '/api/garmin/sharing' }).flush(GIVEN);
+    await settle();
+    backend
+      .expectOne({ method: 'PUT', url: '/api/garmin/sharing' })
+      .flush({ detail: 'Server error' }, { status: 500, statusText: 'Server Error' });
+    await settle();
+    expect(el().querySelector('[role="alert"]')).not.toBeNull();
+    expect(radio('public').checked).toBe(true);
+    expect(radio('private').checked).toBe(false);
+  });
+
+  it('never gives the consent again through the preference', async () => {
+    await open(GIVEN);
+    radio('private').click();
+    await settle();
+    // Withdrawn meanwhile, for example in another tab
+    backend.expectOne({ method: 'GET', url: '/api/garmin/sharing' }).flush(NONE);
+    await settle();
+    backend.expectNone({ method: 'PUT', url: '/api/garmin/sharing' });
+    expect(el().querySelector('[role="alert"]')?.textContent).toContain('ritirato');
+    expect(el().querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(false);
   });
 
   it('asks before publishing the past activities', async () => {

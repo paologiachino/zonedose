@@ -24,6 +24,11 @@ export class GarminSharing {
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly notice = signal<string | null>(null);
+  /**
+   * Bumped to draw the radios again from the stored choice: after a failed save
+   * the browser keeps the clicked radio, and the binding alone does not reset it.
+   */
+  protected readonly radios = signal(0);
 
   constructor() {
     void this.load();
@@ -45,9 +50,26 @@ export class GarminSharing {
     );
   }
 
+  /**
+   * Changes the visibility of new activities, never the consent: it is read
+   * again first, so a consent withdrawn meanwhile (another tab) is not given back
+   * by a click on a preference.
+   */
   protected async setDefault(visibility: Visibility): Promise<void> {
-    const choice = this.choice()!;
-    await this.save(choice.consented_at !== null, visibility, 'Preferenza salvata.');
+    await this.run(async () => {
+      const current = await this.api.sharing();
+      if (current.consented_at === null) {
+        this.show(current);
+        this.error.set(
+          'Il consenso è stato ritirato nel frattempo: per condividere, dallo di nuovo qui sotto.',
+        );
+        return;
+      }
+      this.show(await this.api.saveSharing(true, visibility));
+      this.notice.set('Preferenza salvata.');
+    });
+    // The stored choice, whatever the browser shows after a failure
+    this.radios.update((n) => n + 1);
   }
 
   protected async publishAll(): Promise<void> {
