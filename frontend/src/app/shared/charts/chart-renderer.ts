@@ -22,10 +22,18 @@ export interface ChartHandle {
 export class ChartRenderer {
   private core?: Promise<typeof import('./echarts-setup')>;
 
-  async render(element: HTMLElement, option: ChartOption): Promise<ChartHandle> {
+  /**
+   * Draws the option in the element. Charts given the same group move their
+   * pointers and tooltips together, matched by x value.
+   */
+  async render(element: HTMLElement, option: ChartOption, group?: string): Promise<ChartHandle> {
     const echarts = await this.load();
     const chart = echarts.init(element, undefined, { renderer: 'canvas' });
     chart.setOption(option);
+    if (group) {
+      chart.group = group;
+      echarts.connect(group);
+    }
     // The chart draws at the element's size: follow it when the page reflows
     const observer = new ResizeObserver(() => chart.resize());
     observer.observe(element);

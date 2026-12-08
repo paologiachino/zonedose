@@ -7,6 +7,8 @@ import { ChartHandle, ChartOption } from './chart-renderer';
 export class FakeChartRenderer {
   /** Every option drawn, last one last (first render and updates). */
   readonly options: ChartOption[] = [];
+  /** The group of each chart rendered, in order. */
+  readonly groups: (string | undefined)[] = [];
   /** Every action dispatched to a chart. */
   readonly actions: Record<string, unknown>[] = [];
   /** Charts rendered and not yet disposed. */
@@ -14,8 +16,9 @@ export class FakeChartRenderer {
 
   private readonly handlers = new Map<string, ((params: unknown) => void)[]>();
 
-  async render(_element: HTMLElement, option: ChartOption): Promise<ChartHandle> {
+  async render(_element: HTMLElement, option: ChartOption, group?: string): Promise<ChartHandle> {
     this.options.push(option);
+    this.groups.push(group);
     this.live++;
     return {
       setOption: (next) => this.options.push(next),
