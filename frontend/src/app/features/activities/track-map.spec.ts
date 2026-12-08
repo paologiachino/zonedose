@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 
-import { TrackMap, TrackMapHandle, TrackMapRenderer } from './track-map';
+import { TrackMap, TrackMapHandle, TrackMapRenderer, trackView } from './track-map';
 
 const COORDINATES: [number, number][] = [
   [7.68, 45.07],
@@ -70,5 +70,31 @@ describe('TrackMap', () => {
     renderer.resolve(renderer.handle);
     await new Promise((r) => setTimeout(r));
     expect(renderer.handle.remove).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('trackView', () => {
+  it('fits the extent of the track', () => {
+    expect(
+      trackView([
+        [7.7, 45.0],
+        [7.6, 45.1],
+        [7.65, 45.05],
+      ]),
+    ).toEqual({
+      bounds: [
+        [7.6, 45.0],
+        [7.7, 45.1],
+      ],
+    });
+  });
+
+  it('centres on a track of one point', () => {
+    expect(
+      trackView([
+        [7.68, 45.07],
+        [7.68, 45.07],
+      ]),
+    ).toEqual({ center: [7.68, 45.07] });
   });
 });
