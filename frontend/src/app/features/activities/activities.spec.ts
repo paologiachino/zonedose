@@ -584,6 +584,37 @@ describe('activities pages', () => {
     expect(page.querySelector('app-page-header h1')?.textContent).toContain('Attività');
   });
 
+  it('marks private activities with a lock', async () => {
+    const page = await openList([
+      activity(1, '2026-11-02T06:30:00Z', { visibility: 'private' }),
+      activity(2, '2026-11-01T06:30:00Z', { visibility: 'public' }),
+    ]);
+    const [privat, publik] = [...page.querySelectorAll('ul.divide-y > li')];
+    expect(privat.querySelector('[data-lock]')).not.toBeNull();
+    expect(privat.querySelector('.sr-only[data-lock]')?.textContent).toContain('Privata');
+    expect(publik.querySelector('[data-lock]')).toBeNull();
+  });
+
+  it('says when sharing is off, with a link to turn it on', async () => {
+    sharing = { consented_at: null, default_visibility: 'public' };
+    const page = await openList([activity(1, '2026-11-02T06:30:00Z')]);
+    expect(page.textContent).toContain('Condivisione disattivata: nessuno vede le tue attività.');
+    const link = [...page.querySelectorAll('a')].find((l) => l.textContent?.trim() === 'Attiva')!;
+    expect(link.getAttribute('href')).toBe('/garmin');
+  });
+
+  it('says nothing about sharing once it is on', async () => {
+    const page = await openList([activity(1, '2026-11-02T06:30:00Z')]);
+    expect(page.textContent).not.toContain('Condivisione disattivata');
+  });
+
+  it('keeps the list when the sharing choice cannot be read', async () => {
+    vi.mocked(TestBed.inject(GarminService).sharing).mockRejectedValue(new Error('unreachable'));
+    const page = await openList([activity(1, '2026-11-02T06:30:00Z')]);
+    expect(page.textContent).not.toContain('Condivisione disattivata');
+    expect(page.querySelectorAll('ul.divide-y > li')).toHaveLength(1);
+  });
+
   it('puts the visibility switch on the activity page', async () => {
     const page = await openDetail(1, detail(1), TRACK);
     const privat = [...page.querySelectorAll('button')].find(
