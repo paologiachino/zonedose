@@ -2,7 +2,7 @@
 
 Angular application with TypeScript and Tailwind CSS that talks to the Zonedose backend (Orchard Core, in `../src`) only through the API. It was built in the Sportlab repository and moved here, with its history, in phase 4 of the [migration plan](../docs/orchard-migration-plan.md); its first design is Sportlab's `docs/frontend-step-1.md`.
 
-Status: sign-in with Google, waiting pages for pending and disabled accounts, user administration for administrators, silent session renewal; the Garmin connection (personal API key, sync now), the activity list and each activity's GPS track on a map; the comparison of two activities (`/activities/compare?a=&b=`, from "Confronta con…" on an activity page, or by ticking two activities in the list; `/activities?compare=<id>` fixes one and a tick picks the other), with deltas, zones, power curve and overlaid charts computed in the browser (`features/activities/compare.ts`).
+Status: sign-in with Google, waiting pages for pending and disabled accounts, user administration for administrators, silent session renewal; the Garmin connection (personal API key, sync now), the activity list and each activity's GPS track on a map; the comparison of two activities (`/activities/compare?a=&b=`, from "Confronta con…" on an activity page, or by ticking two activities in the list; `/activities?compare=<id>` fixes one and a tick picks the other), with deltas, zones, power curve and overlaid charts computed in the browser (`features/activities/compare.ts`). Activity visibility: the consent to share on the Garmin page (`features/garmin/garmin-sharing.ts`, the explanation is version 1 of what people consent to), a Pubblica/Privata switch on each activity page, and a lock on private activities in the list.
 
 ## Requirements
 
@@ -52,7 +52,7 @@ src/testing/  test helpers: synthetic users and a fake session
 - Sign-in and onboarding (Google login, "pending approval" state).
 - Private dashboard (HRV, training readiness, VO2max, training status, FTP, endurance score, sleep, heart rate).
 - Activity list and search by sport type, with a detail view per sport.
-- Map with contour lines and different styles per sport (MapLibre GL). For now the track map is Leaflet with OpenStreetMap tiles (`features/activities/track-map.ts`): light, behind a service so the provider can change in one place. The tile server sees which area is displayed.
+- Map with contour lines and different styles per sport (MapLibre GL). The track map already uses MapLibre GL with OpenStreetMap raster tiles (`features/activities/track-map.ts`), loaded only when a map is shown and behind a service so the provider can change in one place. The tile server sees which area is displayed.
 - Cycling segments and comparison between activities.
 - Awards, achievements, badges and goals.
 - Profile and settings (Garmin key, Instagram and Komoot accounts, token for Claude).

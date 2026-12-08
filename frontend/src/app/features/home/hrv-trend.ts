@@ -1,119 +1,125 @@
 import { Component, computed, input } from '@angular/core';
 
-import { pointsPath, seriesPoints } from './sparkline';
-
-/** Drawing area of the chart, in its own units (it scales to the width). */
-const WIDTH = 400;
-const HEIGHT = 140;
-/** Keeps the 2.5px stroke inside the viewBox (the band and average still run edge to edge). */
-const MARGIN = 8;
+import { Chart } from '../../shared/charts/chart';
+import { ChartOption } from '../../shared/charts/chart-renderer';
+import { CORAL, NAVY, withAlpha } from '../../shared/charts/palette';
+import { shortDate } from './daily-summary';
 
 /**
- * Overnight HRV along the period, in plain SVG: a coral line over a light
- * area, the personal range as a soft band and the weekly average dashed.
- * The y range always includes the band and the average, so neither is clipped.
+ * Overnight HRV along the period: a coral line over a light area (a missing
+ * night stays a gap), the personal range as a soft band and the weekly
+ * average dashed. The y range always includes the band and the average, so
+ * neither is clipped.
  */
+export function hrvOption(
+  values: readonly (number | null)[],
+  dates: readonly string[],
+  band: { low: number; high: number } | null,
+  weeklyAvg: number | null,
+): ChartOption {
+  const range = band ? [Math.min(band.low, band.high), Math.max(band.low, band.high)] : null;
+  const extremes = [
+    ...values.filter((v): v is number => v !== null),
+    ...(range ?? []),
+    ...(weeklyAvg !== null ? [weeklyAvg] : []),
+  ];
+  // A little room above and below, on whole numbers (values are in ms)
+  const min = extremes.length > 0 ? Math.floor(Math.min(...extremes) - 2) : 0;
+  const max = extremes.length > 0 ? Math.ceil(Math.max(...extremes) + 2) : 1;
+  return {
+    animation: false,
+    grid: { left: 36, right: 8, top: 8, bottom: 24 },
+    tooltip: {
+      trigger: 'axis',
+      formatter: (params: unknown) => {
+        const [point] = params as { dataIndex: number; value: number | null }[];
+        const value = point?.value;
+        const day = dates[point?.dataIndex ?? -1];
+        const text = value === null || value === undefined ? '—' : `${value} ms`;
+        return day ? `${shortDate(day)}: ${text}` : text;
+      },
+    },
+    xAxis: {
+      type: 'category',
+      data: [...dates],
+      boundaryGap: false,
+      axisLabel: { formatter: (date: string) => shortDate(date), color: withAlpha(NAVY, 0.6) },
+      axisLine: { lineStyle: { color: withAlpha(NAVY, 0.2) } },
+      axisTick: { show: false },
+    },
+    yAxis: {
+      type: 'value',
+      min,
+      max,
+      axisLabel: { color: withAlpha(NAVY, 0.6) },
+      splitLine: { lineStyle: { color: withAlpha(NAVY, 0.06) } },
+    },
+    series: [
+      {
+        type: 'line',
+        data: [...values],
+        connectNulls: false,
+        symbol: 'circle',
+        // every day gets its dot even when 90 days crowd the axis: an isolated night stays visible
+        showAllSymbol: true,
+        symbolSize: 4,
+        lineStyle: { color: CORAL, width: 2.5 },
+        itemStyle: { color: CORAL },
+        areaStyle: { color: withAlpha(CORAL, 0.1) },
+        ...(range
+          ? {
+              markArea: {
+                silent: true,
+                itemStyle: { color: withAlpha(NAVY, 0.05) },
+                data: [[{ yAxis: range[0] }, { yAxis: range[1] }]],
+              },
+            }
+          : {}),
+        ...(weeklyAvg !== null
+          ? {
+              markLine: {
+                silent: true,
+                symbol: 'none',
+                label: { show: false },
+                lineStyle: { type: 'dashed', color: withAlpha(NAVY, 0.5), width: 1 },
+                data: [{ yAxis: weeklyAvg }],
+              },
+            }
+          : {}),
+      },
+    ],
+  };
+}
+
+/** Overnight HRV along the period, drawn with ECharts. */
 @Component({
   selector: 'app-hrv-trend',
-  template: `
-    <svg
-      [attr.viewBox]="'0 0 ' + width + ' ' + height"
-      class="h-auto w-full"
-      role="img"
-      [attr.aria-label]="ariaLabel()"
-    >
-      @if (chart(); as c) {
-        @if (c.band; as b) {
-          <rect
-            x="0"
-            [attr.y]="b.y"
-            [attr.width]="width"
-            [attr.height]="b.height"
-            class="fill-navy/5"
-          />
-        }
-        @if (c.avgY !== null) {
-          <line
-            x1="0"
-            [attr.x2]="width"
-            [attr.y1]="c.avgY"
-            [attr.y2]="c.avgY"
-            class="stroke-navy/50"
-            stroke-width="1"
-            stroke-dasharray="4 3"
-            vector-effect="non-scaling-stroke"
-          />
-        }
-        <path [attr.d]="c.area" class="fill-coral/10" />
-        <path
-          [attr.d]="c.line"
-          fill="none"
-          class="stroke-coral"
-          stroke-width="2.5"
-          stroke-linejoin="round"
-          stroke-linecap="round"
-        />
-      }
-    </svg>
-  `,
+  imports: [Chart],
+  template: `<app-chart [option]="option()" [label]="ariaLabel()" height="10rem" />`,
 })
 export class HrvTrend {
   readonly values = input.required<readonly (number | null)[]>();
+  /** The day of each value, to name it in the tooltip. */
+  readonly dates = input.required<readonly string[]>();
   readonly low = input<number | null>();
   readonly high = input<number | null>();
   readonly weeklyAvg = input<number | null>();
 
-  protected readonly width = WIDTH;
-  protected readonly height = HEIGHT;
-
-  private readonly present = computed(() => this.values().filter((v): v is number => v !== null));
-
   protected readonly ariaLabel = computed(() => {
-    const present = this.present();
+    const present = this.values().filter((v): v is number => v !== null);
     return present.length === 0
       ? 'HRV notturno: nessun dato'
       : `HRV notturno: da ${present[0]} a ${present.at(-1)} ms`;
   });
 
-  protected readonly chart = computed(() => {
-    const present = this.present();
-    if (present.length === 0) {
-      return null;
-    }
+  protected readonly option = computed(() => {
     const low = this.low() ?? null;
     const high = this.high() ?? null;
-    const avg = this.weeklyAvg() ?? null;
-    const hasBand = low !== null && high !== null;
-    const extremes = [...present, ...(hasBand ? [low, high] : []), ...(avg !== null ? [avg] : [])];
-    const min = Math.min(...extremes);
-    const max = Math.max(...extremes);
-    const yOf = (v: number) => seriesPoints([v], 0, HEIGHT, 0, MARGIN, min, max)[0]?.y ?? 0;
-
-    const points = seriesPoints(this.values(), WIDTH, HEIGHT, MARGIN, MARGIN, min, max);
-    // One closed shape per run of consecutive points, down to the bottom edge
-    const area: string[] = [];
-    let run: { x: number; y: number }[] = [];
-    for (const p of [...points, null]) {
-      if (p) {
-        run.push(p);
-        continue;
-      }
-      if (run.length > 1) {
-        const first = run[0];
-        const last = run[run.length - 1];
-        const top = run.map((q) => `L${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join('');
-        area.push(`M${first.x.toFixed(1)} ${HEIGHT}${top}L${last.x.toFixed(1)} ${HEIGHT}Z`);
-      }
-      run = [];
-    }
-
-    return {
-      line: pointsPath(points),
-      area: area.join(''),
-      band: hasBand
-        ? { y: Math.min(yOf(low), yOf(high)), height: Math.abs(yOf(low) - yOf(high)) }
-        : null,
-      avgY: avg !== null ? yOf(avg) : null,
-    };
+    return hrvOption(
+      this.values(),
+      this.dates(),
+      low !== null && high !== null ? { low, high } : null,
+      this.weeklyAvg() ?? null,
+    );
   });
 }

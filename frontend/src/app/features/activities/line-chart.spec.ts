@@ -1,7 +1,11 @@
 import { TestBed } from '@angular/core/testing';
+import { beforeEach } from 'vitest';
+
+import { ChartRenderer } from '../../shared/charts/chart-renderer';
+import { FakeChartRenderer } from '../../shared/charts/fake-chart-renderer';
 
 import { Axis, Series } from './format';
-import { LineChart } from './line-chart';
+import { LineChart, lineOption, selectionOnAxis } from './line-chart';
 
 const axis = (values: number[]): Axis => ({ values, label: 'km', format: (v) => `${v} km` });
 const series = (values: (number | null)[]): Series => ({
@@ -13,35 +17,220 @@ const series = (values: (number | null)[]): Series => ({
 });
 
 describe('LineChart', () => {
-  it('draws one line without a legend', async () => {
-    const fixture = TestBed.createComponent(LineChart);
-    fixture.componentRef.setInput('axis', axis([0, 1]));
-    fixture.componentRef.setInput('series', series([120, 140]));
-    await fixture.whenStable();
-    const el: HTMLElement = fixture.nativeElement;
-    expect(el.querySelectorAll('path').length).toBe(1);
-    expect(el.textContent).not.toContain('Giro');
+  let fake: FakeChartRenderer;
+
+  beforeEach(() => {
+    fake = new FakeChartRenderer();
+    TestBed.configureTestingModule({ providers: [{ provide: ChartRenderer, useValue: fake }] });
   });
 
-  it('draws a second line on a shared scale, with a legend', async () => {
+  async function render(inputs: Record<string, unknown>) {
     const fixture = TestBed.createComponent(LineChart);
-    fixture.componentRef.setInput('axis', axis([0, 1]));
-    fixture.componentRef.setInput('series', series([120, 140]));
-    fixture.componentRef.setInput('firstLabel', 'Giro di oggi');
-    fixture.componentRef.setInput('second', {
-      axis: axis([0, 2]),
-      series: series([100, 160]),
-      label: 'Giro di ieri',
-    });
+    for (const [name, value] of Object.entries(inputs)) {
+      fixture.componentRef.setInput(name, value);
+    }
+    const hovers: (number | null)[] = [];
+    fixture.componentInstance.hover.subscribe((h) => hovers.push(h));
     await fixture.whenStable();
-    const el: HTMLElement = fixture.nativeElement;
-    const paths = el.querySelectorAll('path');
-    expect(paths.length).toBe(2);
-    // The first line ends at x = 1 of 2: half the width
-    expect(paths[0].getAttribute('d')).toContain('L300.0');
-    expect(el.textContent).toContain('Giro di oggi');
-    expect(el.textContent).toContain('Giro di ieri');
-    expect(el.textContent).toContain('100 bpm');
-    expect(el.textContent).toContain('2 km');
+    return { fixture, hovers, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('keeps its title, range and label, without a legend', async () => {
+    const { el } = await render({ axis: axis([0, 1]), series: series([120, 140]) });
+    expect(el.querySelector('figcaption')?.textContent).toContain('Frequenza cardiaca');
+    expect(el.textContent).toContain('120 bpm');
+    expect(el.textContent).toContain('140 bpm');
+    expect(el.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(
+      "Frequenza cardiaca lungo l'attività",
+    );
+    expect(shape(fake.options.at(-1)).legend).toBeUndefined();
+  });
+
+  it('joins the group it is given', async () => {
+    await render({ axis: axis([0, 1]), series: series([120, 140]), group: 'activity-1' });
+    expect(fake.groups).toEqual(['activity-1']);
+  });
+
+  it('reports the hovered point once per point, and when the pointer leaves', async () => {
+    const { hovers } = await render({
+      axis: axis([0, 1, 2]),
+      series: series([120, 140, 130]),
+      indexes: [0, 5, 10],
+    });
+    fake.fire('updateAxisPointer', { axesInfo: [{ value: 0.9 }] });
+    fake.fire('updateAxisPointer', { axesInfo: [{ value: 1.1 }] });
+    fake.fire('updateAxisPointer', { axesInfo: [{ value: 2 }] });
+    fake.fire('globalout', {});
+    expect(hovers).toEqual([5, 10, null]);
+  });
+
+  it('shades the stretch selected on the profile', async () => {
+    const { fixture } = await render({
+      axis: axis([0, 1, 2]),
+      series: series([120, 140, 130]),
+      indexes: [0, 5, 10],
+    });
+    fixture.componentRef.setInput('selection', { from: 5, to: 10 });
+    await fixture.whenStable();
+    expect(shape(fake.options.at(-1)).series[0].markArea?.data).toEqual([
+      [{ xAxis: 1 }, { xAxis: 2 }],
+    ]);
+  });
+
+  it('overlays a second activity with its legend', async () => {
+    await render({
+      axis: axis([0, 1]),
+      series: series([120, 140]),
+      firstLabel: 'Giro di oggi',
+      second: { axis: axis([0, 2]), series: series([100, 160]), label: 'Giro di ieri' },
+    });
+    const o = shape(fake.options.at(-1));
+    expect(o.legend?.data).toEqual(['Giro di oggi', 'Giro di ieri']);
+    expect(o.series.map((s) => s.lineStyle.color)).toEqual(['#4f46e5', '#f97316']);
+  });
+});
+
+/** The parts of a line option the tests read. */
+interface LineShape {
+  xAxis: { type: string; min: number; max: number };
+  yAxis: { inverse?: boolean };
+  legend?: { data: string[] };
+  brush?: unknown;
+  tooltip: { trigger: string; formatter: (params: unknown) => string };
+  series: {
+    name?: string;
+    connectNulls: boolean;
+    data: [number, number | null][];
+    markArea?: { data: [{ xAxis: number }, { xAxis: number }][] };
+    lineStyle: { color: string };
+  }[];
+}
+
+const HR: Series = {
+  key: 'heart_rate',
+  label: 'Frequenza cardiaca',
+  values: [100, null, 120],
+  format: (v) => `${Math.round(v)} bpm`,
+  inverted: false,
+};
+const KM: Axis = { values: [0, 1, 2], label: 'km', format: (v) => `${v} km` };
+
+function shape(o: unknown): LineShape {
+  return o as LineShape;
+}
+
+describe('lineOption', () => {
+  it('draws one measure on a value x axis, gaps kept, nothing to select', () => {
+    const o = shape(lineOption(KM, HR, { colour: '#4f46e5' }));
+    expect(o.xAxis.type).toBe('value');
+    expect(o.xAxis.min).toBe(0);
+    expect(o.xAxis.max).toBe(2);
+    expect(o.series).toHaveLength(1);
+    expect(o.series[0].data).toEqual([
+      [0, 100],
+      [1, null],
+      [2, 120],
+    ]);
+    expect(o.series[0].connectNulls).toBe(false);
+    expect(o.series[0].lineStyle.color).toBe('#4f46e5');
+    expect(o.brush).toBeUndefined();
+    expect(o.legend).toBeUndefined();
+    expect(o.tooltip.trigger).toBe('axis');
+  });
+
+  it('uses the shared x scale it is given', () => {
+    const o = shape(lineOption(KM, HR, { colour: '#4f46e5', xRange: { min: 0, max: 5 } }));
+    expect(o.xAxis.max).toBe(5);
+  });
+
+  it('draws pace upside down', () => {
+    const pace: Series = { ...HR, key: 'pace', inverted: true };
+    expect(shape(lineOption(KM, pace, { colour: '#4f46e5' })).yAxis.inverse).toBe(true);
+    expect(shape(lineOption(KM, HR, { colour: '#4f46e5' })).yAxis.inverse).toBeFalsy();
+  });
+
+  it('shades the selected stretch', () => {
+    const o = shape(lineOption(KM, HR, { colour: '#4f46e5', selection: [1, 2] }));
+    expect(o.series[0].markArea?.data).toEqual([[{ xAxis: 1 }, { xAxis: 2 }]]);
+    expect(shape(lineOption(KM, HR, { colour: '#4f46e5' })).series[0].markArea).toBeUndefined();
+  });
+
+  it('formats the tooltip with "—" for a missing value', () => {
+    const o = shape(lineOption(KM, HR, { colour: '#4f46e5' }));
+    const text = o.tooltip.formatter([{ axisValue: 1, seriesIndex: 0, value: [1, null] }]);
+    expect(text).toContain('1 km');
+    expect(text).toContain('—');
+    expect(o.tooltip.formatter([{ axisValue: 2, seriesIndex: 0, value: [2, 120] }])).toContain(
+      '120 bpm',
+    );
+  });
+
+  it('overlays a second activity with a legend, nothing past its end', () => {
+    const o = shape(
+      lineOption(KM, HR, {
+        colour: '#4f46e5',
+        firstLabel: 'Giro di oggi',
+        second: {
+          axis: { ...KM, values: [0, 1] },
+          series: { ...HR, values: [90, 95] },
+          label: 'Giro di ieri',
+          colour: '#f97316',
+        },
+      }),
+    );
+    expect(o.legend?.data).toEqual(['Giro di oggi', 'Giro di ieri']);
+    expect(o.series.map((s) => s.name)).toEqual(['Giro di oggi', 'Giro di ieri']);
+    const inside = o.tooltip.formatter([
+      { axisValue: 1, seriesIndex: 0, value: [1, null] },
+      { axisValue: 1, seriesIndex: 1, value: [1, 95] },
+    ]);
+    expect(inside).toContain('Giro di ieri');
+    expect(inside).toContain('95 bpm');
+    // ECharts gives the shorter line its last point: past its end it is left out
+    const past = o.tooltip.formatter([
+      { axisValue: 2, seriesIndex: 0, value: [2, 120] },
+      { axisValue: 2, seriesIndex: 1, value: [1, 95] },
+    ]);
+    expect(past).toContain('120 bpm');
+    expect(past).not.toContain('Giro di ieri');
+  });
+});
+
+describe('lineOption comparison tooltip', () => {
+  it('shows both activities even when ECharts offers only the nearer line', () => {
+    const o = shape(
+      lineOption(
+        { ...KM, values: [0, 1, 2] },
+        { ...HR, values: [100, 110, 120] },
+        {
+          colour: '#4f46e5',
+          firstLabel: 'Giro di oggi',
+          second: {
+            axis: { ...KM, values: [0.05, 1.05, 1.95] },
+            series: { ...HR, values: [90, 95, 99] },
+            label: 'Giro di ieri',
+            colour: '#f97316',
+          },
+        },
+      ),
+    );
+    // The two lines are sampled apart: ECharts hands over just the closer one
+    const text = o.tooltip.formatter([{ axisValue: 1.05, seriesIndex: 1, value: [1.05, 95] }]);
+    expect(text).toContain('Giro di oggi: 110 bpm');
+    expect(text).toContain('Giro di ieri: 95 bpm');
+  });
+});
+
+describe('selectionOnAxis', () => {
+  const axis: Axis = { values: [0, 0.2, 0.4], label: 'km', format: (v) => `${v} km` };
+
+  it('maps a track range to the kept points inside it', () => {
+    expect(selectionOnAxis([0, 2, 4], axis, { from: 1, to: 4 })).toEqual([0.2, 0.4]);
+    expect(selectionOnAxis([0, 2, 4], axis, { from: 0, to: 4 })).toEqual([0, 0.4]);
+  });
+
+  it('has nothing to shade without a range or between two kept points', () => {
+    expect(selectionOnAxis([0, 2, 4], axis, null)).toBeNull();
+    expect(selectionOnAxis([0, 4], { ...axis, values: [0, 0.4] }, { from: 1, to: 3 })).toBeNull();
   });
 });

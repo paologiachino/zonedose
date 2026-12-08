@@ -9,13 +9,18 @@ import {
   formatPaceFromSpeed,
   formatSpan,
   formatSpeed,
+  effectColours,
+  HR_ZONE_COLOURS,
+  POWER_ZONE_COLOURS,
   sampleIndexes,
   trackCharts,
   trackLength,
   trainingEffectLabel,
+  zoneBarsOption,
   zones,
+  zonesLabel,
 } from './format';
-import { linePath } from './line-chart';
+import { elevationProfile } from './elevation';
 
 /** A synthetic track of four points, one every 10 s, about 33 m apart. */
 const TRACK: GarminTrack = {
@@ -130,25 +135,6 @@ describe('format', () => {
     expect(series.find((s) => s.key === 'cadence')!.format(85)).toBe('85 rpm');
   });
 
-  it('draws a line with a new segment after each gap, pace upside down', () => {
-    const xs = [0, 1, 2, 3];
-    const bounds = { min: 0, max: 10 };
-    expect(linePath(xs, { values: [0, 10, null, 5], inverted: false }, bounds)).toBe(
-      'M0.0 136.0L200.0 4.0M600.0 70.0',
-    );
-    expect(linePath(xs, { values: [0, null, null, 10], inverted: true }, bounds)).toBe(
-      'M0.0 4.0M600.0 136.0',
-    );
-    expect(linePath(xs, { values: [null], inverted: false }, null)).toBe('');
-  });
-
-  it('leaves room on the right when the x range is wider than the line', () => {
-    const bounds = { min: 0, max: 10 };
-    expect(linePath([0, 1], { values: [0, 10], inverted: false }, bounds, { min: 0, max: 2 })).toBe(
-      'M0.0 136.0L300.0 4.0',
-    );
-  });
-
   it('turns the chosen period into dates counted back from today', () => {
     const today = new Date(2026, 11, 7);
     const none = { q: '', sport: '' as const, type: '', period: '' as const, from: '', to: '' };
@@ -163,5 +149,88 @@ describe('format', () => {
     expect(
       toFilter({ ...none, period: 'custom', from: '2026-03-01', to: '2026-03-31' }, today),
     ).toEqual({ from: '2026-03-01', to: '2026-03-31' });
+  });
+});
+
+/** The parts of a zone bars option the tests read. */
+interface ZoneBarsShape {
+  yAxis: { data: string[]; inverse: boolean };
+  series: {
+    data: { value: number; itemStyle: { color: string }; label: { formatter: string } }[];
+  }[];
+}
+
+describe('zone bars', () => {
+  it('builds horizontal zone bars, Z1 on top, one colour per zone', () => {
+    const o = zoneBarsOption(
+      [
+        { zone: 1, seconds: 600, percent: 20 },
+        { zone: 2, seconds: 2400, percent: 80 },
+      ],
+      HR_ZONE_COLOURS,
+    ) as unknown as ZoneBarsShape;
+    expect(o.yAxis.data).toEqual(['Z1', 'Z2']);
+    expect(o.yAxis.inverse).toBe(true);
+    const bars = o.series[0].data;
+    expect(bars.map((d) => d.value)).toEqual([20, 80]);
+    expect(bars.map((d) => d.itemStyle.color)).toEqual(['#C0C0C0', '#66B2FF']);
+    expect(bars.map((d) => d.label.formatter)).toEqual(['10:00 · 20%', '40:00 · 80%']);
+  });
+
+  it('has the agreed colours', () => {
+    expect(HR_ZONE_COLOURS).toEqual(['#C0C0C0', '#66B2FF', '#00CC00', '#FF9933', '#CC0000']);
+    expect(POWER_ZONE_COLOURS).toEqual([
+      '#C0C0C0',
+      '#66B2FF',
+      '#00CC00',
+      '#FFCC33',
+      '#FF9933',
+      '#CC0000',
+      '#B266FF',
+    ]);
+  });
+
+  it('describes the zones for screen readers', () => {
+    expect(
+      zonesLabel('Frequenza cardiaca', [
+        { zone: 3, seconds: 1200, percent: 40 },
+        { zone: 4, seconds: 60, percent: 2 },
+      ]),
+    ).toBe('Frequenza cardiaca: Z3 20:00 · 40%, Z4 1:00 · 2%');
+  });
+});
+
+describe('trackCharts indexes', () => {
+  it('samples the charts on the same points as the elevation profile', () => {
+    const range = Array.from({ length: 1000 }, (_, i) => i);
+    const t: GarminTrack = {
+      ...TRACK,
+      coordinates: range.map((i) => [7.68 + i * 0.0001, 45.07] as [number, number]),
+      seconds: range,
+      altitude_m: range.map((i) => i),
+      heart_rate: range.map(() => 140),
+      distance_m: range.map((i) => i * 10),
+      speed_mps: range.map(() => 3),
+      power_w: range.map(() => null),
+      cadence_rpm: range.map(() => null),
+    };
+    expect(trackCharts(t, 'running').indexes).toEqual(elevationProfile(t)!.indexes);
+  });
+});
+
+describe('effectColours', () => {
+  it('colours each benefit, with readable text', () => {
+    expect(effectColours('TEMPO')).toEqual({ background: '#E0A030', text: '#141b2d' });
+    expect(effectColours('BASE')).toEqual({ background: '#66B2FF', text: '#141b2d' });
+    expect(effectColours('VO2MAX')).toEqual({ background: '#CC0000', text: '#ffffff' });
+    // White on this violet is about 3:1: too faint, so navy text
+    expect(effectColours('SPEED')).toEqual({ background: '#B266FF', text: '#141b2d' });
+    expect(effectColours('ANAEROBIC_CAPACITY').background).toBe('#B266FF');
+  });
+
+  it('falls back to a neutral colour for no benefit and unknown labels', () => {
+    expect(effectColours('NO_BENEFIT')).toEqual({ background: '#475569', text: '#ffffff' });
+    expect(effectColours('SOMETHING_NEW')).toEqual({ background: '#475569', text: '#ffffff' });
+    expect(effectColours(null)).toEqual({ background: '#475569', text: '#ffffff' });
   });
 });

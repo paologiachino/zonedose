@@ -123,4 +123,26 @@ public sealed class GarminActivityMigrations(ShellSettings shellSettings) : Data
         await cmd.ExecuteNonQueryAsync();
         return 3;
     }
+
+    /// <summary>
+    /// Who may see each activity (decision 0004): private until its owner
+    /// consents to share, so every existing activity starts private.
+    /// <c>visibility_chosen_at</c> is set when the owner picks the visibility of
+    /// that one activity (null: it came from the default), so "publish all"
+    /// leaves a ride hidden by hand alone. Later audiences widen the check.
+    /// </summary>
+    public async Task<int> UpdateFrom3Async()
+    {
+        var table = GarminActivityTable.Name(shellSettings);
+        await using var conn = new NpgsqlConnection(shellSettings["ConnectionString"]);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand($"""
+            ALTER TABLE {table}
+                ADD COLUMN visibility text NOT NULL DEFAULT 'private'
+                    CHECK (visibility IN ('private', 'public')),
+                ADD COLUMN visibility_chosen_at timestamptz;
+            """, conn);
+        await cmd.ExecuteNonQueryAsync();
+        return 4;
+    }
 }

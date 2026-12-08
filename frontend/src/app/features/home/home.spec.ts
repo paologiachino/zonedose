@@ -4,6 +4,8 @@ import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { provideFakeSession, USERS } from '../../../testing/fake-session';
+import { ChartRenderer } from '../../shared/charts/chart-renderer';
+import { FakeChartRenderer } from '../../shared/charts/fake-chart-renderer';
 import { GarminState, GarminStatusStore } from '../garmin/garmin-status.store';
 import { GarminActivity, GarminDaily, GarminService } from '../garmin/garmin.service';
 import { greeting, Home } from './home';
@@ -88,6 +90,7 @@ function activity(id: number, values: Partial<GarminActivity> = {}): GarminActiv
     start_lat: null,
     start_lon: null,
     has_track: false,
+    visibility: 'private',
     ...values,
   };
 }
@@ -134,6 +137,7 @@ describe('Home', () => {
         provideRouter([]),
         { provide: GarminService, useValue: api },
         { provide: GarminStatusStore, useValue: { state, load: vi.fn() } },
+        { provide: ChartRenderer, useValue: new FakeChartRenderer() },
       ],
     });
   });

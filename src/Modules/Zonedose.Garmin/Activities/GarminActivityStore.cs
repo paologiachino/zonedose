@@ -3,6 +3,7 @@ using Npgsql;
 using NpgsqlTypes;
 using OrchardCore.Environment.Shell;
 using Zonedose.Garmin.Api;
+using Zonedose.Garmin.Sharing;
 using Zonedose.Garmin.Tracks;
 
 namespace Zonedose.Garmin.Activities;
@@ -21,7 +22,8 @@ public sealed record StoredActivity(
     double? Calories,
     double? StartLatitude,
     double? StartLongitude,
-    bool HasTrack);
+    bool HasTrack,
+    string Visibility);
 
 /// <summary>
 /// What a list is narrowed to; null means no condition. <c>Types</c> are Garmin
@@ -42,6 +44,7 @@ public sealed class GarminActivityStore : IAsyncDisposable
     private readonly NpgsqlDataSource _dataSource;
     private readonly string _table;
     private readonly string _tracks;
+    private readonly string _sharing;
 
     /// <summary>Two tracks follow the same route when their starts and their ends are this close...</summary>
     public const double SameRouteEndsMeters = 200;
@@ -54,6 +57,7 @@ public sealed class GarminActivityStore : IAsyncDisposable
         _dataSource = NpgsqlDataSource.Create(shellSettings["ConnectionString"]!);
         _table = GarminActivityTable.Name(shellSettings);
         _tracks = GarminTrackTable.Name(shellSettings);
+        _sharing = GarminSharingTable.Name(shellSettings);
     }
 
     /// <summary>The local start time of the user's latest activity, where an incremental sync resumes.</summary>
@@ -76,6 +80,8 @@ public sealed class GarminActivityStore : IAsyncDisposable
     /// how many changed. An unchanged row is left alone. When the start, duration
     /// or distance changed, the recording itself was edited, so the track is
     /// marked to be fetched again (the old one is served until then).
+    /// A new activity gets the user's default visibility while their consent is
+    /// active, private otherwise; an update never touches the visibility.
     /// </summary>
     public async Task<(int Added, int Updated)> UpsertAsync(string userId, IReadOnlyList<GarminActivity> activities, DateTimeOffset now, CancellationToken ct)
     {
@@ -94,8 +100,10 @@ public sealed class GarminActivityStore : IAsyncDisposable
             await using var cmd = new NpgsqlCommand($"""
                 INSERT INTO {_table} (user_id, activity_id, name, type_key, start_time, start_time_local,
                     duration_s, distance_m, elevation_gain_m, average_hr, max_hr, calories,
-                    start_lat, start_lon, summary, synced_at)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+                    start_lat, start_lon, summary, synced_at, visibility)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
+                    coalesce((SELECT default_visibility FROM {_sharing}
+                              WHERE user_id = $1 AND consented_at IS NOT NULL AND consent_version = $17), 'private'))
                 ON CONFLICT (user_id, activity_id) DO UPDATE SET
                     name = EXCLUDED.name, type_key = EXCLUDED.type_key, start_time = EXCLUDED.start_time,
                     start_time_local = EXCLUDED.start_time_local, duration_s = EXCLUDED.duration_s,
@@ -124,6 +132,7 @@ public sealed class GarminActivityStore : IAsyncDisposable
             }
             cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Jsonb, Value = a.Summary.GetRawText() });
             cmd.Parameters.AddWithValue(now);
+            cmd.Parameters.AddWithValue(GarminVisibility.ConsentVersion);
             switch (await cmd.ExecuteScalarAsync(ct))
             {
                 case true:
@@ -159,7 +168,7 @@ public sealed class GarminActivityStore : IAsyncDisposable
 
     private const string Columns = """
         activity_id, name, type_key, start_time, duration_s, distance_m, elevation_gain_m,
-        average_hr, max_hr, calories, start_lat, start_lon, track_status = 'stored'
+        average_hr, max_hr, calories, start_lat, start_lon, track_status = 'stored', visibility
         """;
 
     /// <summary>The user's activities, newest first, started before <paramref name="before"/> if given.</summary>
@@ -215,7 +224,7 @@ public sealed class GarminActivityStore : IAsyncDisposable
         {
             if (await r.ReadAsync(ct))
             {
-                using var summary = JsonDocument.Parse(r.GetString(13));
+                using var summary = JsonDocument.Parse(r.GetString(14));
                 found = (Read(r), summary.RootElement.Clone());
             }
         }
@@ -287,7 +296,7 @@ public sealed class GarminActivityStore : IAsyncDisposable
         {
             while (await r.ReadAsync(ct))
             {
-                list.Add(new SimilarActivity(Read(r), r.GetBoolean(13)));
+                list.Add(new SimilarActivity(Read(r), r.GetBoolean(14)));
             }
         }
         await tx.CommitAsync(ct);
@@ -318,6 +327,78 @@ public sealed class GarminActivityStore : IAsyncDisposable
     /// <summary>The day the activity started where it took place (UTC if Garmin gave no local time).</summary>
     private const string LocalDate = "coalesce(start_time_local, start_time AT TIME ZONE 'UTC')::date";
 
+    /// <summary>
+    /// Sets the visibility the owner chose for one activity, and when; false if
+    /// the user has no activity with that id.
+    /// </summary>
+    public async Task<bool> SetVisibilityAsync(string userId, long activityId, string visibility, DateTimeOffset now, CancellationToken ct)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await RowSecurity.SetUserAsync(conn, userId, ct);
+        await using var cmd = new NpgsqlCommand(
+            $"UPDATE {_table} SET visibility = $3, visibility_chosen_at = $4 WHERE user_id = $1 AND activity_id = $2", conn, tx);
+        cmd.Parameters.AddWithValue(userId);
+        cmd.Parameters.AddWithValue(activityId);
+        cmd.Parameters.AddWithValue(visibility);
+        cmd.Parameters.AddWithValue(now);
+        var changed = await cmd.ExecuteNonQueryAsync(ct);
+        await tx.CommitAsync(ct);
+        return changed == 1;
+    }
+
+    /// <summary>
+    /// Makes public every activity of the user whose visibility came from the
+    /// default, leaving alone those the user chose by hand; returns how many
+    /// changed. The caller checks the consent first.
+    /// </summary>
+    public async Task<int> PublishUnchosenAsync(string userId, CancellationToken ct)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await RowSecurity.SetUserAsync(conn, userId, ct);
+        await using var cmd = new NpgsqlCommand($"""
+            UPDATE {_table} SET visibility = 'public'
+            WHERE user_id = $1 AND visibility = 'private' AND visibility_chosen_at IS NULL
+            """, conn, tx);
+        cmd.Parameters.AddWithValue(userId);
+        var changed = await cmd.ExecuteNonQueryAsync(ct);
+        await tx.CommitAsync(ct);
+        return changed;
+    }
+
+    /// <summary>
+    /// Whether other people may see an activity (decision 0004), over an activity
+    /// <c>a</c> LEFT JOINed to its owner's sharing row <c>s</c> on user_id: public,
+    /// and a consent given to the current version, which the query passes as
+    /// <paramref name="versionParameter"/> (<see cref="GarminVisibility.ConsentVersion"/>).
+    /// The one place the rule is written: the cross-user reads of later steps reuse it.
+    /// </summary>
+    private static string EffectivelyPublic(string versionParameter) =>
+        $"a.visibility = 'public' AND s.consented_at IS NOT NULL AND s.consent_version = {versionParameter}";
+
+    /// <summary>
+    /// Whether the user's activity is visible to other people now. Read with the
+    /// owner's own RLS transaction: no other user's row is involved.
+    /// </summary>
+    public async Task<bool> SharedWithOthersAsync(string userId, long activityId, CancellationToken ct)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await RowSecurity.SetUserAsync(conn, userId, ct);
+        await using var cmd = new NpgsqlCommand($"""
+            SELECT coalesce(bool_or({EffectivelyPublic("$3")}), false)
+            FROM {_table} a LEFT JOIN {_sharing} s ON s.user_id = a.user_id
+            WHERE a.user_id = $1 AND a.activity_id = $2
+            """, conn, tx);
+        cmd.Parameters.AddWithValue(userId);
+        cmd.Parameters.AddWithValue(activityId);
+        cmd.Parameters.AddWithValue(GarminVisibility.ConsentVersion);
+        var shared = (bool)(await cmd.ExecuteScalarAsync(ct))!;
+        await tx.CommitAsync(ct);
+        return shared;
+    }
+
     /// <summary>The search text matched literally: % and _ are not wildcards (ILIKE's escape is a backslash).</summary>
     private static string EscapeLike(string text) =>
         text.Replace(@"\", @"\\", StringComparison.Ordinal).Replace("%", @"\%", StringComparison.Ordinal).Replace("_", @"\_", StringComparison.Ordinal);
@@ -325,7 +406,7 @@ public sealed class GarminActivityStore : IAsyncDisposable
     private static StoredActivity Read(NpgsqlDataReader r) => new(
         r.GetInt64(0), Text(r, 1), Text(r, 2), r.GetFieldValue<DateTimeOffset>(3),
         Number(r, 4), Number(r, 5), Number(r, 6), Number(r, 7), Number(r, 8), Number(r, 9), Number(r, 10), Number(r, 11),
-        !r.IsDBNull(12) && r.GetBoolean(12));
+        !r.IsDBNull(12) && r.GetBoolean(12), r.GetString(13));
 
     private static string? Text(NpgsqlDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
 

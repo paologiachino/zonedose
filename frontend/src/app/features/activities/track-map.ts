@@ -2,82 +2,409 @@ import {
   afterNextRender,
   Component,
   DestroyRef,
+  effect,
   ElementRef,
   inject,
   Injectable,
   input,
+  signal,
   viewChild,
 } from '@angular/core';
 
+// Types only: MapLibre itself is loaded on demand
+import type { GeoJSONSource } from 'maplibre-gl';
+
+import type { TrackRange } from './elevation';
+
+/** A flat map, or the track on the terrain with the camera tilted. */
+export type TrackMapMode = '2d' | '3d';
+
+/** What the page keeps of a drawn map, and what it can change on it afterwards. */
+export interface TrackMapHandle {
+  /** Switches between the flat map and the terrain. */
+  setMode(mode: TrackMapMode): void;
+  /** Draws a stretch of the track over it, or removes it (null). */
+  highlight(range: TrackRange | null): void;
+  /** Marks a point of the track, or removes the mark (null). */
+  position(index: number | null): void;
+  /** Removes the map and frees what it holds. */
+  remove(): void;
+}
+
+// Map tiles. Each tile server sees which area is displayed.
+// OpenStreetMap's raster tiles: free for light use, with the attribution shown.
+const BASE_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const BASE_MAX_ZOOM = 19;
+const BASE_ATTRIBUTION =
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+// AWS Open Data Terrain Tiles (Terrarium encoding): free, no key. Fetched only
+// once the 3D view is asked for.
+const TERRAIN_TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+const TERRAIN_MAX_ZOOM = 15;
+const TERRAIN_ATTRIBUTION =
+  'Terrain: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen and its sources</a>';
+/** How far the camera tilts in 3D, in degrees. */
+const TERRAIN_PITCH = 60;
+
+/**
+ * MapLibre runs a web worker from its own file, which it looks for next to its
+ * module: once bundled it is not there. Its code comes into the map's lazy chunk
+ * as text and runs from a Blob, which needs no server MIME type for .mjs files
+ * and changes with the bundle's hash, so no stale worker survives an upgrade.
+ */
+let workerUrl: string | undefined;
+async function maplibreWorkerUrl(): Promise<string> {
+  if (!workerUrl) {
+    const { default: source } = await import('maplibre-gl/dist/maplibre-gl-worker.mjs', {
+      with: { loader: 'text' },
+    });
+    workerUrl = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+  }
+  return workerUrl;
+}
+
+const ROUTE_COLOR = '#4f46e5';
+const START_COLOR = '#16a34a';
+const FINISH_COLOR = '#dc2626';
+/** The stretch selected on the elevation profile: the comparison colour. */
+const HIGHLIGHT_COLOR = '#f97316';
+const EMPTY = { type: 'FeatureCollection' as const, features: [] };
+const FIT_PADDING = 16;
+/** Zoom for a track of one point, which has no extent to fit. */
+const POINT_ZOOM = 15;
+
+/** Where the camera goes to show the whole track. */
+export type TrackView =
+  { bounds: [[number, number], [number, number]] } | { center: [number, number] };
+
+/** The track's extent, or its only point when it has none. */
+export function trackView(coordinates: readonly [number, number][]): TrackView {
+  const lons = coordinates.map(([lon]) => lon);
+  const lats = coordinates.map(([, lat]) => lat);
+  const [west, east] = [Math.min(...lons), Math.max(...lons)];
+  const [south, north] = [Math.min(...lats), Math.max(...lats)];
+  if (west === east && south === north) {
+    return { center: [west, south] };
+  }
+  return {
+    bounds: [
+      [west, south],
+      [east, north],
+    ],
+  };
+}
+
 /**
  * Draws a track on a map. Behind a service so the pages can be tested without
- * a real map (jsdom has no layout), and so the map provider can change in one place.
+ * a real map (jsdom has no layout nor WebGL), and so the map provider can change in one place.
  */
 @Injectable({ providedIn: 'root' })
 export class TrackMapRenderer {
-  /** Draws the track in the element; returns what removes the map. */
+  /** Draws the track in the element; null when the browser cannot show the map. */
   async render(
     element: HTMLElement,
     coordinates: readonly [number, number][],
-  ): Promise<() => void> {
-    // Leaflet is loaded only when a map is shown, so other pages stay light
-    const module = await import('leaflet');
-    // Leaflet is a CommonJS package: depending on the bundler it comes as the
-    // module itself or as its default export
-    const L = (module as unknown as { default?: typeof module }).default ?? module;
-    const latLngs = coordinates.map(([lon, lat]) => L.latLng(lat, lon));
-    const map = L.map(element, { scrollWheelZoom: false });
-    // OpenStreetMap's tiles: free for light use, with the attribution shown.
-    // The tile server sees which area is displayed.
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    }).addTo(map);
-    const line = L.polyline(latLngs, { color: '#4f46e5', weight: 4 }).addTo(map);
-    // Circles rather than markers: no image files to ship
-    L.circleMarker(latLngs[0], { radius: 6, color: '#16a34a', fillOpacity: 1 })
-      .bindTooltip('Partenza')
-      .addTo(map);
-    L.circleMarker(latLngs[latLngs.length - 1], { radius: 6, color: '#dc2626', fillOpacity: 1 })
-      .bindTooltip('Arrivo')
-      .addTo(map);
-    map.fitBounds(line.getBounds(), { padding: [16, 16] });
-    return () => map.remove();
+  ): Promise<TrackMapHandle | null> {
+    // MapLibre is loaded only when a map is shown, so other pages stay light
+    const [maplibre, worker] = await Promise.all([import('maplibre-gl'), maplibreWorkerUrl()]);
+    maplibre.setWorkerUrl(worker);
+    const view = trackView(coordinates);
+    const ends = {
+      type: 'FeatureCollection' as const,
+      features: [
+        { label: 'Partenza', color: START_COLOR, at: coordinates[0] },
+        { label: 'Arrivo', color: FINISH_COLOR, at: coordinates[coordinates.length - 1] },
+      ].map(({ label, color, at }) => ({
+        type: 'Feature' as const,
+        properties: { label, color },
+        geometry: { type: 'Point' as const, coordinates: [...at] },
+      })),
+    };
+    let map: InstanceType<typeof maplibre.Map>;
+    try {
+      map = new maplibre.Map({
+        container: element,
+        scrollZoom: false,
+        // Never collapsed to an "i" button: the OpenStreetMap credit stays visible
+        attributionControl: { compact: false },
+        ...('bounds' in view
+          ? { bounds: view.bounds, fitBoundsOptions: { padding: FIT_PADDING } }
+          : { center: view.center, zoom: POINT_ZOOM }),
+        style: {
+          version: 8,
+          sources: {
+            base: {
+              type: 'raster',
+              tiles: [BASE_TILES],
+              tileSize: 256,
+              maxzoom: BASE_MAX_ZOOM,
+              attribution: BASE_ATTRIBUTION,
+            },
+            route: {
+              type: 'geojson',
+              data: {
+                type: 'Feature',
+                properties: {},
+                geometry: { type: 'LineString', coordinates: coordinates.map((c) => [...c]) },
+              },
+            },
+            ends: { type: 'geojson', data: ends },
+            // Filled by highlight() and position(); empty until then
+            stretch: { type: 'geojson', data: EMPTY },
+            point: { type: 'geojson', data: EMPTY },
+          },
+          layers: [
+            { id: 'base', type: 'raster', source: 'base' },
+            {
+              id: 'route',
+              type: 'line',
+              source: 'route',
+              layout: { 'line-join': 'round', 'line-cap': 'round' },
+              paint: { 'line-color': ROUTE_COLOR, 'line-width': 4 },
+            },
+            {
+              id: 'stretch',
+              type: 'line',
+              source: 'stretch',
+              layout: { 'line-join': 'round', 'line-cap': 'round' },
+              paint: { 'line-color': HIGHLIGHT_COLOR, 'line-width': 6, 'line-opacity': 0.9 },
+            },
+            // Circles rather than markers: no image files to ship
+            {
+              id: 'ends',
+              type: 'circle',
+              source: 'ends',
+              paint: {
+                'circle-radius': 6,
+                'circle-color': ['get', 'color'],
+                'circle-stroke-color': '#ffffff',
+                'circle-stroke-width': 2,
+              },
+            },
+            {
+              id: 'point',
+              type: 'circle',
+              source: 'point',
+              paint: {
+                'circle-radius': 5,
+                'circle-color': '#ffffff',
+                'circle-stroke-color': '#0f172a',
+                'circle-stroke-width': 2,
+              },
+            },
+          ],
+        },
+      });
+    } catch (error) {
+      // No WebGL in this browser: MapLibre cannot create its context
+      console.error('The track map cannot be created', error);
+      return null;
+    }
+    // A tooltip on the start and finish circles
+    const tooltip = new maplibre.Popup({ closeButton: false, closeOnClick: false, offset: 10 });
+    map.on('mouseenter', 'ends', (event) => {
+      const feature = event.features?.[0];
+      if (feature?.geometry.type !== 'Point') {
+        return;
+      }
+      map.getCanvas().style.cursor = 'default';
+      tooltip
+        .setLngLat(feature.geometry.coordinates as [number, number])
+        .setText(String(feature.properties['label']))
+        .addTo(map);
+    });
+    map.on('mouseleave', 'ends', () => tooltip.remove());
+    // Zoom buttons and a compass, which also brings a rotated map back to north
+    map.addControl(new maplibre.NavigationControl({ visualizePitch: true }), 'top-right');
+
+    // The stretch and the point: what was asked last, applied once the map has
+    // loaded (setData needs the sources); the camera keeps the user's view.
+    // A flag rather than isStyleLoaded(), which is false while tiles load.
+    type Data = Parameters<GeoJSONSource['setData']>[0];
+    let loaded = false;
+    let stretch: Data = EMPTY;
+    let point: Data = EMPTY;
+    const apply = () => {
+      if (!loaded) {
+        return;
+      }
+      (map.getSource('stretch') as GeoJSONSource | undefined)?.setData(stretch);
+      (map.getSource('point') as GeoJSONSource | undefined)?.setData(point);
+    };
+
+    // 2D or 3D: the last mode asked, applied once the map has loaded
+    let mode: TrackMapMode = '2d';
+    // The whole track in view, flat or tilted, north up
+    const showWholeTrack = (pitch: number) =>
+      'bounds' in view
+        ? map.fitBounds(view.bounds, { padding: FIT_PADDING, pitch, bearing: 0 })
+        : map.easeTo({ center: view.center, zoom: POINT_ZOOM, pitch, bearing: 0 });
+    const applyMode = () => {
+      if (!loaded) {
+        return;
+      }
+      if (mode === '3d') {
+        if (!map.getSource('terrain')) {
+          // Added on the first switch only, so the flat map fetches no elevation
+          // tile. Two sources, as MapLibre recommends: terrain and hillshade
+          // read the same tiles at different resolutions.
+          const dem = {
+            type: 'raster-dem' as const,
+            tiles: [TERRAIN_TILES],
+            tileSize: 256,
+            encoding: 'terrarium' as const,
+            maxzoom: TERRAIN_MAX_ZOOM,
+            attribution: TERRAIN_ATTRIBUTION,
+          };
+          map.addSource('terrain', dem);
+          map.addSource('hillshade', dem);
+          map.addLayer(
+            {
+              id: 'hillshade',
+              type: 'hillshade',
+              source: 'hillshade',
+              paint: { 'hillshade-exaggeration': 0.4 },
+            },
+            'route',
+          );
+        }
+        map.setLayoutProperty('hillshade', 'visibility', 'visible');
+        map.setTerrain({ source: 'terrain', exaggeration: 1 });
+        showWholeTrack(TERRAIN_PITCH);
+      } else if (map.getSource('terrain')) {
+        map.setTerrain(null);
+        map.setLayoutProperty('hillshade', 'visibility', 'none');
+        showWholeTrack(0);
+      }
+    };
+    map.on('load', () => {
+      loaded = true;
+      apply();
+      applyMode();
+    });
+    return {
+      highlight: (range) => {
+        stretch = range
+          ? {
+              type: 'Feature',
+              properties: {},
+              geometry: {
+                type: 'LineString',
+                coordinates: coordinates.slice(range.from, range.to + 1).map((c) => [...c]),
+              },
+            }
+          : EMPTY;
+        apply();
+      },
+      position: (index) => {
+        const at = index === null ? undefined : coordinates[index];
+        point = at
+          ? { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [...at] } }
+          : EMPTY;
+        apply();
+      },
+      setMode: (next) => {
+        mode = next;
+        applyMode();
+      },
+      remove: () => map.remove(),
+    };
   }
 }
 
-/** The map of one track. */
+/** The map of one track, with an optional stretch and point drawn over it. */
 @Component({
   selector: 'app-track-map',
-  template: `<div
-    #map
-    class="h-96 w-full rounded-md border border-slate-200"
-    role="img"
-    aria-label="Mappa del percorso"
-  ></div>`,
+  template: `<div class="relative h-96 w-full overflow-hidden rounded-md border border-slate-200">
+    <div #map class="h-full w-full" role="img" aria-label="Mappa del percorso"></div>
+    @if (status() === 'ready') {
+      <button
+        type="button"
+        aria-label="Vista 3D"
+        class="absolute top-2 left-2 rounded-full px-3 py-1.5 text-sm font-semibold shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
+        [class]="mode() === '3d' ? 'bg-navy text-white' : 'bg-white text-navy hover:bg-pearl'"
+        [attr.aria-pressed]="mode() === '3d'"
+        (click)="toggleMode()"
+      >
+        3D
+      </button>
+    }
+    @if (status() === 'failed') {
+      <p
+        class="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-slate-600"
+      >
+        Non è stato possibile caricare la mappa.
+      </p>
+    } @else if (status() === 'unavailable') {
+      <p
+        class="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-slate-600"
+      >
+        Il browser non riesce a mostrare la mappa (WebGL non disponibile).
+      </p>
+    }
+  </div>`,
 })
 export class TrackMap {
   readonly coordinates = input.required<[number, number][]>();
+  /** A stretch of the track to draw over it, as track indexes. */
+  readonly highlight = input<TrackRange | null>(null);
+  /** A point of the track to mark, as a track index. */
+  readonly position = input<number | null>(null);
+  /** Whether the map is still coming, drawn, impossible in this browser, or failed to load. */
+  readonly status = signal<'loading' | 'ready' | 'unavailable' | 'failed'>('loading');
+  /** Flat map or terrain; flat at first, so no elevation tile is fetched until asked. */
+  readonly mode = signal<TrackMapMode>('2d');
 
   private readonly element = viewChild.required<ElementRef<HTMLElement>>('map');
   private readonly renderer = inject(TrackMapRenderer);
 
+  private handle: TrackMapHandle | null = null;
+
   constructor() {
     const destroyRef = inject(DestroyRef);
-    let remove: (() => void) | undefined;
     let destroyed = false;
     destroyRef.onDestroy(() => {
       destroyed = true;
-      remove?.();
+      this.handle?.remove();
     });
     // After the first render: the map needs its element in the page, with a size
     afterNextRender(async () => {
-      const cleanup = await this.renderer.render(this.element().nativeElement, this.coordinates());
-      if (destroyed) {
-        cleanup();
-      } else {
-        remove = cleanup;
+      let drawn: TrackMapHandle | null;
+      try {
+        drawn = await this.renderer.render(this.element().nativeElement, this.coordinates());
+      } catch (error) {
+        // Offline, or a deploy removed the map's chunk
+        console.error('The track map could not be loaded', error);
+        if (!destroyed) {
+          this.status.set('failed');
+        }
+        return;
       }
+      if (destroyed) {
+        // The page was left while the map was loading
+        drawn?.remove();
+        return;
+      }
+      this.handle = drawn;
+      this.status.set(drawn ? 'ready' : 'unavailable');
+      // What was asked while the map was loading
+      drawn?.highlight(this.highlight());
+      drawn?.position(this.position());
     });
+    effect(() => {
+      const range = this.highlight();
+      this.handle?.highlight(range);
+    });
+    effect(() => {
+      const index = this.position();
+      this.handle?.position(index);
+    });
+  }
+
+  /** Flat map to terrain and back. */
+  protected toggleMode(): void {
+    const mode = this.mode() === '3d' ? '2d' : '3d';
+    this.mode.set(mode);
+    this.handle?.setMode(mode);
   }
 }

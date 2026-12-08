@@ -176,6 +176,13 @@
     </section>
   }
 
+  @if (sharingOn() === false) {
+    <p class="rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+      Condivisione disattivata: nessuno vede le tue attività.
+      <a routerLink="/garmin" class="text-indigo-700 hover:underline">Attiva</a>
+    </p>
+  }
+
   @if (loading()) {
     <p class="text-slate-500">Caricamento…</p>
   } @else if (activities().length === 0 && filtered()) {
@@ -215,6 +222,19 @@
                   sportLabels[a.sport]
                 }}</span>
                 <span class="truncate font-medium">{{ a.name || typeLabel(a.type) }}</span>
+                @if (a.visibility === 'private') {
+                  <svg
+                    data-lock
+                    aria-hidden="true"
+                    viewBox="0 0 16 16"
+                    class="size-3.5 shrink-0 fill-slate-400"
+                  >
+                    <path
+                      d="M5 7V5a3 3 0 0 1 6 0v2h.5A1.5 1.5 0 0 1 13 8.5v5a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 13.5v-5A1.5 1.5 0 0 1 4.5 7H5Zm1.5 0h3V5a1.5 1.5 0 0 0-3 0v2Z"
+                    />
+                  </svg>
+                  <span data-lock class="sr-only">Privata</span>
+                }
               </p>
               <p class="text-sm text-slate-600">
                 {{ a.start_time | date: 'EEE d MMM y, HH:mm' }} · {{ typeLabel(a.type) }}

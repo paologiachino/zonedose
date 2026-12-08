@@ -6,6 +6,7 @@ using OrchardCore.Users;
 using Zonedose.Accounts.Controllers;
 using Zonedose.Garmin.Activities;
 using Zonedose.Garmin.Api;
+using Zonedose.Garmin.Sharing;
 using Zonedose.Garmin.Tracks;
 
 namespace Zonedose.Garmin.Controllers;
@@ -34,11 +35,15 @@ namespace Zonedose.Garmin.Controllers;
 /// suggests: any two activities can be compared.</item>
 /// <item>GET  /api/garmin/activities/{activityId}/track: the GPS track, point by
 /// point; 404 if there is none (yet) or the activity is not the user's.</item>
+/// <item>PATCH /api/garmin/activities/{activityId}: {"visibility": "public"|"private"}
+/// sets who may see this activity; 404 if it is not the user's, 422 for another
+/// value. Allowed without consent: the choice is kept and counts once the user
+/// consents to share (decision 0004).</item>
 /// </list>
 /// </summary>
 [Route("api/garmin")]
 public sealed class GarminActivitiesController(
-    UserManager<IUser> userManager, GarminSync sync, GarminActivityStore activities, GarminTrackStore tracks)
+    UserManager<IUser> userManager, GarminSync sync, GarminActivityStore activities, GarminTrackStore tracks, TimeProvider clock)
     : ApiControllerBase(userManager)
 {
     public const int DefaultLimit = 50;
@@ -134,7 +139,7 @@ public sealed class GarminActivitiesController(
 
     private static GarminActivityOut ToOut(StoredActivity a) => new(
         a.Id, a.Name, a.TypeKey, GarminSports.Of(a.TypeKey), a.StartTime, a.DurationSeconds, a.DistanceMeters, a.ElevationGainMeters,
-        a.AverageHeartRate, a.MaxHeartRate, a.Calories, a.StartLatitude, a.StartLongitude, a.HasTrack);
+        a.AverageHeartRate, a.MaxHeartRate, a.Calories, a.StartLatitude, a.StartLongitude, a.HasTrack, a.Visibility);
 
     [HttpGet("activities/{activityId:long}")]
     public async Task<IActionResult> Get(long activityId, CancellationToken ct)
@@ -163,6 +168,27 @@ public sealed class GarminActivitiesController(
             d.PowerZonesSeconds,
             d.AverageRespirationRate,
             d.BodyBatteryChange));
+    }
+
+    [HttpPatch("activities/{activityId:long}")]
+    public async Task<IActionResult> SetVisibility(long activityId, [FromBody] GarminVisibilityIn? body, CancellationToken ct)
+    {
+        var (user, error) = await RequireAsync(admin: false);
+        if (error is not null)
+        {
+            return error;
+        }
+        if (body?.Visibility is not { } visibility || !GarminVisibility.All.Contains(visibility))
+        {
+            return Problem(statusCode: StatusCodes.Status422UnprocessableEntity,
+                detail: $"visibility must be one of {string.Join(", ", GarminVisibility.All)}");
+        }
+        if (!await activities.SetVisibilityAsync(user!.UserId, activityId, visibility, clock.GetUtcNow(), ct)
+            || await activities.GetAsync(user.UserId, activityId, ct) is not var (a, _))
+        {
+            return Problem(statusCode: StatusCodes.Status404NotFound, detail: "No such activity");
+        }
+        return Ok(ToOut(a));
     }
 
     [HttpGet("activities/{activityId:long}/similar")]
@@ -240,7 +266,12 @@ public sealed record GarminActivityOut(
     [property: JsonPropertyName("calories")] double? Calories,
     [property: JsonPropertyName("start_lat")] double? StartLatitude,
     [property: JsonPropertyName("start_lon")] double? StartLongitude,
-    [property: JsonPropertyName("has_track")] bool HasTrack);
+    [property: JsonPropertyName("has_track")] bool HasTrack,
+    [property: JsonPropertyName("visibility")] string Visibility);
+
+/// <summary>The body of PATCH /api/garmin/activities/{activityId}.</summary>
+public sealed record GarminVisibilityIn(
+    [property: JsonPropertyName("visibility")] string? Visibility);
 
 /// <summary>An activity suggested for a comparison: the list's fields, and whether it followed the same route.</summary>
 public sealed record GarminSimilarOut(
@@ -261,6 +292,7 @@ public sealed record GarminSimilarOut(
     [JsonPropertyName("start_lat")] public double? StartLatitude => Activity.StartLatitude;
     [JsonPropertyName("start_lon")] public double? StartLongitude => Activity.StartLongitude;
     [JsonPropertyName("has_track")] public bool HasTrack => Activity.HasTrack;
+    [JsonPropertyName("visibility")] public string Visibility => Activity.Visibility;
 }
 
 /// <summary>A sport category with its activity count and the Garmin types in it, most used first.</summary>

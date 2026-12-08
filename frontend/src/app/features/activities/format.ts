@@ -1,5 +1,6 @@
 /** Formatting and simple measures for activities and tracks, kept pure for the tests. */
 
+import type { ChartOption } from '../../shared/charts/chart-renderer';
 import type { GarminTrack, Sport } from '../garmin/garmin.service';
 
 /** 10512 m -> "10,51 km"; short distances in metres. */
@@ -153,6 +154,23 @@ const EFFECT_LABELS: Record<string, string> = {
   NO_BENEFIT: 'Nessun beneficio',
 };
 
+/** Colours of the main benefit, keyed by Garmin's label: light pills take dark text. */
+const EFFECT_COLOURS: Record<string, { background: string; text: string }> = {
+  RECOVERY: { background: '#C0C0C0', text: '#141b2d' },
+  BASE: { background: '#66B2FF', text: '#141b2d' },
+  TEMPO: { background: '#E0A030', text: '#141b2d' },
+  LACTATE_THRESHOLD: { background: '#FF9933', text: '#141b2d' },
+  VO2MAX: { background: '#CC0000', text: '#ffffff' },
+  ANAEROBIC_CAPACITY: { background: '#B266FF', text: '#141b2d' },
+  SPEED: { background: '#B266FF', text: '#141b2d' },
+};
+const NEUTRAL_EFFECT = { background: '#475569', text: '#ffffff' };
+
+/** The pill colours of a benefit; neutral for no benefit and labels Garmin may add. */
+export function effectColours(label: string | null): { background: string; text: string } {
+  return (label && EFFECT_COLOURS[label]) || NEUTRAL_EFFECT;
+}
+
 export function trainingEffectLabel(label: string | null): string {
   if (!label) {
     return '—';
@@ -178,6 +196,75 @@ export function zones(seconds: readonly (number | null)[] | null): Zone[] | null
     return null;
   }
   return values.map((s, i) => ({ zone: i + 1, seconds: s, percent: (s / total) * 100 }));
+}
+
+/** Heart rate zone colours, Z1 first: the ones Garmin users recognise. */
+export const HR_ZONE_COLOURS: readonly string[] = [
+  '#C0C0C0',
+  '#66B2FF',
+  '#00CC00',
+  '#FF9933',
+  '#CC0000',
+];
+
+/** Power zone colours, Z1 first. */
+export const POWER_ZONE_COLOURS: readonly string[] = [
+  '#C0C0C0',
+  '#66B2FF',
+  '#00CC00',
+  '#FFCC33',
+  '#FF9933',
+  '#CC0000',
+  '#B266FF',
+];
+
+/** "20:00 · 40%": time in a zone and its share. */
+function zoneText(z: Zone): string {
+  return `${formatDuration(z.seconds)} · ${z.percent.toFixed(0)}%`;
+}
+
+/**
+ * Time in zones as horizontal bars, Z1 on top: each bar as long as its share,
+ * in its zone's colour, with time and share written after it.
+ */
+export function zoneBarsOption(zones: readonly Zone[], colours: readonly string[]): ChartOption {
+  return {
+    animation: false,
+    grid: { left: 8, right: 96, top: 4, bottom: 4, containLabel: true },
+    xAxis: { type: 'value', min: 0, max: 100, show: false },
+    yAxis: {
+      type: 'category',
+      inverse: true,
+      data: zones.map((z) => `Z${z.zone}`),
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: '#475569' },
+    },
+    series: [
+      {
+        type: 'bar',
+        barWidth: '60%',
+        // The track behind each bar, as the page showed before
+        showBackground: true,
+        backgroundStyle: { color: '#f1f5f9', borderRadius: 4 },
+        data: zones.map((z, i) => ({
+          value: z.percent,
+          itemStyle: { color: colours[i % colours.length], borderRadius: 4 },
+          label: {
+            show: true,
+            position: 'right',
+            formatter: zoneText(z),
+            color: '#0f172a',
+          },
+        })),
+      },
+    ],
+  };
+}
+
+/** What the zone bars show, for screen readers: "Potenza: Z1 10:00 · 20%, …". */
+export function zonesLabel(title: string, zones: readonly Zone[]): string {
+  return `${title}: ${zones.map((z) => `Z${z.zone} ${zoneText(z)}`).join(', ')}`;
 }
 
 /** 5 -> "5 s", 60 -> "1 min", 1200 -> "20 min", 3600 -> "1 h". */
@@ -236,7 +323,7 @@ export function trackCharts(
   track: GarminTrack,
   sport: Sport | undefined,
   by?: 'distance' | 'time',
-): { axis: Axis; series: Series[] } {
+): { axis: Axis; series: Series[]; indexes: number[] } {
   const picked = sampleIndexes(track.seconds.length);
   const pick = <T>(values: readonly T[]) => picked.map((i) => values[i] ?? null);
   const distances = pick(track.distance_m ?? []);
@@ -300,5 +387,10 @@ export function trackCharts(
     },
   ];
   // A chart with nothing to draw (no power meter, say) is left out
-  return { axis, series: candidates.filter((s) => s.values.some((v) => v !== null)) };
+  return {
+    axis,
+    series: candidates.filter((s) => s.values.some((v) => v !== null)),
+    // Full-track index of each point: the same as the elevation profile's
+    indexes: picked,
+  };
 }

@@ -17,6 +17,8 @@ import {
   formatPaceFromSpeed,
   formatSpan,
   formatSpeed,
+  HR_ZONE_COLOURS,
+  POWER_ZONE_COLOURS,
   SPORT_BADGES,
   SPORT_LABELS,
   trackCharts,
@@ -26,7 +28,12 @@ import {
 } from './format';
 import { ComparePicker } from './compare-picker';
 import { LineChart } from './line-chart';
+import { ElevationProfileView } from './elevation-profile';
+import { TrackRange } from './elevation';
 import { TrackMap } from './track-map';
+import { TrainingEffectCard } from './training-effect-card';
+import { VisibilitySwitch } from './visibility-switch';
+import { ZoneBars } from './zone-bars';
 
 /** A figure of the page: a label and its value, already formatted. */
 interface Figure {
@@ -45,7 +52,17 @@ function present(figures: Figure[]): Figure[] {
  */
 @Component({
   selector: 'app-activity-detail',
-  imports: [ComparePicker, DatePipe, LineChart, PageHeader, TrackMap],
+  imports: [
+    ComparePicker,
+    DatePipe,
+    ElevationProfileView,
+    LineChart,
+    PageHeader,
+    TrackMap,
+    TrainingEffectCard,
+    VisibilitySwitch,
+    ZoneBars,
+  ],
   templateUrl: './activity-detail.html',
 })
 export class ActivityDetail {
@@ -58,12 +75,18 @@ export class ActivityDetail {
   protected readonly track = signal<GarminTrack | null>(null);
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
+  /** The stretch selected on the elevation profile and the point under the pointer, for the map. */
+  protected readonly selection = signal<TrackRange | null>(null);
+  protected readonly hover = signal<number | null>(null);
+  /** The charts along the track move their pointers together. */
+  protected readonly group = computed(() => `activity-${this.id()}`);
 
   protected readonly typeLabel = activityTypeLabel;
   protected readonly sportLabels = SPORT_LABELS;
   protected readonly sportBadges = SPORT_BADGES;
-  protected readonly duration = formatDuration;
   protected readonly span = formatSpan;
+  protected readonly hrColours = HR_ZONE_COLOURS;
+  protected readonly powerColours = POWER_ZONE_COLOURS;
 
   /** The page title: the activity's name or type, a placeholder while there is nothing to name. */
   protected readonly heading = computed(() => {
@@ -170,7 +193,18 @@ export class ActivityDetail {
 
   protected readonly charts = computed(() => {
     const track = this.track();
-    return track ? trackCharts(track, this.detail()?.activity.sport) : null;
+    if (!track) {
+      return null;
+    }
+    const charts = trackCharts(track, this.detail()?.activity.sport);
+    // The altitude has its own profile, with the stretch selection
+    const xs = charts.axis.values;
+    return {
+      ...charts,
+      series: charts.series.filter((s) => s.key !== 'altitude'),
+      // The same x scale as the elevation profile, so the pointers line up
+      xRange: { min: xs[0] ?? 0, max: xs.at(-1) ?? 0 },
+    };
   });
 
   constructor() {
@@ -182,6 +216,8 @@ export class ActivityDetail {
     this.error.set(null);
     this.detail.set(null);
     this.track.set(null);
+    this.selection.set(null);
+    this.hover.set(null);
     try {
       if (Number.isSafeInteger(id)) {
         const [detail, track] = await Promise.all([this.api.activity(id), this.api.track(id)]);

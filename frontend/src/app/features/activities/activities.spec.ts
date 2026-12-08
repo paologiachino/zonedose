@@ -6,9 +6,13 @@ import { RouterTestingHarness } from '@angular/router/testing';
 
 import { provideFakeSession, USERS } from '../../../testing/fake-session';
 import { routes } from '../../app.routes';
+import { ChartRenderer } from '../../shared/charts/chart-renderer';
+import { FakeChartRenderer } from '../../shared/charts/fake-chart-renderer';
 import {
   GarminActivity,
   GarminActivityDetail,
+  GarminService,
+  GarminSharing,
   GarminSport,
   GarminTrack,
 } from '../garmin/garmin.service';
@@ -37,6 +41,7 @@ function activity(
     start_lat: 45.07,
     start_lon: 7.68,
     has_track: true,
+    visibility: 'private',
     ...overrides,
   };
 }
@@ -120,9 +125,16 @@ describe('activities pages', () => {
   let backend: HttpTestingController;
   let harness: RouterTestingHarness;
   let drawn: [number, number][][];
+  let highlights: unknown[];
+  let positions: unknown[];
+  let chartFake: FakeChartRenderer;
+  /** The consent the visibility switch and the list read; its own requests are tested elsewhere. */
+  let sharing: GarminSharing;
 
   beforeEach(() => {
     drawn = [];
+    highlights = [];
+    positions = [];
     harness = undefined!;
     const [session] = provideFakeSession(USERS.active);
     TestBed.configureTestingModule({
@@ -131,13 +143,20 @@ describe('activities pages', () => {
         provideRouter(routes, withComponentInputBinding()),
         provideHttpClient(),
         provideHttpClientTesting(),
+        // No real chart in jsdom either
+        { provide: ChartRenderer, useFactory: () => (chartFake = new FakeChartRenderer()) },
         // No real map in jsdom: record what would be drawn
         {
           provide: TrackMapRenderer,
           useValue: {
             render: async (_element: HTMLElement, coordinates: [number, number][]) => {
               drawn.push(coordinates);
-              return () => undefined;
+              return {
+                highlight: (range: unknown) => highlights.push(range),
+                position: (index: unknown) => positions.push(index),
+                setMode: () => undefined,
+                remove: () => undefined,
+              };
             },
           },
         },
@@ -146,6 +165,10 @@ describe('activities pages', () => {
     backend = TestBed.inject(HttpTestingController);
     // The sidebar frame asks the Garmin status itself: keep that request out of these tests
     vi.spyOn(TestBed.inject(GarminStatusStore), 'load').mockResolvedValue(undefined);
+    sharing = { consented_at: '2026-12-08T10:00:00Z', default_visibility: 'public' };
+    vi.spyOn(TestBed.inject(GarminService), 'sharing').mockImplementation(() =>
+      Promise.resolve(sharing),
+    );
   });
 
   afterEach(() => backend.verify());
@@ -485,6 +508,7 @@ describe('activities pages', () => {
       });
       backend = TestBed.inject(HttpTestingController);
       vi.spyOn(TestBed.inject(GarminStatusStore), 'load').mockResolvedValue(undefined);
+      vi.spyOn(TestBed.inject(GarminService), 'sharing').mockResolvedValue(sharing);
       const page = await openList([activity(3, '2026-11-01T06:30:00Z')], url);
       expect(page.textContent).not.toContain('Confronta con');
       backend.verify();
@@ -560,6 +584,45 @@ describe('activities pages', () => {
     expect(page.querySelector('app-page-header h1')?.textContent).toContain('Attività');
   });
 
+  it('marks private activities with a lock', async () => {
+    const page = await openList([
+      activity(1, '2026-11-02T06:30:00Z', { visibility: 'private' }),
+      activity(2, '2026-11-01T06:30:00Z', { visibility: 'public' }),
+    ]);
+    const [privat, publik] = [...page.querySelectorAll('ul.divide-y > li')];
+    expect(privat.querySelector('[data-lock]')).not.toBeNull();
+    expect(privat.querySelector('.sr-only[data-lock]')?.textContent).toContain('Privata');
+    expect(publik.querySelector('[data-lock]')).toBeNull();
+  });
+
+  it('says when sharing is off, with a link to turn it on', async () => {
+    sharing = { consented_at: null, default_visibility: 'public' };
+    const page = await openList([activity(1, '2026-11-02T06:30:00Z')]);
+    expect(page.textContent).toContain('Condivisione disattivata: nessuno vede le tue attività.');
+    const link = [...page.querySelectorAll('a')].find((l) => l.textContent?.trim() === 'Attiva')!;
+    expect(link.getAttribute('href')).toBe('/garmin');
+  });
+
+  it('says nothing about sharing once it is on', async () => {
+    const page = await openList([activity(1, '2026-11-02T06:30:00Z')]);
+    expect(page.textContent).not.toContain('Condivisione disattivata');
+  });
+
+  it('keeps the list when the sharing choice cannot be read', async () => {
+    vi.mocked(TestBed.inject(GarminService).sharing).mockRejectedValue(new Error('unreachable'));
+    const page = await openList([activity(1, '2026-11-02T06:30:00Z')]);
+    expect(page.textContent).not.toContain('Condivisione disattivata');
+    expect(page.querySelectorAll('ul.divide-y > li')).toHaveLength(1);
+  });
+
+  it('puts the visibility switch on the activity page', async () => {
+    const page = await openDetail(1, detail(1), TRACK);
+    const privat = [...page.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Privata',
+    );
+    expect(privat?.getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('titles the detail through the page header', async () => {
     const page = await openDetail(1, detail(1), TRACK);
     expect(page.querySelectorAll('h1')).toHaveLength(1);
@@ -576,10 +639,15 @@ describe('activities pages', () => {
     expect(text).toContain('10,00 km');
     expect(text).toContain('5:00 /km'); // moving time over distance
     expect(text).toContain('148 bpm');
-    expect(text).toContain('Tempo'); // Training Effect benefit
+    expect(
+      page.querySelector('app-training-effect-card [data-test="benefit"]')?.textContent,
+    ).toContain('Tempo');
     expect(text).toContain('3,4');
-    expect(text).toContain('Z3');
-    expect(text).toContain('20:00 · 40%');
+    const zoneCharts = [...page.querySelectorAll('app-zone-bars [role="img"]')];
+    expect(zoneCharts.map((c) => c.getAttribute('aria-label'))).toEqual([
+      expect.stringContaining('Z3 20:00 · 40%'),
+    ]);
+    expect(JSON.stringify(chartFake.options)).toContain('#00CC00');
     expect(text).toContain('272 W');
     expect(text).toContain('20 min');
     expect(text).toContain('172 passi/min');
@@ -590,12 +658,67 @@ describe('activities pages', () => {
     expect(drawn).toEqual([TRACK.coordinates]);
     const charts = [...page.querySelectorAll('figcaption')].map((c) => c.textContent ?? '');
     expect(charts.map((c) => c.split(/\s{2,}|\n/)[0].trim())).toEqual([
+      expect.stringContaining('Profilo altimetrico'),
       expect.stringContaining('Frequenza cardiaca'),
       expect.stringContaining('Passo'),
       expect.stringContaining('Potenza'),
       expect.stringContaining('Cadenza'),
-      expect.stringContaining('Quota'),
     ]);
+  });
+
+  it('shows the selected stretch of the elevation profile on the map', async () => {
+    const page = await openDetail(1, detail(1), TRACK);
+    expect(page.querySelector('app-elevation-profile [role="img"]')).not.toBeNull();
+    chartFake.fire('brushEnd', { areas: [{ coordRange: [0, 0.4] }] });
+    await harness.fixture.whenStable();
+    expect(highlights.at(-1)).toEqual({ from: 0, to: 2 });
+  });
+
+  /** The profile and the line charts: the zone bars are not along the track. */
+  function trackCharts() {
+    return chartFake.charts.filter((c) => JSON.stringify(c.options[0]).includes('"type":"line"'));
+  }
+
+  it('links every chart along the track in one group', async () => {
+    await openDetail(1, detail(1), TRACK);
+    expect(trackCharts().length).toBeGreaterThan(1);
+    expect(new Set(trackCharts().map((c) => c.group))).toEqual(new Set(['activity-1']));
+  });
+
+  it('shades the stretch selected on the profile on every chart', async () => {
+    await openDetail(1, detail(1), TRACK);
+    chartFake.fire('brushEnd', { areas: [{ coordRange: [0, 0.4] }] });
+    await harness.fixture.whenStable();
+    const lines = trackCharts().filter((c) => !JSON.stringify(c.options[0]).includes('brush'));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) {
+      expect(JSON.stringify(line.options.at(-1))).toContain('markArea');
+    }
+  });
+
+  it('moves the point on the map with the pointer on any chart', async () => {
+    await openDetail(1, detail(1), TRACK);
+    chartFake.fire('updateAxisPointer', { axesInfo: [{ value: 0.4 }] });
+    await harness.fixture.whenStable();
+    expect(positions.at(-1)).toBe(2);
+    chartFake.fire('globalout', {});
+    await harness.fixture.whenStable();
+    expect(positions.at(-1)).toBeNull();
+  });
+
+  it('links the line charts even without an elevation profile', async () => {
+    await openDetail(1, detail(1), { ...TRACK, altitude_m: [null, null, null] });
+    expect(trackCharts().length).toBeGreaterThan(0);
+    expect(new Set(trackCharts().map((c) => c.group))).toEqual(new Set(['activity-1']));
+  });
+
+  it('shows no elevation profile for a track without altitude', async () => {
+    const page = await openDetail(1, detail(1), {
+      ...TRACK,
+      altitude_m: [null, null, null],
+    });
+    expect(page.querySelector('app-elevation-profile figure')).toBeNull();
+    expect(page.textContent).toContain('Frequenza cardiaca');
   });
 
   it('offers to compare the activity with another', async () => {
