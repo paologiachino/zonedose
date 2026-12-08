@@ -20,7 +20,7 @@ export interface ChartHandle {
  */
 @Injectable({ providedIn: 'root' })
 export class ChartRenderer {
-  private core?: Promise<typeof import('echarts/core')>;
+  private core?: Promise<typeof import('./echarts-setup')>;
 
   async render(element: HTMLElement, option: ChartOption): Promise<ChartHandle> {
     const echarts = await this.load();
@@ -42,23 +42,8 @@ export class ChartRenderer {
   }
 
   /** Loads ECharts once, with only the charts and components Zonedose uses. */
-  private load(): Promise<typeof import('echarts/core')> {
-    this.core ??= Promise.all([
-      import('echarts/core'),
-      import('echarts/charts'),
-      import('echarts/components'),
-      import('echarts/renderers'),
-    ]).then(([core, charts, components, renderers]) => {
-      core.use([
-        charts.BarChart,
-        charts.LineChart,
-        components.GridComponent,
-        components.TooltipComponent,
-        components.BrushComponent,
-        renderers.CanvasRenderer,
-      ]);
-      return core;
-    });
+  private load(): Promise<typeof import('./echarts-setup')> {
+    this.core ??= import('./echarts-setup');
     return this.core;
   }
 }
