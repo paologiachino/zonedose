@@ -2,6 +2,7 @@ import {
   afterNextRender,
   Component,
   DestroyRef,
+  effect,
   ElementRef,
   inject,
   Injectable,
@@ -9,17 +10,31 @@ import {
   viewChild,
 } from '@angular/core';
 
+import type { TrackRange } from './elevation';
+
+/** A map drawn in an element: what the page can change on it afterwards. */
+export interface TrackMapHandle {
+  /** Draws a stretch of the track over it, or removes it (null). */
+  highlight(range: TrackRange | null): void;
+  /** Marks a point of the track, or removes the mark (null). */
+  position(index: number | null): void;
+  remove(): void;
+}
+
+/** The stretch selected on the elevation profile: the comparison colour. */
+const HIGHLIGHT_COLOUR = '#f97316';
+
 /**
  * Draws a track on a map. Behind a service so the pages can be tested without
  * a real map (jsdom has no layout), and so the map provider can change in one place.
  */
 @Injectable({ providedIn: 'root' })
 export class TrackMapRenderer {
-  /** Draws the track in the element; returns what removes the map. */
+  /** Draws the track in the element; returns what changes and removes the map. */
   async render(
     element: HTMLElement,
     coordinates: readonly [number, number][],
-  ): Promise<() => void> {
+  ): Promise<TrackMapHandle> {
     // Leaflet is loaded only when a map is shown, so other pages stay light
     const module = await import('leaflet');
     // Leaflet is a CommonJS package: depending on the bundler it comes as the
@@ -42,11 +57,38 @@ export class TrackMapRenderer {
       .bindTooltip('Arrivo')
       .addTo(map);
     map.fitBounds(line.getBounds(), { padding: [16, 16] });
-    return () => map.remove();
+
+    // Over the track, created once and moved; the map keeps the user's zoom
+    const stretch = L.polyline([], { color: HIGHLIGHT_COLOUR, weight: 6, opacity: 0.9 });
+    const point = L.circleMarker(latLngs[0], {
+      radius: 5,
+      color: '#0f172a',
+      weight: 2,
+      fillColor: '#ffffff',
+      fillOpacity: 1,
+    });
+    return {
+      highlight: (range) => {
+        if (range) {
+          stretch.setLatLngs(latLngs.slice(range.from, range.to + 1)).addTo(map);
+        } else {
+          stretch.remove();
+        }
+      },
+      position: (index) => {
+        const at = index === null ? undefined : latLngs[index];
+        if (at) {
+          point.setLatLng(at).addTo(map);
+        } else {
+          point.remove();
+        }
+      },
+      remove: () => map.remove(),
+    };
   }
 }
 
-/** The map of one track. */
+/** The map of one track, with an optional stretch and point drawn over it. */
 @Component({
   selector: 'app-track-map',
   template: `<div
@@ -58,26 +100,40 @@ export class TrackMapRenderer {
 })
 export class TrackMap {
   readonly coordinates = input.required<[number, number][]>();
+  /** A stretch of the track to draw over it, as track indexes. */
+  readonly highlight = input<TrackRange | null>(null);
+  /** A point of the track to mark, as a track index. */
+  readonly position = input<number | null>(null);
 
   private readonly element = viewChild.required<ElementRef<HTMLElement>>('map');
   private readonly renderer = inject(TrackMapRenderer);
+  private handle?: TrackMapHandle;
 
   constructor() {
-    const destroyRef = inject(DestroyRef);
-    let remove: (() => void) | undefined;
     let destroyed = false;
-    destroyRef.onDestroy(() => {
+    inject(DestroyRef).onDestroy(() => {
       destroyed = true;
-      remove?.();
+      this.handle?.remove();
     });
     // After the first render: the map needs its element in the page, with a size
     afterNextRender(async () => {
-      const cleanup = await this.renderer.render(this.element().nativeElement, this.coordinates());
+      const handle = await this.renderer.render(this.element().nativeElement, this.coordinates());
       if (destroyed) {
-        cleanup();
-      } else {
-        remove = cleanup;
+        handle.remove();
+        return;
       }
+      this.handle = handle;
+      // What was asked while Leaflet was loading
+      handle.highlight(this.highlight());
+      handle.position(this.position());
+    });
+    effect(() => {
+      const range = this.highlight();
+      this.handle?.highlight(range);
+    });
+    effect(() => {
+      const index = this.position();
+      this.handle?.position(index);
     });
   }
 }

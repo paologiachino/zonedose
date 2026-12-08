@@ -142,7 +142,11 @@ describe('activities pages', () => {
           useValue: {
             render: async (_element: HTMLElement, coordinates: [number, number][]) => {
               drawn.push(coordinates);
-              return () => undefined;
+              return {
+                highlight: () => undefined,
+                position: () => undefined,
+                remove: () => undefined,
+              };
             },
           },
         },
