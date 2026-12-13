@@ -16,7 +16,7 @@ One OAuth client per environment, of type **Web application**, with no JavaScrip
 
 The redirect URI is built from the host the browser used, so it must match the console **exactly**: scheme, host, port, path, no trailing slash. Behind the reverse proxy the forwarded scheme must reach the application: the homelab stack sets `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`, and Traefik keeps the browser's host.
 
-Scopes: `openid`, `email` and `profile` (Google's defaults for this client), nothing else. From Google the application keeps only the account id (`sub`), the verified email address and the display name; it stores no Google token.
+Scopes: `openid`, `email` and `profile` (Google's defaults for this client), nothing else. From Google the application keeps only the account id (`sub`), the verified email address and the display name; it stores no Google token. The address of the account's photo is kept only in the server-side session, and the photo is fetched only when the person asks to use it as their profile photo.
 
 ## Configure
 

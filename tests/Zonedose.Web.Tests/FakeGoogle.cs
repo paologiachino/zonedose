@@ -1,12 +1,13 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Authentication.Google;
 
 namespace Zonedose.Web.Tests;
 
 /// <summary>A Google account for the tests: synthetic, never a real person.</summary>
-public sealed record GoogleUser(string Sub, string Email, bool EmailVerified = true, string? Name = "Test User")
+public sealed record GoogleUser(string Sub, string Email, bool EmailVerified = true, string? Name = "Test User", string? Picture = null)
 {
     public static GoogleUser New(string? email = null) =>
         new("sub-" + Guid.NewGuid().ToString("N"), email ?? $"user-{Guid.NewGuid():N}@example.test");
@@ -16,10 +17,22 @@ public sealed record GoogleUser(string Sub, string Email, bool EmailVerified = t
 /// Stands in for Google's token and userinfo endpoints, as the Google handler's
 /// backchannel: no test ever calls Google. A test registers an account and gets
 /// an authorization code; the handler exchanges it, as with the real Google.
+/// It also serves the profile photos a test registers by address.
 /// </summary>
 public sealed class FakeGoogle : HttpMessageHandler
 {
     private readonly ConcurrentDictionary<string, GoogleUser> _codes = new();
+
+    /// <summary>What answers at each photo address; any other address is 404.</summary>
+    public ConcurrentDictionary<string, Func<HttpResponseMessage>> Photos { get; } = new();
+
+    /// <summary>The photo addresses asked for.</summary>
+    public ConcurrentQueue<string> PhotoRequests { get; } = new();
+
+    public static HttpResponseMessage Photo(byte[] image) => new(HttpStatusCode.OK)
+    {
+        Content = new ByteArrayContent(image) { Headers = { ContentType = new MediaTypeHeaderValue("image/jpeg") } },
+    };
 
     public string Issue(GoogleUser user)
     {
@@ -49,7 +62,13 @@ public sealed class FakeGoogle : HttpMessageHandler
             {
                 return new HttpResponseMessage(HttpStatusCode.Unauthorized);
             }
-            return Json(new { sub = user.Sub, email = user.Email, email_verified = user.EmailVerified, name = user.Name });
+            return Json(new { sub = user.Sub, email = user.Email, email_verified = user.EmailVerified, name = user.Name, picture = user.Picture });
+        }
+        if (request.RequestUri.Host.EndsWith("googleusercontent.com", StringComparison.Ordinal))
+        {
+            PhotoRequests.Enqueue(request.RequestUri.AbsoluteUri);
+            return Photos.TryGetValue(request.RequestUri.AbsoluteUri, out var answer)
+                ? answer() : new HttpResponseMessage(HttpStatusCode.NotFound);
         }
         return new HttpResponseMessage(HttpStatusCode.NotFound);
     }

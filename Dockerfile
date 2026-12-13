@@ -11,6 +11,10 @@ COPY src/Modules/Zonedose.Garmin/Zonedose.Garmin.csproj src/Modules/Zonedose.Gar
 RUN dotnet restore src/Zonedose.Web/Zonedose.Web.csproj
 COPY src/ src/
 RUN dotnet publish src/Zonedose.Web/Zonedose.Web.csproj -c Release -o /app --no-restore
+# SkiaSharp ships its native library (12 MB each) for every system: keep the
+# homelab's (x64) and Apple Silicon's (arm64)
+RUN find /app/runtimes -name 'libSkiaSharp*' \
+    -not -path '*/linux-x64/*' -not -path '*/linux-arm64/*' -delete
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app

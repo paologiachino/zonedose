@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using OrchardCore.Users;
+using Zonedose.Accounts.Profile;
 using Zonedose.Accounts.Services;
 
 namespace Zonedose.Accounts.Controllers;
@@ -28,6 +29,7 @@ public sealed class AuthController(
     SignInManager<IUser> signInManager,
     IAuthenticationSchemeProvider schemes,
     GoogleSignIn googleSignIn,
+    ProfilePhotoStore photos,
     ILogger<AuthController> logger) : ApiControllerBase(userManager)
 {
     public const string FinishPath = "/api/auth/google/finish";
@@ -73,15 +75,19 @@ public sealed class AuthController(
         {
             return LoginFailed(outcome == SignInOutcome.Disabled ? LoginError.Disabled : LoginError.Failed);
         }
-        await signInManager.SignInAsync(user, isPersistent: true);
+        var session = new AuthenticationProperties { IsPersistent = true };
+        GooglePhotoAddress.Remember(session, info.Principal.FindFirstValue(GoogleClaims.Picture));
+        await signInManager.SignInAsync(user, session);
         return Redirect("/");
     }
 
     [HttpGet("me")]
-    public async Task<IActionResult> Me()
+    public async Task<IActionResult> Me(CancellationToken ct)
     {
         var user = await CurrentUserAsync();
-        return user is null ? Problem(statusCode: StatusCodes.Status401Unauthorized, detail: "Not signed in") : Ok(ToUser(user));
+        return user is null
+            ? Problem(statusCode: StatusCodes.Status401Unauthorized, detail: "Not signed in")
+            : Ok(ToUser(user, await photos.GetVersionAsync(user.UserId, ct)));
     }
 
     /// <summary>
@@ -124,4 +130,5 @@ public static class LoginError
 public static class GoogleClaims
 {
     public const string EmailVerified = "email_verified";
+    public const string Picture = "picture";
 }
