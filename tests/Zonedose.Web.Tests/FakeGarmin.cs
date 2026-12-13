@@ -96,7 +96,7 @@ public sealed record FakeActivity(long Id, string Name, DateTime StartUtc, strin
 /// <summary>A synthetic day of health metrics: made up, never a real person's data.</summary>
 public sealed record FakeDay(DateOnly Date, int RestingHr = 52, int Stress = 31, int BodyBatteryHigh = 88, int BodyBatteryLow = 21,
     int Steps = 9876, string HrvStatus = "BALANCED", int HrvLastNight = 55, int HrvWeekly = 58, int SleepScore = 81,
-    string SleepQuality = "GOOD", double Vo2Max = 52.4);
+    string SleepQuality = "GOOD", double Vo2Max = 52.4, bool NoReadings = false);
 
 /// <summary>
 /// Stands in for the Garmin Connect Personal API, so no test ever calls Garmin.
@@ -243,6 +243,10 @@ public sealed class FakeGarmin : HttpMessageHandler
             }
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(page.Select(a => a.ToJson())) };
         }
+        if (Curve(request, url) is { } curve)
+        {
+            return curve;
+        }
         if (Daily(request, url) is { } daily)
         {
             return daily;
@@ -274,6 +278,111 @@ public sealed class FakeGarmin : HttpMessageHandler
             };
         }
         return new HttpResponseMessage(HttpStatusCode.NotFound);
+    }
+
+    /// <summary>Path and query of every curve request (HRV readings, Body Battery, heart rate of one day).</summary>
+    public ConcurrentQueue<string> CurveRequests { get; } = new();
+
+    /// <summary>
+    /// The three endpoints with the readings of one day, shaped as in Garmin's
+    /// OpenAPI description: local time is UTC+1, each with its own way of
+    /// writing times. A source the account <see cref="Lacks"/> ("hrv",
+    /// "body_battery", "heart_rate") or a day never added answers 204.
+    /// </summary>
+    private HttpResponseMessage? Curve(HttpRequestMessage request, string url)
+    {
+        var query = HttpUtility.ParseQueryString(request.RequestUri!.Query);
+        var path = url[Base.Length..];
+        string[] parts = path.Split('/');
+        string source;
+        DateOnly date;
+        if (path == "wellness-service/wellness/bodyBattery/reports/daily" && query["startDate"] == query["endDate"])
+        {
+            (source, date) = ("body_battery", Day(query["startDate"]));
+        }
+        else if (path == "wellness-service/wellness/dailyHeartRate")
+        {
+            (source, date) = ("heart_rate", Day(query["date"]));
+        }
+        else if (path.StartsWith("hrv-service/hrv/", StringComparison.Ordinal) && parts.Length == 3)
+        {
+            (source, date) = ("hrv", Day(parts[2]));
+        }
+        else
+        {
+            return null;
+        }
+        CurveRequests.Enqueue(request.RequestUri.PathAndQuery);
+        var auth = request.Headers.Authorization;
+        if (auth?.Scheme != "Bearer" || auth.Parameter is null || !_tokens.TryGetValue(auth.Parameter, out var key))
+        {
+            return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        }
+        FakeDay? day;
+        var list = _days.GetOrAdd(key, _ => []);
+        lock (list)
+        {
+            day = list.LastOrDefault(d => d.Date == date);
+        }
+        if (day is null || (_missing.TryGetValue(key, out var missing) && missing.Contains(source)))
+        {
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        }
+        var midnight = new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(1));
+        long Ms(double hours) => midnight.AddHours(hours).ToUnixTimeMilliseconds();
+        string Gmt(double hours) => midnight.AddHours(hours).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.f", CultureInfo.InvariantCulture);
+        string Local(double hours) => midnight.AddHours(hours).DateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.f", CultureInfo.InvariantCulture);
+        object body = source switch
+        {
+            "hrv" => new
+            {
+                hrvReadings = new[]
+                {
+                    new { hrvValue = 48, readingTimeGMT = Gmt(-0.5), readingTimeLocal = Local(-0.5) },
+                    new { hrvValue = day.HrvLastNight, readingTimeGMT = Gmt(3), readingTimeLocal = Local(3) },
+                },
+                startTimestampGMT = Gmt(-0.5),
+                startTimestampLocal = Local(-0.5),
+            },
+            "body_battery" => new[]
+            {
+                new
+                {
+                    date = Iso(date),
+                    charged = 60,
+                    drained = 65,
+                    startTimestampGMT = Gmt(0),
+                    startTimestampLocal = Local(0),
+                    // Columns in an order of their own, rows not sorted: the descriptors say which is which
+                    bodyBatteryValueDescriptorDTOList = new[]
+                    {
+                        new { bodyBatteryValueDescriptorIndex = 0, bodyBatteryValueDescriptorKey = "timestamp" },
+                        new { bodyBatteryValueDescriptorIndex = 1, bodyBatteryValueDescriptorKey = "bodyBatteryStatus" },
+                        new { bodyBatteryValueDescriptorIndex = 2, bodyBatteryValueDescriptorKey = "bodyBatteryLevel" },
+                    },
+                    bodyBatteryValuesArray = new object[][]
+                    {
+                        [Ms(7), "MEASURED", day.BodyBatteryHigh],
+                        [Ms(0), "MEASURED", 40],
+                        [Ms(22.25), "MEASURED", day.BodyBatteryLow],
+                    },
+                    bodyBatteryActivityEvent = new object[]
+                    {
+                        new { eventType = "SLEEP", eventStartTimeGmt = Gmt(0.5), timezoneOffset = 3_600_000, durationInMilliseconds = 23_400_000, bodyBatteryImpact = 48 },
+                        new { eventType = "ACTIVITY", eventStartTimeGmt = Gmt(17), timezoneOffset = 3_600_000, durationInMilliseconds = 3_600_000, bodyBatteryImpact = -22 },
+                    },
+                },
+            },
+            _ => new
+            {
+                restingHeartRate = day.RestingHr,
+                startTimestampGMT = new { date = Gmt(0), localDate = Iso(date) },
+                startTimestampLocal = new { date = Local(0), localDate = Iso(date) },
+                heartRateValueDescriptors = new[] { new { index = 0, key = "timestamp" }, new { index = 1, key = "heartrate" } },
+                heartRateValues = day.NoReadings ? null : new object?[][] { [Ms(0), day.RestingHr + 3], [Ms(0.0333333), null], [Ms(12), 96] },
+            },
+        };
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(body) };
     }
 
     /// <summary>
@@ -352,6 +461,7 @@ public sealed class FakeGarmin : HttpMessageHandler
                     calendarDate = Iso(d.Date),
                     weeklyAvg = d.HrvWeekly,
                     lastNightAvg = d.HrvLastNight,
+                    lastNight5MinHigh = d.HrvLastNight + 24,
                     status = d.HrvStatus,
                     baseline = new { lowUpper = 45, balancedLow = 50, balancedUpper = 70, markerValue = 0.5 },
                 }),
@@ -365,7 +475,20 @@ public sealed class FakeGarmin : HttpMessageHandler
                 lightSleepSeconds = 14400,
                 remSleepSeconds = 7200,
                 awakeSleepSeconds = 900,
-                sleepScores = new { overall = new { value = d.SleepScore, qualifierKey = d.SleepQuality } },
+                napTimeSeconds = 1200,
+                // Local times as Garmin writes them: milliseconds already moved to the local clock
+                sleepStartTimestampLocal = new DateTimeOffset(d.Date.AddDays(-1).ToDateTime(new TimeOnly(23, 10)), TimeSpan.Zero).ToUnixTimeMilliseconds(),
+                sleepEndTimestampLocal = new DateTimeOffset(d.Date.ToDateTime(new TimeOnly(6, 55)), TimeSpan.Zero).ToUnixTimeMilliseconds(),
+                awakeCount = 2,
+                averageRespirationValue = 13.4,
+                avgHeartRate = 51.0,
+                averageSpO2Value = 95.0,
+                lowestSpO2Value = 89,
+                sleepScores = new
+                {
+                    overall = new { value = d.SleepScore, qualifierKey = d.SleepQuality },
+                    remPercentage = new { value = 27, qualifierKey = "GOOD", optimalStart = 21.0, optimalEnd = 31.0 },
+                },
             }),
             _ => days.Select(d => new
             {

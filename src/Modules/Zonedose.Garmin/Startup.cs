@@ -33,6 +33,7 @@ public sealed class Startup : StartupBase
         services.AddDataMigration<GarminDailyMigrations>();
         services.AddSingleton<GarminDailyStore>();
         services.AddSingleton<GarminDailySync>();
+        services.AddSingleton<GarminCurves>();
 
         // Options so the tests can replace the network with a fake Garmin
         services.AddOptions<GarminOptions>();
