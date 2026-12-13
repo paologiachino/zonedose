@@ -1,6 +1,6 @@
 using Npgsql;
 using OrchardCore.Environment.Shell;
-using Zonedose.Garmin.Accounts;
+using Zonedose.Accounts.Services;
 
 namespace Zonedose.Garmin.Sharing;
 

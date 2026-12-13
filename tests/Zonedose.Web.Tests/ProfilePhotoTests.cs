@@ -8,6 +8,9 @@ using OrchardCore.Environment.Shell;
 using OrchardCore.Users;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
+using Zonedose.Accounts.Profile;
+using Zonedose.Accounts.Services;
+using Zonedose.Garmin.Keys;
 
 namespace Zonedose.Web.Tests;
 
@@ -192,14 +195,92 @@ public sealed class ProfilePhotoTests(OrchardFixture orchard)
         await SaveAsync(user, TestImages.Jpeg(400, 400));
         Assert.Equal(1, await VisibleRowsAsync(id));
 
-        var scope = await orchard.Factory.Services.GetRequiredService<IShellHost>().GetScopeAsync("zonedose");
-        await scope.UsingAsync(async s =>
-        {
-            var users = s.ServiceProvider.GetRequiredService<UserManager<IUser>>();
-            Assert.True((await users.DeleteAsync((await users.FindByIdAsync(id))!)).Succeeded);
-        });
+        await InTenantAsync(s => DeleteAccountAsync(s, id));
 
         Assert.Equal(0, await VisibleRowsAsync(id));
+    }
+
+    /// <summary>Orchard commits at the end of the request: until then the uploader still looks alive.</summary>
+    [Fact]
+    public async Task An_upload_during_the_deletion_waits_for_its_outcome_and_is_refused()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (user, id) = await orchard.ActiveUserAsync();
+        Task<HttpResponseMessage>? upload = null;
+
+        await InTenantAsync(async s =>
+        {
+            await DeleteAccountAsync(s, id);
+            upload = PutAsync(user, new ByteArrayContent(TestImages.Jpeg(400, 400)));
+            await Task.WhenAny(upload, Task.Delay(TimeSpan.FromSeconds(2), Token));
+            Assert.False(upload.IsCompleted);
+        });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await upload!).StatusCode);
+        Assert.Equal(0, await VisibleRowsAsync(id));
+    }
+
+    [Fact]
+    public async Task No_photo_can_be_stored_for_a_deleted_account()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (_, id) = await orchard.ActiveUserAsync();
+        await InTenantAsync(s => DeleteAccountAsync(s, id));
+
+        await InTenantAsync(s => Assert.ThrowsAsync<AccountDeletedException>(
+            () => s.GetRequiredService<ProfilePhotoStore>().SetAsync(id, TestImages.Jpeg(10, 10), Token)));
+
+        Assert.Equal(0, await VisibleRowsAsync(id));
+    }
+
+    /// <summary>The photo and the Garmin data are deleted by two handlers: whichever fails, nothing goes.</summary>
+    [Theory]
+    [InlineData("zonedose_profile_photos")]
+    [InlineData("zonedose_garmin_keys")]
+    public async Task If_something_cannot_be_deleted_the_account_the_photo_and_the_garmin_key_stay(string refusing)
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (user, id) = await orchard.ActiveUserAsync();
+        var version = await SaveAsync(user, TestImages.Jpeg(400, 400));
+        var key = orchard.Garmin.Accept("test-garmin-" + Guid.NewGuid().ToString("N"));
+        Assert.Equal(HttpStatusCode.OK, (await user.SendApiAsync(HttpMethod.Put, "/api/garmin/key", new { api_key = key })).StatusCode);
+        var function = $"\"{orchard.ZonedoseTablePrefix}_refuse_photo\"";
+        await AsMigratorAsync($"""
+            CREATE FUNCTION {function}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused by the test'; END $$;
+            CREATE TRIGGER refuse BEFORE DELETE ON "{orchard.ZonedoseTablePrefix}_{refusing}" FOR EACH ROW EXECUTE FUNCTION {function}();
+            """);
+        try
+        {
+            await InTenantAsync(s => DeleteAccountAsync(s, id));
+        }
+        finally
+        {
+            await AsMigratorAsync($"DROP FUNCTION {function}() CASCADE");
+        }
+
+        // The session still works only if the account is there
+        Assert.Equal(version, await VersionAsync(user));
+        await InTenantAsync(async s => Assert.NotNull(await s.GetRequiredService<GarminKeyStore>().GetStatusAsync(id, Token)));
+    }
+
+    private async Task InTenantAsync(Func<IServiceProvider, Task> work)
+    {
+        var scope = await orchard.Factory.Services.GetRequiredService<IShellHost>().GetScopeAsync("zonedose");
+        await scope.UsingAsync(s => work(s.ServiceProvider));
+    }
+
+    private static async Task DeleteAccountAsync(IServiceProvider services, string id)
+    {
+        var users = services.GetRequiredService<UserManager<IUser>>();
+        Assert.True((await users.DeleteAsync((await users.FindByIdAsync(id))!)).Succeeded);
+    }
+
+    private static async Task AsMigratorAsync(string sql)
+    {
+        await using var conn = new NpgsqlConnection(OrchardFixture.MigratorConnection);
+        await conn.OpenAsync(Token);
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        await cmd.ExecuteNonQueryAsync(Token);
     }
 
     private static async Task<Rgba32> CentreAsync(HttpClient client)

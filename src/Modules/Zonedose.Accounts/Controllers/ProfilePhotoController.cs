@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
 using OrchardCore.Users;
 using Zonedose.Accounts.Profile;
+using Zonedose.Accounts.Services;
 
 namespace Zonedose.Accounts.Controllers;
 
@@ -69,7 +70,15 @@ public sealed class ProfilePhotoController(UserManager<IUser> userManager, Profi
             return Problem(statusCode: StatusCodes.Status422UnprocessableEntity,
                 detail: $"The body must be a JPEG, PNG or WebP image, at most {ProfilePhotoImage.MaxSide} pixels a side");
         }
-        return Ok(new ProfilePhotoOut(await photos.SetAsync(user!.UserId, image, ct)));
+        try
+        {
+            return Ok(new ProfilePhotoOut(await photos.SetAsync(user!.UserId, image, ct)));
+        }
+        catch (AccountDeletedException)
+        {
+            // Deleted while the photo was being sent: the answer every later request gets
+            return Problem(statusCode: StatusCodes.Status401Unauthorized, detail: "Not signed in");
+        }
     }
 
     [HttpDelete]

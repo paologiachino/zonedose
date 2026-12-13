@@ -2,7 +2,7 @@ using System.Text.Json;
 using Npgsql;
 using NpgsqlTypes;
 using OrchardCore.Environment.Shell;
-using Zonedose.Garmin.Accounts;
+using Zonedose.Accounts.Services;
 using Zonedose.Garmin.Api;
 using Zonedose.Garmin.Sharing;
 using Zonedose.Garmin.Tracks;

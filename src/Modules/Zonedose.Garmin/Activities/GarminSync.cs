@@ -1,5 +1,5 @@
 using Microsoft.Extensions.Logging;
-using Zonedose.Garmin.Accounts;
+using Zonedose.Accounts.Services;
 using Zonedose.Garmin.Api;
 using Zonedose.Garmin.Daily;
 using Zonedose.Garmin.Keys;
