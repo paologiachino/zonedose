@@ -188,6 +188,57 @@ public sealed class GarminSegmentsTests(OrchardFixture orchard)
         Assert.Empty((await user.GetFromJsonAsync<SegmentOut[]>(Path, Token))!);
     }
 
+    private static Task<HttpResponseMessage> MoveAsync(HttpClient client, long segmentId, long activityId, int? from, int? to) =>
+        client.SendApiAsync(HttpMethod.Put, $"{Path}/{segmentId}/line", new { activity_id = activityId, from, to });
+
+    [Fact]
+    public async Task A_later_start_finds_the_ride_that_came_from_another_road()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var ride = Ride();
+        // Joins the road at its 14th point, from one some 80 m beside it
+        var joining = Ride(1);
+        joining = joining with { Track = [.. joining.Track.Select((p, i) => i < 14 ? p with { Longitude = p.Longitude + 0.001 } : p)] };
+        var (user, _, _) = await RiderAsync(ride, joining);
+        var segment = await CreatedAsync(user, ride.Id);
+        Assert.Equal([ride.Id], segment.Ranking!.Select(p => p.Activity_id));
+
+        var response = await MoveAsync(user, segment.Id, ride.Id, 16, 42);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var moved = (await response.Content.ReadFromJsonAsync<SegmentOut>(Token))!;
+        Assert.Equal((segment.Id, segment.Name, segment.Kind, "confirmed"), (moved.Id, moved.Name, moved.Kind, moved.Status));
+        Assert.Equal(27, moved.Coordinates!.Length);
+        Assert.Equal(26 * 13.6, moved.Length_m, 1.0);
+        Assert.Equal(26, moved.Gain_m!.Value, 2.0);
+        Assert.True(moved.Complete);
+        Assert.Equal([ride.Id, joining.Id], moved.Ranking!.Select(p => p.Activity_id).Order());
+        Assert.Equal(moved.Length_m, Assert.Single((await user.GetFromJsonAsync<SegmentOut[]>(Path, Token))!).Length_m);
+    }
+
+    [Fact]
+    public async Task A_bad_new_line_leaves_the_segment_as_it_was()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (ride, hike) = (Ride(), Ride(1, "hiking"));
+        var (user, _, _) = await RiderAsync(ride, hike);
+        var segment = await CreatedAsync(user, ride.Id);
+        var (other, _) = await orchard.ActiveUserAsync();
+
+        foreach (var (activity, from, to) in new (long, int?, int?)[]
+            { (ride.Id, 10, 20), (ride.Id, 40, 10), (ride.Id, 10, 60), (ride.Id, null, 40), (hike.Id, 10, 40) })
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await MoveAsync(user, segment.Id, activity, from, to)).StatusCode);
+        }
+        Assert.Equal(HttpStatusCode.NotFound, (await MoveAsync(user, segment.Id, 1, 10, 40)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await MoveAsync(user, segment.Id + 1_000_000, ride.Id, 10, 40)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await MoveAsync(other, segment.Id, ride.Id, 10, 40)).StatusCode);
+
+        var read = (await user.GetFromJsonAsync<SegmentOut>($"{Path}/{segment.Id}", Token))!;
+        Assert.Equal(segment.Length_m, read.Length_m);
+        Assert.Equal(segment.Ranking, read.Ranking);
+    }
+
     [Fact]
     public async Task The_list_is_filtered_by_sport()
     {
@@ -240,6 +291,7 @@ public sealed class GarminSegmentsTests(OrchardFixture orchard)
             Assert.Equal(status, (await CreateAsync(client, 1)).StatusCode);
             Assert.Equal(status, (await client.GetAsync(Path + "/1", Token)).StatusCode);
             Assert.Equal(status, (await client.SendApiAsync(HttpMethod.Patch, Path + "/1", new { name = "a" })).StatusCode);
+            Assert.Equal(status, (await MoveAsync(client, 1, 1, 10, 40)).StatusCode);
             Assert.Equal(status, (await client.SendApiAsync(HttpMethod.Delete, Path + "/1")).StatusCode);
         }
     }

@@ -25,6 +25,7 @@ import {
   suggestedName,
 } from './segments.format';
 import { Segment, SegmentDetail, SegmentsService } from './segments.service';
+import { SegmentEnds } from './segment-ends';
 import { SegmentTimes } from './segment-times';
 
 /** One segment: where it is, how it climbs, and every pass ranked by time. */
@@ -36,6 +37,7 @@ import { SegmentTimes } from './segment-times';
     PageHeader,
     ProposalAnswer,
     RouterLink,
+    SegmentEnds,
     SegmentTimes,
     TrackMap,
   ],
@@ -57,6 +59,10 @@ export class SegmentDetailPage {
   protected readonly busy = signal(false);
   /** The name being typed; null while the form is closed. */
   protected readonly draft = signal<string | null>(null);
+  /** Whether its two ends are being moved. */
+  protected readonly moving = signal(false);
+  /** What changed once they were moved. */
+  protected readonly notice = signal<string | null>(null);
   protected readonly hover = signal<number | null>(null);
 
   protected readonly maxName = MAX_SEGMENT_NAME;
@@ -145,6 +151,21 @@ export class SegmentDetailPage {
     await this.router.navigate(['/segments']);
   }
 
+  protected startMoving(): void {
+    this.actionError.set(null);
+    this.notice.set(null);
+    this.hover.set(null);
+    this.moving.set(true);
+  }
+
+  protected moved(segment: SegmentDetail): void {
+    const before = this.segment()?.passes ?? 0;
+    const now = segment.passes === 1 ? '1 passaggio' : `${segment.passes} passaggi`;
+    this.notice.set(`Segmento aggiornato: ora ha ${now}, prima ${before}.`);
+    this.segment.set(segment);
+    this.moving.set(false);
+  }
+
   protected startRenaming(name: string): void {
     this.actionError.set(null);
     this.draft.set(name);
@@ -215,6 +236,8 @@ export class SegmentDetailPage {
     this.actionError.set(null);
     this.busy.set(false);
     this.draft.set(null);
+    this.moving.set(false);
+    this.notice.set(null);
     this.hover.set(null);
     this.segment.set(null);
     try {

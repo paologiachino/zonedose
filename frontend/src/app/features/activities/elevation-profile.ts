@@ -1,4 +1,14 @@
-import { Component, computed, ElementRef, input, output, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  input,
+  output,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 
 import { Chart } from '../../shared/charts/chart';
 import { GarminTrack } from '../garmin/garmin.service';
@@ -6,6 +16,7 @@ import {
   Band,
   dragBand,
   elevationOption,
+  ElevationProfile,
   elevationProfile,
   Grip,
   indexFromAxis,
@@ -135,7 +146,7 @@ interface AxisPointer {
               class="ml-auto rounded border border-slate-300 px-2 py-0.5 text-xs"
               (click)="clear()"
             >
-              Cancella selezione
+              {{ selected() === undefined ? 'Cancella selezione' : 'Ripristina' }}
             </button>
           </div>
         }
@@ -149,6 +160,8 @@ export class ElevationProfileView {
   readonly group = input<string | null>(null);
   /** Whether a stretch can be selected; false where there is nothing to do with one. */
   readonly selectable = input(true);
+  /** A stretch chosen elsewhere, drawn here without being reported back; undefined where the chart alone chooses. */
+  readonly selected = input<TrackRange | null | undefined>(undefined);
   readonly selection = output<TrackRange | null>();
   readonly hover = output<number | null>();
 
@@ -208,10 +221,43 @@ export class ElevationProfileView {
   });
   private dragging: { grip: Grip; x: number; band: Band; perPixel: number } | null = null;
 
+  constructor() {
+    effect(() => {
+      const profile = this.profile();
+      const range = this.selected();
+      if (profile && range !== undefined) {
+        untracked(() => this.place(profile, range));
+      }
+    });
+  }
+
   protected onReady(): void {
     if (this.selectable() && !this.coarse) {
       this.startSelecting();
     }
+    if (this.band()) {
+      // Chosen before the chart was there
+      this.drawBand();
+    }
+  }
+
+  private place(profile: ElevationProfile, range: TrackRange | null): void {
+    const last = this.range();
+    if (range?.from === last?.from && range?.to === last?.to) {
+      // What was just dragged here: the band stays exactly where it was left
+      return;
+    }
+    this.range.set(range);
+    this.band.set(range && [profile.recorded[range.from], profile.recorded[range.to]]);
+    this.drawBand();
+  }
+
+  private drawBand(): void {
+    const band = this.band();
+    this.chart()?.dispatch({
+      type: 'brush',
+      areas: band ? [{ brushType: 'lineX', xAxisIndex: 0, coordRange: [...band] }] : [],
+    });
   }
 
   /** Touch screens: on to select a stretch, off again so a swipe scrolls the page. */
@@ -247,8 +293,8 @@ export class ElevationProfileView {
   }
 
   protected clear(): void {
-    this.chart()?.dispatch({ type: 'brush', areas: [] });
     this.band.set(null);
+    this.drawBand();
     this.select(null);
   }
 
@@ -275,10 +321,7 @@ export class ElevationProfileView {
       const by = (event.clientX - from.x) * from.perPixel;
       const band = dragBand(from.band, from.grip, by, this.limits());
       this.band.set(band);
-      this.chart()?.dispatch({
-        type: 'brush',
-        areas: [{ brushType: 'lineX', xAxisIndex: 0, coordRange: [...band] }],
-      });
+      this.drawBand();
     }
     // The grips cover the chart: it is told where the pointer is, with what
     // ECharts itself sends, so the linked charts show their values too

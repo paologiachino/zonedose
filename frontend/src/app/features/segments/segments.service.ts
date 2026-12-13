@@ -88,6 +88,9 @@ export interface NewSegment {
   name: string;
 }
 
+/** Where the new ends of a segment are: a stretch of an activity's track. */
+export type SegmentStretch = Omit<NewSegment, 'name'>;
+
 const BASE = '/api/garmin/segments';
 
 function isMissing(error: unknown): boolean {
@@ -139,6 +142,11 @@ export class SegmentsService {
   /** The answer already has the passes of the past activities. */
   create(segment: NewSegment): Promise<SegmentDetail> {
     return firstValueFrom(this.http.post<SegmentDetail>(BASE, segment));
+  }
+
+  /** Moves the two ends; the answer already has the passes found again. */
+  moveEnds(id: number, stretch: SegmentStretch): Promise<SegmentDetail> {
+    return firstValueFrom(this.http.put<SegmentDetail>(`${BASE}/${id}/line`, stretch));
   }
 
   rename(id: number, name: string): Promise<Segment> {

@@ -57,7 +57,7 @@ public sealed class GarminSegmentStoreTests(OrchardFixture orchard)
     {
         var track = (await (await ServiceAsync<GarminTrackStore>()).GetAsync(userId, activityId, Token))!;
         await store.SavePassesAsync(userId, activityId, track.StoredAt,
-            new Dictionary<long, IReadOnlyList<SegmentPass>> { [segmentId] = passes }, Token);
+            [new FoundPasses(new SegmentShape(segmentId, SegmentSports.Cycling, Line), passes)], Token);
     }
 
     [Fact]
@@ -155,9 +155,37 @@ public sealed class GarminSegmentStoreTests(OrchardFixture orchard)
         var track = (await (await ServiceAsync<GarminTrackStore>()).GetAsync(user, ride.Id, Token))!;
 
         await store.SavePassesAsync(user, ride.Id, track.StoredAt.AddSeconds(-1),
-            new Dictionary<long, IReadOnlyList<SegmentPass>> { [id] = [Pass(300)] }, Token);
+            [new FoundPasses(new SegmentShape(id, SegmentSports.Cycling, Line), [Pass(300)])], Token);
 
         Assert.Empty(await store.RankingAsync(user, id, Token));
+    }
+
+    [Fact]
+    public async Task What_was_found_on_a_line_replaced_meanwhile_is_not_saved()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (first, second) = (Ride(), Ride(1));
+        var (_, user, _) = await RiderAsync(first, second);
+        var store = await ServiceAsync<GarminSegmentStore>();
+        var id = await store.AddAsync(user, Segment(), DateTimeOffset.UtcNow, Token);
+        await SaveAsync(store, user, first.Id, id, Pass(300));
+        var shorter = new SegmentShape(id, SegmentSports.Cycling,
+            new SegmentLine(Line.Longitudes[1..], Line.Latitudes[1..], Line.AltitudesMeters[1..], [0, 0, 152.5]));
+
+        Assert.True(await store.ReplaceLineAsync(user, shorter, 8, 1, 5.5, Token));
+
+        var (segment, line) = (await store.GetAsync(user, id, Token))!.Value;
+        Assert.Equal((152.5, 8.0, 1.0, 5.5, false, 0),
+            (segment.LengthMeters, segment.GainMeters, segment.LossMeters, segment.AverageGrade, segment.Complete, segment.Passes));
+        Assert.Equal(shorter.Line.Longitudes, line.Longitudes);
+        // A comparison started with the old line ends only now
+        await SaveAsync(store, user, second.Id, id, Pass(290));
+        await store.SetCompleteAsync(user, new SegmentShape(id, SegmentSports.Cycling, Line), Token);
+        Assert.Empty(await store.RankingAsync(user, id, Token));
+        Assert.False((await store.GetAsync(user, id, Token))!.Value.Segment.Complete);
+
+        await store.SetCompleteAsync(user, shorter, Token);
+        Assert.True((await store.GetAsync(user, id, Token))!.Value.Segment.Complete);
     }
 
     [Fact]
