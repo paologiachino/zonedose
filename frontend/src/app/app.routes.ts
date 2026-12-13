@@ -54,6 +54,17 @@ export const routes: Routes = [
           import('./features/activities/activity-detail').then((m) => m.ActivityDetail),
       },
       {
+        path: 'segments',
+        title: 'Segmenti · Zonedose',
+        loadComponent: () => import('./features/segments/segments').then((m) => m.Segments),
+      },
+      {
+        path: 'segments/:id',
+        title: 'Segmento · Zonedose',
+        loadComponent: () =>
+          import('./features/segments/segment-detail').then((m) => m.SegmentDetailPage),
+      },
+      {
         path: 'garmin',
         title: 'Garmin · Zonedose',
         loadComponent: () => import('./features/garmin/garmin-key').then((m) => m.GarminKey),

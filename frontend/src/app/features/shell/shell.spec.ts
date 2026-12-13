@@ -74,7 +74,7 @@ describe('Shell', () => {
     const { el, garmin, pending } = setup(USERS.active);
     const aside = el.querySelector('aside') as HTMLElement;
     const hrefs = Array.from(aside.querySelectorAll('a[href]')).map((a) => a.getAttribute('href'));
-    expect(hrefs).toEqual(expect.arrayContaining(['/', '/activities', '/garmin']));
+    expect(hrefs).toEqual(expect.arrayContaining(['/', '/activities', '/segments', '/garmin']));
     expect(aside.textContent).toContain('Dashboard');
     expect(aside.textContent).toContain('Attività');
     expect(aside.textContent).toContain('Garmin');

@@ -62,6 +62,7 @@ describe('format', () => {
 
   it('names the common activity types in Italian', () => {
     expect(activityTypeLabel('running')).toBe('Corsa');
+    expect(activityTypeLabel('skate_skiing_ws')).toBe('Sci di fondo, pattinato');
     expect(activityTypeLabel('stand_up_paddleboarding')).toBe('stand up paddleboarding');
     expect(activityTypeLabel(null)).toBe('Attività');
   });
