@@ -33,6 +33,10 @@
     <PackageVersion Include="MySqlConnector" Version="2.6.2" />
     <!-- GHSA-pgww-w46g-26qg: fixed in 1.5.0 -->
     <PackageVersion Include="AngleSharp" Version="1.10.5" />
+    <!-- GHSA-699m-v2jh-245p: fixed in 4.16.1 -->
+    <PackageVersion Include="Microsoft.Identity.Web" Version="4.16.1" />
+    <!-- GHSA-jhxf-6qff-p2jg: fixed in 10.0.16 -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup Label="ASP.NET Core">
