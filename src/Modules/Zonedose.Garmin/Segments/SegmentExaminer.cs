@@ -6,7 +6,8 @@ namespace Zonedose.Garmin.Segments;
 
 /// <summary>
 /// Compares activities with segments and stores the passes found. A new segment
-/// is compared with the past activities, a new track with the existing segments.
+/// (or one with a new line) is compared with the past activities, a new track with
+/// the existing segments.
 ///
 /// Neither can miss the other when they arrive together: a segment is stored
 /// before its activities are read, and a track before the segments are, so
@@ -39,13 +40,13 @@ public sealed class SegmentExaminer(
                 if (await tracks.GetAsync(userId, activityId, ct) is { } track)
                 {
                     await segments.SavePassesAsync(userId, activityId, track.StoredAt,
-                        new Dictionary<long, IReadOnlyList<SegmentPass>> { [segment.Id] = SegmentMatcher.Passes(track, segment.Line, rules) }, ct);
+                        [new FoundPasses(segment, SegmentMatcher.Passes(track, segment.Line, rules))], ct);
                 }
             });
         }
         if (complete)
         {
-            await segments.SetCompleteAsync(userId, segment.Id, ct);
+            await segments.SetCompleteAsync(userId, segment, ct);
         }
     }
 
@@ -72,7 +73,7 @@ public sealed class SegmentExaminer(
             {
                 return;
             }
-            var found = shapes.ToDictionary(s => s.Id, s => SegmentMatcher.Passes(track!, s.Line, SegmentSports.Rules(s.Sport)));
+            FoundPasses[] found = [.. shapes.Select(s => new FoundPasses(s, SegmentMatcher.Passes(track!, s.Line, SegmentSports.Rules(s.Sport))))];
             await segments.SaveExaminedAsync(userId, activityId, activity.TypeKey ?? "", sport, storedAt, found, ct);
         });
 

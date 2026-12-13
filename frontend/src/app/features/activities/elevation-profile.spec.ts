@@ -31,6 +31,7 @@ const TRACK: GarminTrack = (() => {
   template: `<app-elevation-profile
     [track]="track"
     [selectable]="selectable()"
+    [selected]="selected()"
     (selection)="selections.push($event)"
     (hover)="hovers.push($event)"
   />`,
@@ -38,6 +39,7 @@ const TRACK: GarminTrack = (() => {
 class Host {
   readonly track = TRACK;
   readonly selectable = signal(true);
+  readonly selected = signal<TrackRange | null | undefined>(undefined);
   readonly selections: (TrackRange | null)[] = [];
   readonly hovers: (number | null)[] = [];
 }
@@ -182,6 +184,29 @@ describe('ElevationProfileView', () => {
     fake.fire('updateAxisPointer', { axesInfo: [{ value: 0.001 }] });
     fake.fire('updateAxisPointer', { axesInfo: [{ value: 5 }] });
     expect(host.hovers).toEqual([0, 500]);
+  });
+
+  it('shows the stretch it is given, without reporting it back', async () => {
+    stubPointer(false);
+    const fixture = TestBed.createComponent(Host);
+    const host = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+    const drawn = () => fake.actions.filter((a) => a['type'] === 'brush').at(-1);
+    const area = (from: number, to: number) => ({
+      type: 'brush',
+      areas: [{ brushType: 'lineX', xAxisIndex: 0, coordRange: [from, to] }],
+    });
+    host.selected.set({ from: 100, to: 200 });
+    await fixture.whenStable();
+    await fixture.whenStable();
+    expect(drawn()).toEqual(area(1, 2));
+    expect(el.textContent).toContain(formatDistance(1000));
+
+    host.selected.set({ from: 150, to: 200 });
+    await fixture.whenStable();
+    expect(drawn()).toEqual(area(1.5, 2));
+    expect(el.textContent).toContain(formatDistance(500));
+    expect(host.selections).toEqual([]);
   });
 
   describe('moving the selected stretch', () => {

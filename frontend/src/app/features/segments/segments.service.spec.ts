@@ -46,6 +46,15 @@ describe('SegmentsService', () => {
     expect((await created).id).toBe(7);
   });
 
+  it('moves the ends of a segment', async () => {
+    const stretch = { activity_id: 5, from: 12, to: 90 };
+    const moved = api.moveEnds(7, stretch);
+    const req = backend.expectOne({ method: 'PUT', url: '/api/garmin/segments/7/line' });
+    expect(req.request.body).toEqual(stretch);
+    req.flush(segmentDetail());
+    expect((await moved).id).toBe(7);
+  });
+
   it('reads, confirms and dismisses proposals', async () => {
     const list = api.proposals();
     backend

@@ -29,6 +29,9 @@ namespace Zonedose.Garmin.Controllers;
 /// <item>PATCH  /api/garmin/segments/{segmentId}: {"name", "status"}, at
 /// least one: renames it, and with <c>confirmed</c> makes a proposal a segment (it
 /// needs a name); with <c>dismissed</c> refuses a proposal for good (204).</item>
+/// <item>PUT    /api/garmin/segments/{segmentId}/line: {"activity_id", "from", "to"}:
+/// moves the ends of a confirmed segment: its line becomes that stretch of an
+/// activity of the same sport, and its passes are found again. Refused as the POST.</item>
 /// <item>DELETE /api/garmin/segments/{segmentId}: deletes it and its passes; the
 /// same stretch is not proposed again if it once was.</item>
 /// <item>GET    /api/garmin/activities/{activityId}/segments: the passes of one
@@ -77,32 +80,16 @@ public sealed class GarminSegmentsController(
         }
         if (body is not { ActivityId: { } activityId, From: { } from, To: { } to })
         {
-            return Invalid("activity_id, from and to are required");
+            return InvalidStretch();
         }
         if (ValidName(body.Name) is not { } name)
         {
             return InvalidName();
         }
-        if (await activities.GetAsync(user!.UserId, activityId, ct) is not var (activity, _))
+        var (stretch, refused) = await CutAsync(user!.UserId, activityId, from, to, ct);
+        if (stretch is not var (sport, line))
         {
-            return Missing("No such activity");
-        }
-        if (SegmentSports.Of(activity.TypeKey) is not { } sport)
-        {
-            return Invalid("Activities of this type have no segments");
-        }
-        if (await tracks.GetAsync(user.UserId, activityId, ct) is not { } track)
-        {
-            return Missing("No track for this activity");
-        }
-        if (from < 0 || to <= from || to >= track.Seconds.Length)
-        {
-            return Invalid("from and to must be two points of the track, in order");
-        }
-        var line = SegmentGeometry.Cut(track, from, to);
-        if (line.LengthMeters < SegmentSports.MinLengthMeters)
-        {
-            return Invalid($"A segment must be at least {SegmentSports.MinLengthMeters} m long");
+            return refused!;
         }
         var climb = SegmentGeometry.Climb(line.AltitudesMeters);
         var segment = new NewSegment(sport, "custom", name, GarminSegmentStore.Confirmed, line, climb?.Gain, climb?.Loss, SegmentGeometry.AverageGrade(line));
@@ -168,6 +155,46 @@ public sealed class GarminSegmentsController(
             : Missing("No such segment");
     }
 
+    [HttpPut("segments/{segmentId:long}/line")]
+    public async Task<IActionResult> ReplaceLine(long segmentId, [FromBody] GarminSegmentLineIn? body, CancellationToken ct)
+    {
+        var (user, error) = await RequireAsync(admin: false);
+        if (error is not null)
+        {
+            return error;
+        }
+        if (body is not { ActivityId: { } activityId, From: { } from, To: { } to })
+        {
+            return InvalidStretch();
+        }
+        if (await segments.GetAsync(user!.UserId, segmentId, ct) is not var (segment, _))
+        {
+            return Missing("No such segment");
+        }
+        if (segment.Status != GarminSegmentStore.Confirmed)
+        {
+            return Invalid("A proposal must be confirmed first");
+        }
+        var (stretch, refused) = await CutAsync(user.UserId, activityId, from, to, ct);
+        if (stretch is not var (sport, line))
+        {
+            return refused!;
+        }
+        if (sport != segment.Sport)
+        {
+            return Invalid("The activity must be of the segment's sport");
+        }
+        var shape = new SegmentShape(segmentId, sport, line);
+        var climb = SegmentGeometry.Climb(line.AltitudesMeters);
+        if (!await segments.ReplaceLineAsync(user.UserId, shape, climb?.Gain, climb?.Loss, SegmentGeometry.AverageGrade(line), ct))
+        {
+            return Missing("No such segment");
+        }
+        await examiner.ExamineSegmentAsync(user.UserId, shape, SegmentExaminer.MaxActivitiesAtCreation, ct);
+        await proposer.WithdrawAsync(user.UserId, sport, line, ct);
+        return await DetailAsync(user.UserId, segmentId, ct) is { } detail ? Ok(detail) : Missing("No such segment");
+    }
+
     [HttpDelete("segments/{segmentId:long}")]
     public async Task<IActionResult> Delete(long segmentId, CancellationToken ct)
     {
@@ -199,12 +226,40 @@ public sealed class GarminSegmentsController(
             .Select(r => ToOut(known[r.SegmentId], r)));
     }
 
+    /// <summary>The stretch between two points of an activity's track, with its segment sport; or why it cannot be a segment.</summary>
+    private async Task<((string Sport, SegmentLine Line)? Stretch, IActionResult? Refused)> CutAsync(
+        string userId, long activityId, int from, int to, CancellationToken ct)
+    {
+        if (await activities.GetAsync(userId, activityId, ct) is not var (activity, _))
+        {
+            return (null, Missing("No such activity"));
+        }
+        if (SegmentSports.Of(activity.TypeKey) is not { } sport)
+        {
+            return (null, Invalid("Activities of this type have no segments"));
+        }
+        if (await tracks.GetAsync(userId, activityId, ct) is not { } track)
+        {
+            return (null, Missing("No track for this activity"));
+        }
+        if (from < 0 || to <= from || to >= track.Seconds.Length)
+        {
+            return (null, Invalid("from and to must be two points of the track, in order"));
+        }
+        var line = SegmentGeometry.Cut(track, from, to);
+        return line.LengthMeters < SegmentSports.MinLengthMeters
+            ? (null, Invalid($"A segment must be at least {SegmentSports.MinLengthMeters} m long"))
+            : ((sport, line), null);
+    }
+
     private static GarminActivitySegmentOut ToOut(StoredSegment s, RankedPass r) => new(
         s.Id, s.Name, s.Sport, s.Kind, s.LengthMeters, s.AverageGrade,
         r.Pass.Number, r.Pass.StartTime, r.Pass.Seconds, r.Pass.MovingSeconds, r.Pass.AverageSpeedMps, r.Pass.AveragePowerWatts,
         r.Rank, r.Of, r.BehindSeconds);
 
     private ObjectResult Invalid(string detail) => Problem(statusCode: StatusCodes.Status422UnprocessableEntity, detail: detail);
+
+    private ObjectResult InvalidStretch() => Invalid("activity_id, from and to are required");
 
     private ObjectResult InvalidName() => Invalid($"name must have 1 to {MaxNameLength} characters");
 
@@ -250,6 +305,12 @@ public sealed record GarminSegmentIn(
     [property: JsonPropertyName("from")] int? From,
     [property: JsonPropertyName("to")] int? To,
     [property: JsonPropertyName("name")] string? Name);
+
+/// <summary>The body of PUT /api/garmin/segments/{segmentId}/line: a stretch as in <see cref="GarminSegmentIn"/>.</summary>
+public sealed record GarminSegmentLineIn(
+    [property: JsonPropertyName("activity_id")] long? ActivityId,
+    [property: JsonPropertyName("from")] int? From,
+    [property: JsonPropertyName("to")] int? To);
 
 /// <summary>The body of PATCH /api/garmin/segments/{segmentId}: what is null stays as it is.</summary>
 public sealed record GarminSegmentChangeIn(

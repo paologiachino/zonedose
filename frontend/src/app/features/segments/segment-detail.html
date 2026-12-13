@@ -13,6 +13,14 @@
         </button>
         <button
           type="button"
+          class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-50 disabled:opacity-50"
+          [disabled]="busy() || moving()"
+          (click)="startMoving()"
+        >
+          Modifica inizio e fine
+        </button>
+        <button
+          type="button"
           class="rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm text-red-800 hover:bg-red-50 disabled:opacity-50"
           [disabled]="busy()"
           (click)="remove()"
@@ -95,8 +103,20 @@
     @if (track(); as t) {
       <section aria-labelledby="track-title" class="flex flex-col gap-2">
         <h2 id="track-title" class="text-lg font-semibold">Percorso</h2>
-        <app-track-map [coordinates]="t.coordinates" [position]="hover()" />
-        <app-elevation-profile [track]="t" [selectable]="false" (hover)="hover.set($event)" />
+        @if (notice(); as message) {
+          <p
+            role="status"
+            class="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900"
+          >
+            {{ message }}
+          </p>
+        }
+        @if (moving()) {
+          <app-segment-ends [segment]="s" (saved)="moved($event)" (cancelled)="moving.set(false)" />
+        } @else {
+          <app-track-map [coordinates]="t.coordinates" [position]="hover()" />
+          <app-elevation-profile [track]="t" [selectable]="false" (hover)="hover.set($event)" />
+        }
       </section>
     }
 

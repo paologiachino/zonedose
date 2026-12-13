@@ -1,0 +1,39 @@
+info:
+  name: Move segment ends
+  type: http
+  seq: 26
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/api/garmin/segments/:segment_id/line"
+  params:
+    - name: segment_id
+      value: "0"
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "activity_id": 0,
+        "from": 0,
+        "to": 100
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: neq
+      value: "500"
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  Moves the two ends of one of the signed-in user's segments: its line becomes the
+  stretch between two points of an activity of the same sport, `from` and `to`, as
+  in Create segment. Name and id stay; the passes are found again among the past
+  activities. Returns the segment as Get segment does.
+
+  `404` not the user's segment, no such activity, or it has no track; `422` a
+  proposal not confirmed yet, an activity of another sport, a stretch under 300 m or
+  not inside the track; `401` not signed in, `403` the account is not active.

@@ -160,12 +160,14 @@ export function suggestedName(
 }
 
 /** What the person was doing when the backend refused, to word the message. */
-export type SegmentAction = 'load' | 'create' | 'rename' | 'delete' | 'confirm' | 'dismiss';
+export type SegmentAction =
+  'load' | 'create' | 'rename' | 'move' | 'delete' | 'confirm' | 'dismiss';
 
 const FAILED: Record<SegmentAction, string> = {
   load: 'Non è stato possibile caricare i segmenti. Riprova.',
   create: 'Non è stato possibile creare il segmento. Riprova.',
   rename: 'Non è stato possibile rinominare il segmento. Riprova.',
+  move: 'Non è stato possibile spostare inizio e fine. Riprova.',
   delete: 'Non è stato possibile eliminare il segmento. Riprova.',
   confirm: 'Non è stato possibile creare il segmento. Riprova.',
   dismiss: 'Non è stato possibile togliere la proposta. Riprova.',
@@ -185,6 +187,12 @@ export function describeSegmentError(error: unknown, action: SegmentAction): str
   }
   if (status === 404 && action === 'create') {
     return 'Questa attività non ha più un percorso: forse è stata cancellata su Garmin.';
+  }
+  if (status === 422 && action === 'move') {
+    return `Scegli un tratto di almeno ${MIN_SEGMENT_M} m.`;
+  }
+  if (status === 404 && action === 'move') {
+    return 'Il segmento, o l’attività su cui scegli il tratto, non c’è più.';
   }
   if (status === 404 && action === 'rename') {
     return 'Questo segmento non esiste più.';
