@@ -40,7 +40,7 @@ const WHEEL_LINE = 16;
         role="application"
         tabindex="0"
         aria-label="Inquadratura della foto: frecce per spostare, più e meno per lo zoom"
-        class="relative h-64 w-64 cursor-grab touch-none overflow-hidden rounded-full bg-white ring-2 ring-navy/20 select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-coral active:cursor-grabbing"
+        class="relative aspect-square w-64 max-w-full cursor-grab touch-none overflow-hidden rounded-full bg-white ring-2 ring-navy/20 select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-coral active:cursor-grabbing"
         (pointerdown)="press($event)"
         (pointermove)="drag($event)"
         (pointerup)="release($event)"
@@ -60,7 +60,7 @@ const WHEEL_LINE = 16;
         />
       </div>
 
-      <div class="flex w-64 items-center gap-3">
+      <div class="flex w-64 max-w-full items-center gap-3">
         <button
           type="button"
           aria-label="Riduci"
