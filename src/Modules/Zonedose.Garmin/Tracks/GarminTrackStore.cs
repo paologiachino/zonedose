@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using Npgsql;
 using OrchardCore.Environment.Shell;
-using Zonedose.Garmin.Accounts;
+using Zonedose.Accounts.Services;
 using Zonedose.Garmin.Activities;
 
 namespace Zonedose.Garmin.Tracks;

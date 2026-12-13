@@ -1,8 +1,7 @@
 using Npgsql;
 using OrchardCore.Environment.Shell;
-using Zonedose.Garmin.Tracks;
 
-namespace Zonedose.Garmin.Accounts;
+namespace Zonedose.Accounts.Services;
 
 /// <summary>
 /// Keeps the account in place while a transaction adds rows for it, as a foreign
@@ -10,7 +9,7 @@ namespace Zonedose.Garmin.Accounts;
 ///
 /// Every transaction that inserts rows calls <see cref="HoldAsync"/> first. If the
 /// account is being deleted at that moment, the lock makes one wait for the other:
-/// rows written first are deleted with the account (<see cref="GarminAccountCleanup"/>),
+/// rows written first are deleted with the account (by each module's user event handler),
 /// and a write that comes second finds no account and is refused. A plain "does the
 /// user exist" would not do: Orchard commits at the end of the request, and until
 /// then everyone else still sees the user.
@@ -19,11 +18,11 @@ namespace Zonedose.Garmin.Accounts;
 /// index row at every change of the user (each sign-in), but updates the document
 /// in place, which FOR KEY SHARE does not block.
 /// </summary>
-internal sealed class AccountLock(ShellSettings shellSettings)
+public sealed class AccountLock(ShellSettings shellSettings)
 {
     private readonly string _sql = $"""
-        SELECT 1 FROM {GarminTrackTable.Quoted(shellSettings, "Document")}
-        WHERE "Id" = (SELECT "DocumentId" FROM {GarminTrackTable.Quoted(shellSettings, "UserIndex")} WHERE "UserId" = $1)
+        SELECT 1 FROM {Quoted(shellSettings, "Document")}
+        WHERE "Id" = (SELECT "DocumentId" FROM {Quoted(shellSettings, "UserIndex")} WHERE "UserId" = $1)
         FOR KEY SHARE
         """;
 
@@ -37,5 +36,13 @@ internal sealed class AccountLock(ShellSettings shellSettings)
         {
             throw new AccountDeletedException();
         }
+    }
+
+    /// <summary>One of Orchard's tables, with the tenant's prefix.</summary>
+    private static string Quoted(ShellSettings settings, string name)
+    {
+        var prefix = settings["TablePrefix"];
+        var full = string.IsNullOrEmpty(prefix) ? name : $"{prefix}_{name}";
+        return $"\"{full.Replace("\"", "", StringComparison.Ordinal)}\"";
     }
 }

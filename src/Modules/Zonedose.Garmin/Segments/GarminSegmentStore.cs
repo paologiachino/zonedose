@@ -1,7 +1,7 @@
 using Npgsql;
 using NpgsqlTypes;
 using OrchardCore.Environment.Shell;
-using Zonedose.Garmin.Accounts;
+using Zonedose.Accounts.Services;
 using Zonedose.Garmin.Activities;
 using Zonedose.Garmin.Tracks;
 
