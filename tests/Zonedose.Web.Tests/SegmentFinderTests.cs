@@ -167,6 +167,14 @@ public sealed class SegmentFinderTests
     }
 
     [Fact]
+    public void An_activity_without_positions_is_left_out()
+    {
+        var index = new RouteIndex(Cycling.ToleranceMeters);
+        index.Add(1, [], []);
+        Assert.Empty(index.At(Longitude, Latitude, (0, 1)));
+    }
+
+    [Fact]
     public void Two_activities_are_not_enough() => Assert.Empty(Flats(Rides(2, 4000)));
 
     [Fact]

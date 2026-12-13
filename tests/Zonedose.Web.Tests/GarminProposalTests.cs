@@ -92,6 +92,17 @@ public sealed class GarminProposalTests(OrchardFixture orchard)
     }
 
     [Fact]
+    public async Task A_recording_that_never_moved_does_not_stop_the_others()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var still = Climb(2) with { Distance = 0 };
+        still = still with { Track = [.. still.Track.Select(p => p with { Latitude = 45.07, Longitude = 7.68, Distance = 0 })] };
+        var (user, _, _) = await RiderAsync(Climb(0), Climb(1), still);
+        await LookAsync();
+        Assert.Single(await ListAsync(user));
+    }
+
+    [Fact]
     public async Task Once_or_in_two_sports_is_not_enough()
     {
         Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);

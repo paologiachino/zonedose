@@ -28,6 +28,10 @@ public sealed class RouteIndex(double toleranceMeters)
     /// <summary>Adds the track of an activity.</summary>
     public void Add(long id, double[] longitudes, double[] latitudes)
     {
+        if (longitudes.Length == 0)
+        {
+            return;
+        }
         var kept = Spaced(longitudes, latitudes);
         for (var i = 0; i < kept.Count; i++)
         {
