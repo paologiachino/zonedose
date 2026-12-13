@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TrackRange } from './elevation';
-import { TrackMap, TrackMapHandle, TrackMapRenderer, trackView } from './track-map';
+import { nearestOnTrack, TrackMap, TrackMapHandle, TrackMapRenderer, trackView } from './track-map';
 
 const COORDINATES: [number, number][] = [
   [7.68, 45.07],
@@ -94,6 +94,16 @@ describe('TrackMap', () => {
     expect(coordinates).toEqual(COORDINATES);
   });
 
+  it('says which point of the track is under the pointer', async () => {
+    const fixture = await create();
+    const hovers: (number | null)[] = [];
+    fixture.componentInstance.hover.subscribe((index) => hovers.push(index));
+    const onHover = renderer.render.mock.calls[0][2]!;
+    onHover(1);
+    onHover(null);
+    expect(hovers).toEqual([1, null]);
+  });
+
   it('says when the map cannot be shown', async () => {
     const fixture = await create();
     renderer.resolve(null);
@@ -126,6 +136,35 @@ describe('TrackMap', () => {
     renderer.resolve(renderer.handle);
     await new Promise((r) => setTimeout(r));
     expect(renderer.handle.remove).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('nearestOnTrack', () => {
+  /** East for ten points, about 79 m apart, then back along the same road, 2 m to the north. */
+  const out = Array.from({ length: 10 }, (_, i): [number, number] => [7.68 + i * 0.001, 45.07]);
+  const back = out.map(([lon, lat]): [number, number] => [lon, lat + 0.00002]).reverse();
+
+  it('finds the nearest point', () => {
+    expect(nearestOnTrack(out, [7.6832, 45.0701], 5, null)).toBe(3);
+    expect(nearestOnTrack([], [7.68, 45.07], 5, null)).toBeNull();
+  });
+
+  it('measures a degree of longitude shorter than one of latitude', () => {
+    // 0.0012° east is 94 m here, 0.001° north is 111 m
+    const points: [number, number][] = [
+      [7.6812, 45.07],
+      [7.68, 45.071],
+    ];
+    expect(nearestOnTrack(points, [7.68, 45.07], 5, null)).toBe(0);
+  });
+
+  it('stays on the same passage where the track comes back along the same road', () => {
+    const track = [...out, ...back];
+    const near: [number, number] = [7.683, 45.07001];
+    // The first passage, unless the pointer was already following the second
+    expect(nearestOnTrack(track, near, 15, null)).toBe(3);
+    expect(nearestOnTrack(track, near, 15, 4)).toBe(3);
+    expect(nearestOnTrack(track, near, 15, 15)).toBe(16);
   });
 });
 

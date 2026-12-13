@@ -9,6 +9,8 @@ export interface ChartHandle {
   setOption(option: ChartOption): void;
   on(event: string, handler: (params: unknown) => void): void;
   dispatchAction(action: Record<string, unknown>): void;
+  /** Puts the pointer and the tooltip at an x value, as the mouse would, or takes them away (null). */
+  pointer(x: number | null): void;
   dispose(): void;
 }
 
@@ -42,6 +44,18 @@ export class ChartRenderer {
       setOption: (next) => chart.setOption(next, { notMerge: true }),
       on: (event, handler) => chart.on(event, handler),
       dispatchAction: (action) => chart.dispatchAction(action as { type: string }),
+      pointer: (x) =>
+        chart.dispatchAction(
+          x === null
+            ? { type: 'updateAxisPointer', currTrigger: 'leave' }
+            : {
+                type: 'updateAxisPointer',
+                currTrigger: 'mousemove',
+                x: chart.convertToPixel({ xAxisIndex: 0 }, x),
+                // Any height inside the plot: only the x counts
+                y: chart.getHeight() / 2,
+              },
+        ),
       dispose: () => {
         observer.disconnect();
         chart.dispose();

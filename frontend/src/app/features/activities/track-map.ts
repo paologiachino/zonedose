@@ -7,12 +7,13 @@ import {
   inject,
   Injectable,
   input,
+  output,
   signal,
   viewChild,
 } from '@angular/core';
 
 // Types only: MapLibre itself is loaded on demand
-import type { GeoJSONSource } from 'maplibre-gl';
+import type { GeoJSONSource, MapMouseEvent } from 'maplibre-gl';
 
 import { baseSource, loadMapLibre } from '../../shared/map/maplibre';
 import type { TrackRange } from './elevation';
@@ -51,6 +52,10 @@ const EMPTY = { type: 'FeatureCollection' as const, features: [] };
 const FIT_PADDING = 16;
 /** Zoom for a track of one point, which has no extent to fit. */
 const POINT_ZOOM = 15;
+/** Pixels around the pointer that still touch the track: a hand is not that steady. */
+const HIT = 10;
+/** Passages this near, in metres, are the same road: a GPS is off by as much. */
+const SAME_ROAD_M = 15;
 
 /** Where the camera goes to show the whole track. */
 export type TrackView =
@@ -73,16 +78,63 @@ export function trackView(coordinates: readonly [number, number][]): TrackView {
   };
 }
 
+/** Metres in a degree of latitude. */
+const DEGREE_M = 111_320;
+
+/**
+ * The index of the track point nearest to a position. Where the track passes
+ * the same place more than once, every passage within `slack` metres of the
+ * nearest is as good: it stays on the one nearest to `last`, the point shown
+ * before, or takes the first. Otherwise the mark would jump between going and
+ * coming back along the same road. Null for an empty track.
+ */
+export function nearestOnTrack(
+  coordinates: readonly [number, number][],
+  at: readonly [number, number],
+  slack: number,
+  last: number | null,
+): number | null {
+  // Flat earth: right for the few metres that matter here
+  const east = DEGREE_M * Math.cos((at[1] * Math.PI) / 180);
+  const distances = coordinates.map(([lon, lat]) =>
+    Math.hypot((lon - at[0]) * east, (lat - at[1]) * DEGREE_M),
+  );
+  const limit = distances.reduce((a, b) => Math.min(a, b), Infinity) + slack;
+  // The nearest point of each passage: a run of points within the limit
+  const passages: number[] = [];
+  distances.forEach((distance, i) => {
+    if (distance > limit) {
+      return;
+    }
+    if (i === 0 || distances[i - 1] > limit) {
+      passages.push(i);
+    } else if (distance < distances[passages[passages.length - 1]]) {
+      passages[passages.length - 1] = i;
+    }
+  });
+  if (last === null) {
+    return passages[0] ?? null;
+  }
+  return passages.reduce<number | null>(
+    (best, i) => (best === null || Math.abs(i - last) < Math.abs(best - last) ? i : best),
+    null,
+  );
+}
+
 /**
  * Draws a track on a map. Behind a service so the pages can be tested without
  * a real map (jsdom has no layout nor WebGL), and so the map provider can change in one place.
  */
 @Injectable({ providedIn: 'root' })
 export class TrackMapRenderer {
-  /** Draws the track in the element; null when the browser cannot show the map. */
+  /**
+   * Draws the track in the element; null when the browser cannot show the map.
+   * `onHover` gets the point of the track under the pointer, null beside it; once per point.
+   */
   async render(
     element: HTMLElement,
     coordinates: readonly [number, number][],
+    onHover: (index: number | null) => void = () => undefined,
   ): Promise<TrackMapHandle | null> {
     const maplibre = await loadMapLibre();
     const view = trackView(coordinates);
@@ -187,6 +239,33 @@ export class TrackMapRenderer {
     map.on('mouseleave', 'ends', () => tooltip.remove());
     // Zoom buttons and a compass, which also brings a rotated map back to north
     map.addControl(new maplibre.NavigationControl({ visualizePitch: true }), 'top-right');
+
+    // Which point of the track is under the pointer
+    let hovered: number | null = null;
+    const hover = (index: number | null) => {
+      if (index !== hovered) {
+        hovered = index;
+        onHover(index);
+      }
+    };
+    const follow = ({ point: { x, y }, lngLat }: MapMouseEvent) => {
+      const near: [[number, number], [number, number]] = [
+        [x - HIT, y - HIT],
+        [x + HIT, y + HIT],
+      ];
+      if (!loaded || map.queryRenderedFeatures(near, { layers: ['route'] }).length === 0) {
+        hover(null);
+        return;
+      }
+      // Zoomed out, a few pixels are more than the width of a road
+      const pixel = lngLat.distanceTo(map.unproject([x + 1, y]));
+      const slack = Math.max(SAME_ROAD_M, pixel * 3);
+      hover(nearestOnTrack(coordinates, [lngLat.lng, lngLat.lat], slack, hovered));
+    };
+    map.on('mousemove', follow);
+    // A finger does not hover: a tap on the track marks the point, one beside it clears it
+    map.on('click', follow);
+    map.on('mouseout', () => hover(null));
 
     // The stretch and the point: what was asked last, applied once the map has
     // loaded (setData needs the sources); the camera keeps the user's view.
@@ -321,6 +400,8 @@ export class TrackMap {
   readonly highlight = input<TrackRange | null>(null);
   /** A point of the track to mark, as a track index. */
   readonly position = input<number | null>(null);
+  /** The point of the track under the pointer, as a track index; null beside it. */
+  readonly hover = output<number | null>();
   /** Whether the map is still coming, drawn, impossible in this browser, or failed to load. */
   readonly status = signal<'loading' | 'ready' | 'unavailable' | 'failed'>('loading');
   /** Flat map or terrain; flat at first, so no elevation tile is fetched until asked. */
@@ -342,7 +423,11 @@ export class TrackMap {
     afterNextRender(async () => {
       let drawn: TrackMapHandle | null;
       try {
-        drawn = await this.renderer.render(this.element().nativeElement, this.coordinates());
+        drawn = await this.renderer.render(
+          this.element().nativeElement,
+          this.coordinates(),
+          (index) => this.hover.emit(index),
+        );
       } catch (error) {
         // Offline, or a deploy removed the map's chunk
         console.error('The track map could not be loaded', error);

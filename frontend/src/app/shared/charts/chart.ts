@@ -45,6 +45,8 @@ export class Chart {
   readonly events = input<string[]>([]);
   /** Charts of the same group move their pointers and tooltips together. */
   readonly group = input<string | null>(null);
+  /** An x value pointed at elsewhere (on the map), shown as the mouse on the chart would; null for none. */
+  readonly pointer = input<number | null>(null);
   readonly chartEvent = output<{ type: string; params: unknown }>();
   /** The chart is drawn: from now on dispatch() reaches it. */
   readonly ready = output<void>();
@@ -54,6 +56,7 @@ export class Chart {
   protected readonly failed = signal(false);
   private handle?: ChartHandle;
   private drawn?: ChartOption;
+  private pointed: number | null = null;
 
   constructor() {
     let destroyed = false;
@@ -86,7 +89,12 @@ export class Chart {
       this.drawn = option;
       // The option may have changed while ECharts was loading
       this.redraw(this.option());
+      this.point(this.pointer());
       this.ready.emit();
+    });
+    effect(() => {
+      const x = this.pointer();
+      untracked(() => this.point(x));
     });
     effect(() => {
       const option = this.option();
@@ -99,10 +107,21 @@ export class Chart {
     this.handle?.dispatchAction(action);
   }
 
+  private point(x: number | null): void {
+    if (this.handle && x !== this.pointed) {
+      this.handle.pointer(x);
+      this.pointed = x;
+    }
+  }
+
   private redraw(option: ChartOption): void {
     if (this.handle && option !== this.drawn) {
       this.handle.setOption(option);
       this.drawn = option;
+      // A new option takes the pointer away
+      const x = this.pointed;
+      this.pointed = null;
+      this.point(x);
     }
   }
 }
