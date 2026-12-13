@@ -8,6 +8,7 @@ import { provideFakeSession, USERS } from '../../../testing/fake-session';
 import { routes } from '../../app.routes';
 import { ChartRenderer } from '../../shared/charts/chart-renderer';
 import { FakeChartRenderer } from '../../shared/charts/fake-chart-renderer';
+import { SEARCH_DELAY_MS } from '../../shared/search';
 import {
   GarminActivity,
   GarminActivityDetail,
@@ -17,7 +18,7 @@ import {
   GarminTrack,
 } from '../garmin/garmin.service';
 import { GarminStatusStore } from '../garmin/garmin-status.store';
-import { PAGE_SIZE, SEARCH_DELAY_MS } from './activities';
+import { PAGE_SIZE } from './activities';
 import { TrackMapRenderer } from './track-map';
 
 /** A synthetic activity. */

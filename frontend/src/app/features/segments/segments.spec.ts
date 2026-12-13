@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
+import { SEARCH_DELAY_MS } from '../../shared/search';
 import { proposal, segment } from '../../../testing/segments';
 import { settle } from '../../../testing/settle';
 import { ListedSegment } from './segments.service';
@@ -201,6 +202,79 @@ describe('Segments', () => {
     await settle(harness.fixture);
     expect(TestBed.inject(Router).url).toBe('/segments');
     expect(ids()).toEqual([7, 9, 10]);
+  });
+
+  const box = () => el().querySelector<HTMLInputElement>('input[type="search"]');
+  const found = () => text(el().querySelector('[data-testid="found"]'));
+  async function type(words: string): Promise<void> {
+    box()!.value = words;
+    box()!.dispatchEvent(new Event('input'));
+    await new Promise((resolve) => setTimeout(resolve, SEARCH_DELAY_MS + 50));
+    await settle(harness.fixture);
+  }
+
+  it('searches the names, for the list and the map, and keeps the words in the address', async () => {
+    await open([RIDE, HIKE]);
+    expect(found()).toBe('');
+    await type('TRAIL');
+    expect(ids()).toEqual([8]);
+    expect(drawn.map((d) => d.id)).toEqual([8]);
+    expect(found()).toBe('1 trovato');
+    expect(TestBed.inject(Router).url).toBe('/segments?q=TRAIL');
+
+    await type('synthetic');
+    expect(ids()).toEqual([7, 8]);
+    expect(found()).toBe('2 trovati');
+
+    await type('');
+    expect(TestBed.inject(Router).url).toBe('/segments');
+    expect(found()).toBe('');
+  });
+
+  it('opens with the words of the address', async () => {
+    await open([RIDE, HIKE], '/segments?q=trail');
+    expect(box()!.value).toBe('trail');
+    expect(ids()).toEqual([8]);
+  });
+
+  it('searches within the filters chosen, which count what was found', async () => {
+    await open([RIDE, HIKE, DESCENT], '/segments?sport=hiking&q=climb');
+    expect(text(chip('Tutti'))).toBe('Tutti 2');
+    expect(text(chip('Ciclismo'))).toBe('Ciclismo 2');
+    // Still the one chosen, although nothing in it was found
+    expect(text(chip('Escursionismo'))).toBe('Escursionismo 0');
+    expect(chip('Escursionismo')!.getAttribute('aria-pressed')).toBe('true');
+    expect(rows()).toHaveLength(0);
+    expect(found()).toBe('Nessun segmento trovato con questi filtri');
+    // Drawing a new map at every other word would be slow
+    expect(el().querySelector('app-segments-map')).not.toBeNull();
+    expect(drawn).toEqual([]);
+
+    chip('Ciclismo')!.click();
+    await settle(harness.fixture);
+    expect(ids()).toEqual([7, 9]);
+    expect(TestBed.inject(Router).url).toBe('/segments?sport=cycling&q=climb');
+  });
+
+  it('searches the proposals by the title they show', async () => {
+    await open([RIDE], '/segments?proposals=1&q=piano', [
+      proposal(),
+      proposal({ id: 21, kind: 'flat' }),
+    ]);
+    expect(drawn.map((d) => d.id)).toEqual([21]);
+    expect(cards()).toHaveLength(1);
+    expect(found()).toBe('1 trovato');
+  });
+
+  it('says when nothing is found', async () => {
+    await open([RIDE, HIKE], '/segments?q=nowhere');
+    expect(found()).toBe('Nessun segmento trovato');
+    expect(el().textContent).not.toContain('Non hai ancora segmenti');
+  });
+
+  it('has no search for a single segment', async () => {
+    await open([RIDE]);
+    expect(box()).toBeNull();
   });
 
   it('says what a segment picked on the map is, and opens it', async () => {

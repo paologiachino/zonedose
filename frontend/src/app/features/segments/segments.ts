@@ -1,8 +1,18 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Params, Router, RouterLink } from '@angular/router';
 
 import { PageHeader } from '../../shared/page-header';
+import { matches, SEARCH_DELAY_MS } from '../../shared/search';
 import { formatDistance, formatDuration, formatNumber } from '../activities/format';
 import { ProposalAnswer } from './proposal-answer';
 import {
@@ -42,8 +52,12 @@ export class Segments {
   readonly sport = input<string>();
   readonly type = input<string>();
   readonly sort = input<string>();
+  /** The words searched in the names. */
+  readonly q = input<string>();
   /** `?proposals=1` shows them. */
   readonly proposals = input<string>();
+
+  private searchTimer: ReturnType<typeof setTimeout> | undefined;
 
   private readonly segments = signal<ListedSegment[]>([]);
   protected readonly proposed = signal<ListedSegment[]>([]);
@@ -68,29 +82,41 @@ export class Segments {
     this.proposalsShown() ? [...this.segments(), ...this.proposed()] : this.segments(),
   );
 
-  /** The sports that have segments, with how many. */
+  protected readonly words = computed(() => this.q()?.trim() ?? '');
+  /** Those of them with the words searched in the name. */
+  private readonly matching = computed(() =>
+    this.all().filter((s) => matches(this.title(s), this.words())),
+  );
+
+  /** The sports that have segments, with how many match: a search never takes a filter away. */
   protected readonly sports = computed(() =>
     SEGMENT_SPORTS.map((sport) => ({
       sport,
-      count: this.all().filter((s) => s.sport === sport).length,
-    })).filter((s) => s.count > 0),
+      count: this.matching().filter((s) => s.sport === sport).length,
+    })).filter(({ sport }) => this.all().some((s) => s.sport === sport)),
   );
   /** The sport chosen; null for all, also when the address names one without segments. */
   protected readonly chosen = computed(
     () => this.sports().find((s) => s.sport === this.sport())?.sport ?? null,
   );
   protected readonly allCount = computed(() => this.all().length);
+  protected readonly matchingCount = computed(() => this.matching().length);
 
   private readonly ofSport = computed(() => {
     const sport = this.chosen();
-    return this.all().filter((s) => sport === null || s.sport === sport);
+    return this.matching().filter((s) => sport === null || s.sport === sport);
   });
-  /** The types present in the chosen sport, with how many. */
+  /** The types present in the chosen sport, with how many match. */
   protected readonly terrains = computed(() =>
     SEGMENT_TERRAINS.map((terrain) => ({
       terrain,
       count: this.ofSport().filter((s) => segmentTerrain(s) === terrain).length,
-    })).filter((t) => t.count > 0),
+    })).filter(({ terrain }) =>
+      this.all().some(
+        (s) =>
+          segmentTerrain(s) === terrain && (this.chosen() === null || s.sport === this.chosen()),
+      ),
+    ),
   );
   protected readonly chosenTerrain = computed(
     () => this.terrains().find((t) => t.terrain === this.type())?.terrain ?? null,
@@ -122,6 +148,21 @@ export class Segments {
     this.filtered().filter((s) => s.status === 'proposed'),
   );
 
+  /** What the search gave; empty without one. */
+  protected readonly found = computed(() => {
+    if (this.words() === '') {
+      return '';
+    }
+    const count = this.filtered().length;
+    if (count > 0) {
+      return count === 1 ? '1 trovato' : `${count} trovati`;
+    }
+    const filters = this.chosen() !== null || this.chosenTerrain() !== null;
+    return `Nessun segmento trovato${filters ? ' con questi filtri' : ''}`;
+  });
+
+  /** The map stays, empty, when a search finds nothing: a new one at every other word would be slow. */
+  protected readonly hasMap = computed(() => this.all().some((s) => s.coordinates.length > 1));
   /** In an order of its own: sorting the list does not redraw the map. */
   protected readonly onMap = computed<readonly MapSegment[]>(
     () => {
@@ -132,7 +173,7 @@ export class Segments {
           id: s.id,
           sport: s.sport,
           proposed: s.status === 'proposed',
-          name: s.name || this.stretch(s),
+          name: this.title(s),
           detail: this.detail(s),
           coordinates: s.coordinates,
         }));
@@ -145,7 +186,14 @@ export class Segments {
   );
 
   constructor() {
+    // A search still waiting must not change the address of another page
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.searchTimer));
     void this.load();
+  }
+
+  protected search(text: string): void {
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.go({ q: text.trim() ? text : null }), SEARCH_DELAY_MS);
   }
 
   protected choose(sport: SegmentSport | null): void {
@@ -191,6 +239,11 @@ export class Segments {
     ]
       .filter((part) => part !== null)
       .join(' · ');
+  }
+
+  /** A proposal has no name yet. */
+  private title(s: Segment): string {
+    return s.name || this.stretch(s);
   }
 
   /** The kind and the length: the other figures follow on their own. */

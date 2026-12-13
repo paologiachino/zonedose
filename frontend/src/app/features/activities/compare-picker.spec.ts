@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import type { GarminActivity, GarminSimilarActivity, GarminSport } from '../garmin/garmin.service';
-import { SEARCH_DELAY_MS } from './activities';
+import { SEARCH_DELAY_MS } from '../../shared/search';
 import { ComparePicker } from './compare-picker';
 
 function activity(

@@ -3,6 +3,7 @@ import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 
 import { PageHeader } from '../../shared/page-header';
+import { SEARCH_DELAY_MS } from '../../shared/search';
 import {
   ActivityFilter,
   describeGarminError,
@@ -25,9 +26,6 @@ import { compareQuery } from './compare';
 
 /** Activities asked for at a time. */
 export const PAGE_SIZE = 30;
-
-/** Milliseconds of quiet typing before the search runs. */
-export const SEARCH_DELAY_MS = 300;
 
 /** The periods offered; "custom" shows two dates. */
 export const PERIODS = [

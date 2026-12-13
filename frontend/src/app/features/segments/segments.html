@@ -23,6 +23,26 @@
     }
 
     @if (total() > 0 || proposed().length > 0) {
+      @if (allCount() > 1 || words()) {
+        <div class="flex flex-col gap-1 text-sm">
+          <label for="segment-search" class="text-slate-600">Cerca nel nome</label>
+          <div class="flex flex-wrap items-center gap-y-1">
+            <input
+              id="segment-search"
+              type="search"
+              class="min-w-0 grow rounded-md border border-slate-300 bg-white px-2 py-1.5"
+              placeholder="Es. colle, lungolago"
+              maxlength="100"
+              [value]="q() ?? ''"
+              (input)="search($any($event.target).value)"
+            />
+            <!-- Always in the page: a screen reader reads out only what changes in it -->
+            <p aria-live="polite" data-testid="found" class="text-slate-600" [class.ml-3]="found()">
+              {{ found() }}
+            </p>
+          </div>
+        </div>
+      }
       @if (sports().length > 1) {
         <div class="flex flex-wrap gap-2" role="group" aria-label="Sport">
           <button
@@ -32,7 +52,7 @@
             [attr.aria-pressed]="chosen() === null"
             (click)="choose(null)"
           >
-            Tutti <span class="text-slate-500">{{ allCount() }}</span>
+            Tutti <span class="text-slate-500">{{ matchingCount() }}</span>
           </button>
           @for (s of sports(); track s.sport) {
             <button
@@ -124,7 +144,7 @@
       </div>
     }
 
-    @if (onMap().length > 0) {
+    @if (hasMap()) {
       <app-segments-map [segments]="onMap()" />
     }
 
