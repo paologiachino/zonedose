@@ -128,6 +128,7 @@ describe('activities pages', () => {
   let drawn: [number, number][][];
   let highlights: unknown[];
   let positions: unknown[];
+  let overTrack: (index: number | null) => void;
   let chartFake: FakeChartRenderer;
   /** The consent the visibility switch and the list read; its own requests are tested elsewhere. */
   let sharing: GarminSharing;
@@ -150,7 +151,12 @@ describe('activities pages', () => {
         {
           provide: TrackMapRenderer,
           useValue: {
-            render: async (_element: HTMLElement, coordinates: [number, number][]) => {
+            render: async (
+              _element: HTMLElement,
+              coordinates: [number, number][],
+              onHover: (index: number | null) => void,
+            ) => {
+              overTrack = onHover;
               drawn.push(coordinates);
               return {
                 highlight: (range: unknown) => highlights.push(range),
@@ -752,6 +758,31 @@ describe('activities pages', () => {
     chartFake.fire('globalout', {});
     await harness.fixture.whenStable();
     expect(positions.at(-1)).toBeNull();
+  });
+
+  it('marks on the charts the point of the track under the pointer on the map', async () => {
+    await openDetail(1, detail(1), TRACK);
+    overTrack(2);
+    await harness.fixture.whenStable();
+    // One chart is told, the others of its group follow
+    expect(chartFake.pointers).toEqual([TRACK.distance_m[2]! / 1000]);
+    expect(positions.at(-1)).toBe(2);
+    // What the charts answer, from fewer points, does not move the mark
+    chartFake.fire('updateAxisPointer', { axesInfo: [{ value: 0 }] });
+    await harness.fixture.whenStable();
+    expect(positions.at(-1)).toBe(2);
+
+    overTrack(null);
+    await harness.fixture.whenStable();
+    expect(chartFake.pointers.at(-1)).toBeNull();
+    expect(positions.at(-1)).toBeNull();
+  });
+
+  it('marks it on the line charts of a track without altitude too', async () => {
+    await openDetail(1, detail(1), { ...TRACK, altitude_m: [null, null, null] });
+    overTrack(1);
+    await harness.fixture.whenStable();
+    expect(chartFake.pointers).toEqual([TRACK.distance_m[1]! / 1000]);
   });
 
   it('links the line charts even without an elevation profile', async () => {

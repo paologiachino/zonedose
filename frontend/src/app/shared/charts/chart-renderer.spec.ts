@@ -29,6 +29,43 @@ describe('ChartRenderer', () => {
     vi.unstubAllGlobals();
   });
 
+  it('puts the pointer at an x value in the middle of the chart, and takes it away', async () => {
+    const renderer = TestBed.inject(ChartRenderer);
+    const chart = {
+      setOption: vi.fn(),
+      resize: vi.fn(),
+      dispose: vi.fn(),
+      dispatchAction: vi.fn(),
+      getHeight: () => 200,
+      convertToPixel: (_finder: unknown, x: number) => 56 + x * 10,
+    };
+    vi.spyOn(
+      renderer as unknown as { importEcharts: () => Promise<unknown> },
+      'importEcharts',
+    ).mockResolvedValue({ init: () => chart });
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe = vi.fn();
+        disconnect = vi.fn();
+      },
+    );
+    const handle = await renderer.render(document.createElement('div'), {});
+    handle.pointer(3);
+    expect(chart.dispatchAction).toHaveBeenLastCalledWith({
+      type: 'updateAxisPointer',
+      currTrigger: 'mousemove',
+      x: 86,
+      y: 100,
+    });
+    handle.pointer(null);
+    expect(chart.dispatchAction).toHaveBeenLastCalledWith({
+      type: 'updateAxisPointer',
+      currTrigger: 'leave',
+    });
+    vi.unstubAllGlobals();
+  });
+
   it('connects the charts of a group, and only then', async () => {
     const renderer = TestBed.inject(ChartRenderer);
     const charts: { group?: string }[] = [];

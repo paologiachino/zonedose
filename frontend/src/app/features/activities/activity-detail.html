@@ -95,11 +95,13 @@
         <app-track-map
           [coordinates]="t.coordinates"
           [highlight]="selection()"
-          [position]="hover()"
+          [position]="mapHover() ?? hover()"
+          (hover)="hoverMap($event)"
         />
         <app-elevation-profile
           [track]="t"
           [group]="group()"
+          [pointer]="mapHover()"
           (selection)="selection.set($event)"
           (hover)="hover.set($event)"
         />
@@ -112,19 +114,13 @@
           />
         }
         @if (charts(); as c) {
-          <div class="grid gap-3 sm:grid-cols-2">
-            @for (s of c.series; track s.key) {
-              <app-line-chart
-                [axis]="c.axis"
-                [series]="s"
-                [group]="group()"
-                [indexes]="c.indexes"
-                [selection]="selection()"
-                [xRange]="c.xRange"
-                (hover)="hover.set($event)"
-              />
-            }
-          </div>
+          <app-track-charts
+            [charts]="c"
+            [group]="group()"
+            [selection]="selection()"
+            [pointer]="hasProfile() ? null : mapHover()"
+            (hover)="hover.set($event)"
+          />
         }
       </section>
       @if (hasSegments()) {

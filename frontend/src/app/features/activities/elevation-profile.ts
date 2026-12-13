@@ -103,6 +103,7 @@ interface AxisPointer {
             [label]="label()"
             height="12rem"
             [group]="group()"
+            [pointer]="pointerX()"
             [events]="['brushEnd', 'updateAxisPointer', 'globalout']"
             (chartEvent)="onChartEvent($event)"
             (ready)="onReady()"
@@ -162,6 +163,8 @@ export class ElevationProfileView {
   readonly selectable = input(true);
   /** A stretch chosen elsewhere, drawn here without being reported back; undefined where the chart alone chooses. */
   readonly selected = input<TrackRange | null | undefined>(undefined);
+  /** A point of the track pointed at elsewhere, as a full-track index. */
+  readonly pointer = input<number | null>(null);
   readonly selection = output<TrackRange | null>();
   readonly hover = output<number | null>();
 
@@ -185,6 +188,11 @@ export class ElevationProfileView {
     const low = formatNumber(Math.min(...present));
     const high = formatNumber(Math.max(...present));
     return `Profilo altimetrico, quota da ${low} a ${high} m`;
+  });
+
+  protected readonly pointerX = computed(() => {
+    const index = this.pointer();
+    return index === null ? null : (this.profile()?.recorded[index] ?? null);
   });
 
   private readonly range = signal<TrackRange | null>(null);
