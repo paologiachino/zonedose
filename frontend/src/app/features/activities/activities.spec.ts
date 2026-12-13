@@ -721,6 +721,38 @@ describe('activities pages', () => {
     ]);
   });
 
+  /** What each box of the time in zones says besides its bars. */
+  function zoneBoxes(page: HTMLElement): (string | undefined)[][] {
+    return [...page.querySelectorAll('app-zone-bars')].map((box) =>
+      [...box.querySelectorAll('li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim()),
+    );
+  }
+
+  it('gives the average and the maximum of heart rate and power with their zones', async () => {
+    const ride = detail(1);
+    ride.activity = { ...ride.activity, sport: 'cycling', type: 'road_biking' };
+    // An FTP of 320 W: 260 W is in Z3, 480 W in Z7
+    ride.power = { ...ride.power, intensity_factor: 0.85 };
+    ride.power_zones_s = [20, 20, 20, 20, 20, 20, 5];
+    // Ten seconds at 140 and ten at 150: what the track says
+    ride.hr_zones_s = [10, 10, 0, 0, 0];
+    const page = await openDetail(1, ride, {
+      ...TRACK,
+      seconds: [0, 10, 20],
+      heart_rate: [140, 150, 150],
+    });
+    backend.expectOne('/api/garmin/activities/1/segments').flush([]);
+    expect(zoneBoxes(page)).toEqual([
+      ['Media 148 bpm Z1', 'Massima 171 bpm Z2'],
+      ['Media 260 W Z3', 'Massima 480 W Z7'],
+    ]);
+  });
+
+  it('gives the zone of the maximum alone when there is no track to find the limits from', async () => {
+    const page = await openDetail(1, detail(1), null);
+    expect(zoneBoxes(page)).toEqual([['Media 148 bpm', 'Massima 171 bpm Z5']]);
+  });
+
   it('puts the route and its segments before the zones and the power, each in a section that closes', async () => {
     const cycling = detail(1);
     cycling.activity = { ...cycling.activity, sport: 'cycling', type: 'road_biking' };
