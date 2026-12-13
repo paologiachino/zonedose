@@ -75,6 +75,13 @@ describe('SegmentForm', () => {
     expect(button('Crea segmento')).toBeUndefined();
   });
 
+  it('puts the cursor in the name when the form opens', async () => {
+    document.body.appendChild(el());
+    await openForm();
+    expect(document.activeElement).toBe(input());
+    el().remove();
+  });
+
   it('follows the stretch with the name until one is typed', async () => {
     await openForm();
     await select(10, 60);

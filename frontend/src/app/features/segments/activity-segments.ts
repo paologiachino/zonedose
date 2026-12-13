@@ -29,7 +29,7 @@ import { ActivitySegment, SegmentsService } from './segments.service';
                 <div class="min-w-0">
                   <a
                     [routerLink]="['/segments', p.segment_id]"
-                    class="font-medium break-words text-indigo-700 hover:underline"
+                    class="font-medium wrap-anywhere text-indigo-700 hover:underline"
                     >{{ p.name }}</a
                   >
                   @if (lapped().has(p.segment_id)) {

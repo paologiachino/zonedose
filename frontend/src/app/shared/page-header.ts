@@ -9,7 +9,8 @@ import { Component, input } from '@angular/core';
   host: { class: 'block' },
   template: `
     <div class="flex flex-wrap items-end justify-between gap-4">
-      <div>
+      <!-- A long name without spaces wraps instead of widening the page -->
+      <div class="max-w-full min-w-0 wrap-anywhere">
         <nav aria-label="Percorso" class="text-sm text-navy/70">
           @for (item of trail(); track $index; let last = $last) {
             @if (last) {

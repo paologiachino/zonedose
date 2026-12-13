@@ -3,10 +3,12 @@ import {
   computed,
   DestroyRef,
   effect,
+  ElementRef,
   inject,
   input,
   output,
   signal,
+  viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
@@ -65,6 +67,7 @@ function same(a: TrackRange | null, b: TrackRange | null): boolean {
           <label class="flex min-w-0 grow flex-col gap-1 text-sm">
             <span class="text-slate-600">Nome del segmento</span>
             <input
+              #nameInput
               type="text"
               class="rounded-md border border-slate-300 px-2 py-1.5"
               [attr.maxlength]="maxName"
@@ -142,7 +145,11 @@ export class SegmentForm {
     return suggestedName(length, grade);
   });
 
+  private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
+
   constructor() {
+    // The button that had the focus is gone once the form is open
+    effect(() => this.nameInput()?.nativeElement.focus());
     // An error is about the stretch it came from
     effect(() => {
       this.range();

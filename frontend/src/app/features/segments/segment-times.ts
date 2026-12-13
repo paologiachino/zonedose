@@ -14,6 +14,9 @@ function longDate(time: number): string {
   });
 }
 
+/** Under this span the axis names days, over it months. */
+const DAYS_SPAN_MS = 120 * 24 * 3600 * 1000;
+
 /**
  * The time of each pass by date, oldest first. Less is better, so the axis is
  * upside down, as in the pace charts: a line going up means getting faster.
@@ -22,6 +25,10 @@ export function timesOption(ranking: readonly SegmentPass[]): ChartOption {
   const points = ranking
     .map((p) => ({ value: [Date.parse(p.start_time), Math.round(p.seconds)] as [number, number] }))
     .sort((a, b) => a.value[0] - b.value[0]);
+  const span = (points.at(-1)?.value[0] ?? 0) - (points[0]?.value[0] ?? 0);
+  // ECharts names months in English: the labels are ours
+  const tick: Intl.DateTimeFormatOptions =
+    span < DAYS_SPAN_MS ? { day: 'numeric', month: 'short' } : { month: 'short', year: 'numeric' };
   return {
     animation: false,
     grid: { left: 56, right: 16, top: 12, bottom: 28 },
@@ -34,7 +41,11 @@ export function timesOption(ranking: readonly SegmentPass[]): ChartOption {
     },
     xAxis: {
       type: 'time',
-      axisLabel: { color: withAlpha(NAVY, 0.6), hideOverlap: true },
+      axisLabel: {
+        formatter: (v: number) => new Date(v).toLocaleDateString('it-IT', tick),
+        color: withAlpha(NAVY, 0.6),
+        hideOverlap: true,
+      },
       axisLine: { onZero: false, lineStyle: { color: withAlpha(NAVY, 0.2) } },
       splitLine: { show: false },
     },

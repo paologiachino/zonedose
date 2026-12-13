@@ -18,6 +18,7 @@ const FIRST = pass({
 });
 
 interface Option {
+  xAxis: { axisLabel: { formatter: (v: number) => string } };
   yAxis: { inverse: boolean; axisLabel: { formatter: (v: number) => string } };
   series: { data: { value: [number, number] }[] }[];
   tooltip: { formatter: (p: { value: [number, number] }[]) => string };
@@ -34,6 +35,13 @@ describe('timesOption', () => {
       [Date.parse('2026-10-03T08:00:00Z'), 718],
     ]);
     expect(option.yAxis.inverse).toBe(true);
+  });
+
+  it('names the months in Italian, and the days when the passes are close together', () => {
+    const time = Date.parse('2026-09-12T08:00:00Z');
+    expect(option.xAxis.axisLabel.formatter(time)).toBe('set 2026');
+    const close = timesOption([BEST, LATER]) as unknown as Option;
+    expect(close.xAxis.axisLabel.formatter(time)).toBe('12 set');
   });
 
   it('reads as dates and times', () => {
