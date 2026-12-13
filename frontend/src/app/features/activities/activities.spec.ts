@@ -134,6 +134,7 @@ describe('activities pages', () => {
   let sharing: GarminSharing;
 
   beforeEach(() => {
+    localStorage.clear();
     drawn = [];
     highlights = [];
     positions = [];
@@ -718,6 +719,35 @@ describe('activities pages', () => {
       expect.stringContaining('Potenza'),
       expect.stringContaining('Cadenza'),
     ]);
+  });
+
+  it('puts the route and its segments before the zones and the power, each in a section that closes', async () => {
+    const cycling = detail(1);
+    cycling.activity = { ...cycling.activity, sport: 'cycling', type: 'road_biking' };
+    const page = await openDetail(1, cycling, TRACK);
+    backend.expectOne('/api/garmin/activities/1/segments').flush([]);
+    await settle(harness);
+    const toggles = [...page.querySelectorAll<HTMLButtonElement>('h2 button[aria-expanded]')];
+    expect(toggles.map((b) => b.textContent?.trim())).toEqual([
+      'Effetto allenamento',
+      'Cadenza e tecnica',
+      'Percorso',
+      'Segmenti',
+      'Tempo nelle zone',
+      'Potenza',
+    ]);
+    const menu = [...page.querySelectorAll('app-section-menu li')];
+    expect(menu.map((li) => li.textContent?.trim())).toEqual(
+      toggles.map((b) => b.textContent?.trim()),
+    );
+    // Closing the route keeps its map
+    toggles[2].click();
+    await harness.fixture.whenStable();
+    expect(toggles[2].getAttribute('aria-expanded')).toBe('false');
+    expect(drawn).toHaveLength(1);
+    toggles[2].click();
+    await harness.fixture.whenStable();
+    expect(drawn).toHaveLength(1);
   });
 
   it('shows the selected stretch of the elevation profile on the map', async () => {
