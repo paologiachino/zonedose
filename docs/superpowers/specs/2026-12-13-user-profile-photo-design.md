@@ -1,7 +1,6 @@
 # Profile page with a photo
 
-Status: proposed, waiting for the owner's approval (the crop approach was
-chosen on 2026-12-13). Two pull requests: the backend, then the pages.
+Approved by the owner on 2026-12-13. Two pull requests: the backend, then the pages.
 
 ## Intent
 
@@ -111,16 +110,17 @@ Disabling an account keeps it, as it keeps everything else.
 
 ### Checking an image
 
-The same function treats uploads and Google photos. It uses ImageSharp, already
-in the application through Orchard and pinned in `Directory.Packages.props`;
-its licence is Apache 2.0 for open source software, compatible with AGPL-3.0.
+The same function treats uploads and Google photos. It uses SkiaSharp (MIT), a
+new dependency the owner chose on 2026-12-13. The first version of this design
+named ImageSharp, which Orchard already brings in: used directly, its release
+builds need a licence key, free for open source but expiring.
 
 1. Body over 2 MB: 413.
 2. Only the JPEG, PNG and WebP decoders are registered, whatever the declared
    content type says. SVG, GIF and anything else: 422.
 3. The size is read from the header before decoding: more than 2048 pixels on a
    side is 422, so a small file cannot unpack into a huge image. Only the first
-   frame is decoded, and the decoder's memory is capped.
+   frame is decoded, and an incomplete file is refused.
 4. The pixels are drawn on white as a new 512×512 JPEG, with no EXIF, XMP, IPTC
    or colour profile. The bytes received are never stored.
 
