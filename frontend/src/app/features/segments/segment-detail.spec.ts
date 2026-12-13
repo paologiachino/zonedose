@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 
 import { pass, segment, segmentDetail } from '../../../testing/segments';
@@ -10,6 +11,7 @@ import { ChartRenderer } from '../../shared/charts/chart-renderer';
 import { FakeChartRenderer } from '../../shared/charts/fake-chart-renderer';
 import { TrackMapRenderer } from '../activities/track-map';
 import { SegmentDetailPage } from './segment-detail';
+import { SegmentEnds } from './segment-ends';
 import { SegmentDetail } from './segments.service';
 
 describe('SegmentDetailPage', () => {
@@ -168,6 +170,26 @@ describe('SegmentDetailPage', () => {
     expect(el().querySelector('form')).not.toBeNull();
   });
 
+  it('moves its ends, and says how many passes it has now', async () => {
+    await open();
+    button('Modifica inizio e fine').click();
+    await settle(fixture);
+    backend.expectOne('/api/garmin/activities/11/track');
+    const ends = fixture.debugElement.query(By.directive(SegmentEnds));
+    expect(ends.componentInstance.segment().id).toBe(7);
+    expect(el().querySelector('app-elevation-profile')).toBeNull();
+
+    ends.triggerEventHandler('saved', segmentDetail({ length_m: 3100, passes: 3 }));
+    await settle(fixture);
+    // Beside the map, where the eyes are after saving
+    expect(text(el().querySelector('[aria-labelledby=track-title] [role=status]'))).toBe(
+      'Segmento aggiornato: ora ha 3 passaggi, prima 2.',
+    );
+    expect(text(el().querySelector('dl'))).toContain('3,10 km');
+    expect(el().querySelector('app-segment-ends')).toBeNull();
+    expect(el().querySelector('app-elevation-profile')).not.toBeNull();
+  });
+
   it('deletes only after a confirmation, then goes back to the list', async () => {
     await open();
     confirmed = false;
@@ -209,6 +231,7 @@ describe('SegmentDetailPage', () => {
     expect(text(el().querySelector('h1'))).toBe('Salita di 3,2 km al 6%');
     expect(button('Rinomina')).toBeUndefined();
     expect(button('Elimina')).toBeUndefined();
+    expect(button('Modifica inizio e fine')).toBeUndefined();
     button('Crea segmento').click();
     const request = backend.expectOne('/api/garmin/segments/7');
     expect(request.request.body).toEqual({ status: 'confirmed', name: 'Salita di 3,2 km al 6%' });

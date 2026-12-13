@@ -23,6 +23,9 @@ public sealed record StoredSegment(
 /// <summary>What the matcher needs of a segment.</summary>
 public sealed record SegmentShape(long Id, string Sport, SegmentLine Line);
 
+/// <summary>The passes of one activity found on a segment, as its line was then.</summary>
+public sealed record FoundPasses(SegmentShape Segment, IReadOnlyList<SegmentPass> Passes);
+
 /// <summary>
 /// A pass with its place among the <c>Of</c> passes on the segment. Places and
 /// gaps compare whole seconds: times that read the same share a place.
@@ -38,7 +41,8 @@ public sealed record RankedPass(
 /// Passes are written by a request (a new segment), by the sync (a new track)
 /// and by the hourly task, possibly at once. Writers of one user take turns on
 /// an advisory lock, each replaces only the pairs of activity and segment it
-/// compared, and writes nothing if the track was replaced meanwhile.
+/// compared, and writes nothing if the track or the segment's line was replaced
+/// meanwhile.
 /// </summary>
 public sealed class GarminSegmentStore : IAsyncDisposable
 {
@@ -69,8 +73,7 @@ public sealed class GarminSegmentStore : IAsyncDisposable
                 INSERT INTO {_segments} (user_id, sport, kind, name, status, line, altitudes_m, distances_m,
                     length_m, gain_m, loss_m, average_grade, created_at, proposal_rules)
                 VALUES ($1, $2, $3, $4, $5,
-                    ST_SetSRID(ST_MakeLine(ARRAY(
-                        SELECT ST_MakePoint(p.lon, p.lat) FROM unnest($6::float8[], $7::float8[]) WITH ORDINALITY AS p(lon, lat, i) ORDER BY p.i)), 4326),
+                    {MakeLine("$6", "$7")},
                     $8, $9, $10, $11, $12, $13, $14, $15)
                 RETURNING segment_id
                 """, conn, tx);
@@ -171,6 +174,42 @@ public sealed class GarminSegmentStore : IAsyncDisposable
             cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = (object?)name ?? DBNull.Value });
             cmd.Parameters.AddWithValue(confirm);
             return await cmd.ExecuteNonQueryAsync(ct) == 1;
+        }, ct);
+
+    /// <summary>
+    /// Gives a confirmed segment another line, with its figures: its passes go, and
+    /// it is not complete until the past activities are compared with the new one.
+    /// False if the user has no such segment.
+    /// </summary>
+    public Task<bool> ReplaceLineAsync(
+        string userId, SegmentShape segment, double? gainMeters, double? lossMeters, double? averageGrade, CancellationToken ct) =>
+        AsUserAsync(userId, async (conn, tx) =>
+        {
+            await TakeTurnAsync(conn, tx, userId, ct);
+            await using var update = new NpgsqlCommand($"""
+                UPDATE {_segments} SET line = {MakeLine("$3", "$4")}, altitudes_m = $5, distances_m = $6,
+                    length_m = $7, gain_m = $8, loss_m = $9, average_grade = $10, complete = false
+                WHERE user_id = $1 AND segment_id = $2 AND status = 'confirmed'
+                """, conn, tx);
+            update.Parameters.AddWithValue(userId);
+            update.Parameters.AddWithValue(segment.Id);
+            update.Parameters.AddWithValue(segment.Line.Longitudes);
+            update.Parameters.AddWithValue(segment.Line.Latitudes);
+            update.Parameters.AddWithValue(segment.Line.AltitudesMeters);
+            update.Parameters.AddWithValue(segment.Line.DistancesMeters);
+            update.Parameters.AddWithValue(segment.Line.LengthMeters);
+            AddNumber(update, gainMeters);
+            AddNumber(update, lossMeters);
+            AddNumber(update, averageGrade);
+            if (await update.ExecuteNonQueryAsync(ct) == 0)
+            {
+                return false;
+            }
+            await using var delete = new NpgsqlCommand($"DELETE FROM {_passes} WHERE user_id = $1 AND segment_id = $2", conn, tx);
+            delete.Parameters.AddWithValue(userId);
+            delete.Parameters.AddWithValue(segment.Id);
+            await delete.ExecuteNonQueryAsync(ct);
+            return true;
         }, ct);
 
     /// <summary>
@@ -312,12 +351,15 @@ public sealed class GarminSegmentStore : IAsyncDisposable
             return await ReadAllAsync(cmd, r => new SegmentShape(r.GetInt64(0), r.GetString(1), ReadLine(r, 2)), ct);
         }, ct);
 
-    public Task SetCompleteAsync(string userId, long id, CancellationToken ct) =>
+    /// <summary>Every past activity was compared with the segment, unless its line has changed since.</summary>
+    public Task SetCompleteAsync(string userId, SegmentShape segment, CancellationToken ct) =>
         AsUserAsync(userId, async (conn, tx) =>
         {
-            await using var cmd = new NpgsqlCommand($"UPDATE {_segments} SET complete = true WHERE user_id = $1 AND segment_id = $2", conn, tx);
-            cmd.Parameters.AddWithValue(userId);
-            cmd.Parameters.AddWithValue(id);
+            await using var cmd = new NpgsqlCommand($"""
+                UPDATE {_segments} s SET complete = true
+                FROM unnest($2::bigint[], $3::float8[], $4::float8[], $5::float8[]) {SameLine}
+                """, conn, tx);
+            AddLines(cmd, userId, [segment]);
             return await cmd.ExecuteNonQueryAsync(ct);
         }, ct);
 
@@ -358,12 +400,12 @@ public sealed class GarminSegmentStore : IAsyncDisposable
         }, ct);
 
     /// <summary>
-    /// Replaces the activity's passes on the segments given as keys (an empty list:
-    /// none), all found on the track stored at <paramref name="trackStoredAt"/>.
+    /// Replaces the activity's passes on the given segments (an empty list: none),
+    /// all found on the track stored at <paramref name="trackStoredAt"/>.
     /// </summary>
     public Task SavePassesAsync(
         string userId, long activityId, DateTimeOffset trackStoredAt,
-        IReadOnlyDictionary<long, IReadOnlyList<SegmentPass>> passes, CancellationToken ct) =>
+        IReadOnlyList<FoundPasses> passes, CancellationToken ct) =>
         AsUserAsync(userId, (conn, tx) => WritePassesAsync(conn, tx, userId, activityId, trackStoredAt, passes, ct), ct);
 
     /// <summary>
@@ -373,7 +415,7 @@ public sealed class GarminSegmentStore : IAsyncDisposable
     /// </summary>
     public Task SaveExaminedAsync(
         string userId, long activityId, string typeKey, string? sport, DateTimeOffset trackStoredAt,
-        IReadOnlyDictionary<long, IReadOnlyList<SegmentPass>> passes, CancellationToken ct) =>
+        IReadOnlyList<FoundPasses> passes, CancellationToken ct) =>
         AsUserAsync(userId, async (conn, tx) =>
         {
             if (!await WritePassesAsync(conn, tx, userId, activityId, trackStoredAt, passes, ct))
@@ -430,30 +472,39 @@ public sealed class GarminSegmentStore : IAsyncDisposable
 
     private async Task<bool> WritePassesAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx, string userId, long activityId, DateTimeOffset trackStoredAt,
-        IReadOnlyDictionary<long, IReadOnlyList<SegmentPass>> passes, CancellationToken ct)
+        IReadOnlyList<FoundPasses> passes, CancellationToken ct)
     {
         await TakeTurnAsync(conn, tx, userId, ct);
         // FOR SHARE: the track cannot be replaced, nor the activity deleted, until this commits
-        await using (var current = new NpgsqlCommand(
+        await using (var stored = new NpgsqlCommand(
             $"SELECT 1 FROM {_tracks} WHERE user_id = $1 AND activity_id = $2 AND created_at = $3 FOR SHARE", conn, tx))
         {
-            current.Parameters.AddWithValue(userId);
-            current.Parameters.AddWithValue(activityId);
-            current.Parameters.AddWithValue(trackStoredAt);
-            if (await current.ExecuteScalarAsync(ct) is null)
+            stored.Parameters.AddWithValue(userId);
+            stored.Parameters.AddWithValue(activityId);
+            stored.Parameters.AddWithValue(trackStoredAt);
+            if (await stored.ExecuteScalarAsync(ct) is null)
             {
                 return false;
             }
+        }
+        HashSet<long> current;
+        await using (var same = new NpgsqlCommand($"""
+            SELECT s.segment_id FROM {_segments} s, unnest($2::bigint[], $3::float8[], $4::float8[], $5::float8[]) {SameLine}
+            """, conn, tx))
+        {
+            AddLines(same, userId, [.. passes.Select(p => p.Segment)]);
+            current = [.. await ReadAllAsync(same, r => r.GetInt64(0), ct)];
         }
         await using (var delete = new NpgsqlCommand(
             $"DELETE FROM {_passes} WHERE user_id = $1 AND activity_id = $2 AND segment_id = ANY($3)", conn, tx))
         {
             delete.Parameters.AddWithValue(userId);
             delete.Parameters.AddWithValue(activityId);
-            delete.Parameters.AddWithValue(passes.Keys.ToArray());
+            delete.Parameters.AddWithValue(current.ToArray());
             await delete.ExecuteNonQueryAsync(ct);
         }
-        foreach (var (segmentId, found) in passes)
+        // What was found on a line replaced meanwhile says nothing of the new one
+        foreach (var (segment, found) in passes.Where(p => current.Contains(p.Segment.Id)))
         {
             foreach (var pass in found)
             {
@@ -465,7 +516,7 @@ public sealed class GarminSegmentStore : IAsyncDisposable
                     WHERE user_id = $1 AND segment_id = $2 AND status <> 'dismissed' FOR SHARE
                     """, conn, tx);
                 insert.Parameters.AddWithValue(userId);
-                insert.Parameters.AddWithValue(segmentId);
+                insert.Parameters.AddWithValue(segment.Id);
                 insert.Parameters.AddWithValue(activityId);
                 insert.Parameters.AddWithValue(pass.Number);
                 insert.Parameters.AddWithValue(pass.StartTime);
@@ -553,6 +604,31 @@ public sealed class GarminSegmentStore : IAsyncDisposable
         ARRAY(SELECT ST_Y(d.geom) FROM ST_DumpPoints(s.line) d ORDER BY d.path),
         s.altitudes_m, s.distances_m
         """;
+
+    /// <summary>The line through the points given as two arrays, longitudes and latitudes.</summary>
+    private static string MakeLine(string longitudes, string latitudes) => $"""
+        ST_SetSRID(ST_MakeLine(ARRAY(
+            SELECT ST_MakePoint(p.lon, p.lat) FROM unnest({longitudes}::float8[], {latitudes}::float8[]) WITH ORDINALITY AS p(lon, lat, i) ORDER BY p.i)), 4326)
+        """;
+
+    /// <summary>
+    /// The segments (s) that still have the line they were compared with: the same
+    /// start and length are the same stretch. Parameters from <see cref="AddLines"/>.
+    /// </summary>
+    private const string SameLine = """
+        AS q(id, length, lon, lat)
+        WHERE s.user_id = $1 AND s.segment_id = q.id AND s.length_m = q.length
+          AND ST_X(ST_StartPoint(s.line)) = q.lon AND ST_Y(ST_StartPoint(s.line)) = q.lat
+        """;
+
+    private static void AddLines(NpgsqlCommand cmd, string userId, IReadOnlyList<SegmentShape> segments)
+    {
+        cmd.Parameters.AddWithValue(userId);
+        cmd.Parameters.AddWithValue(segments.Select(s => s.Id).ToArray());
+        cmd.Parameters.AddWithValue(segments.Select(s => s.Line.LengthMeters).ToArray());
+        cmd.Parameters.AddWithValue(segments.Select(s => s.Line.Longitudes[0]).ToArray());
+        cmd.Parameters.AddWithValue(segments.Select(s => s.Line.Latitudes[0]).ToArray());
+    }
 
     private static StoredSegment ReadSegment(NpgsqlDataReader r) => new(
         r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4),
