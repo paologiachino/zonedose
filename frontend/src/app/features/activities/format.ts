@@ -358,7 +358,7 @@ export function hasDistance(track: GarminTrack): boolean {
 }
 
 /** At most this many points per chart: more adds nothing on a screen. */
-export const MAX_CHART_POINTS = 600;
+export const MAX_CHART_POINTS = 900;
 
 /** Every n-th index so that at most `max` remain, the last one included. */
 export function sampleIndexes(length: number, max = MAX_CHART_POINTS): number[] {

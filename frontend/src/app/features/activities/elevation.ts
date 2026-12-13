@@ -18,6 +18,8 @@ export interface ElevationProfile {
   altitude: (number | null)[];
   /** Index in the full track of each sampled point. */
   indexes: number[];
+  /** The axis value of every point of the full track: what a selection goes by. */
+  recorded: number[];
 }
 
 /** A stretch of the track, as full-track indexes, from <= to. */
@@ -44,19 +46,25 @@ export function elevationProfile(track: GarminTrack): ElevationProfile | null {
   if (!track.altitude_m.some((a) => a !== null)) {
     return null;
   }
+  // The same points as the other charts: linked pointers match them by number
   const indexes = sampleIndexes(track.seconds.length);
-  const axis: Axis = hasDistance(track)
+  const byDistance = hasDistance(track);
+  const recorded = byDistance
+    ? track.distance_m.map((d) => (d ?? 0) / 1000)
+    : track.seconds.map((s) => s / 60);
+  const values = indexes.map((i) => recorded[i]);
+  const axis: Axis = byDistance
     ? {
-        values: indexes.map((i) => (track.distance_m[i] ?? 0) / 1000),
+        values,
         label: 'km',
         format: (v) => formatNumber(v, 'km', 1),
       }
     : {
-        values: indexes.map((i) => track.seconds[i] / 60),
+        values,
         label: 'min',
         format: (v) => formatDuration(v * 60),
       };
-  return { axis, altitude: indexes.map((i) => track.altitude_m[i] ?? null), indexes };
+  return { axis, altitude: indexes.map((i) => track.altitude_m[i] ?? null), indexes, recorded };
 }
 
 /**
@@ -115,10 +123,14 @@ export function selectionStats(track: GarminTrack, range: TrackRange): Selection
   };
 }
 
-/** The stretch between two axis values (in either order), as full-track indexes. */
+/**
+ * The stretch between two axis values (in either order), as full-track indexes.
+ * From every point recorded, not only those drawn, which on a long ride are
+ * far apart.
+ */
 export function rangeFromAxis(profile: ElevationProfile, x0: number, x1: number): TrackRange {
-  const a = indexFromAxis(profile, x0);
-  const b = indexFromAxis(profile, x1);
+  const a = nearest(profile.recorded, x0);
+  const b = nearest(profile.recorded, x1);
   return { from: Math.min(a, b), to: Math.max(a, b) };
 }
 
@@ -127,15 +139,39 @@ export function indexFromAxis(
   profile: Pick<ElevationProfile, 'axis' | 'indexes'>,
   x: number,
 ): number {
-  const xs = profile.axis.values;
+  return profile.indexes[nearest(profile.axis.values, x)] ?? 0;
+}
+
+function nearest(xs: readonly number[], x: number): number {
   let best = 0;
   for (let i = 1; i < xs.length; i++) {
     if (Math.abs(xs[i] - x) < Math.abs(xs[best] - x)) {
       best = i;
     }
   }
-  return profile.indexes[best] ?? 0;
+  return best;
 }
+
+/** Where a selected stretch is taken to drag it: one end, or the whole. */
+export type Grip = 'start' | 'end' | 'move';
+/** A stretch as axis values, from <= to. */
+export type Band = readonly [number, number];
+
+/** The stretch after dragging it by so much, kept within the limits; an end dragged past the other takes its place. */
+export function dragBand(band: Band, grip: Grip, by: number, limits: Band): Band {
+  const [from, to] = band;
+  const [min, max] = limits;
+  if (grip === 'move') {
+    const step = Math.min(Math.max(by, min - from), max - to);
+    return [from + step, to + step];
+  }
+  const fixed = grip === 'start' ? to : from;
+  const dragged = Math.min(Math.max((grip === 'start' ? from : to) + by, min), max);
+  return [Math.min(fixed, dragged), Math.max(fixed, dragged)];
+}
+
+/** Pixels around the plot, for what is laid over it. */
+export const PROFILE_GRID = { left: 56, right: 28, top: 12, bottom: 28 };
 
 /**
  * The profile as a filled line on a value x axis (so a selection reads back
@@ -146,7 +182,8 @@ export function elevationOption(profile: ElevationProfile): ChartOption {
   const { axis } = profile;
   return {
     animation: false,
-    grid: { left: 48, right: 16, top: 12, bottom: 28 },
+    // Exactly these margins: the grips of the selection are placed by them
+    grid: { ...PROFILE_GRID, outerBoundsMode: 'none' },
     xAxis: {
       type: 'value',
       min: axis.values[0] ?? 0,
@@ -172,6 +209,8 @@ export function elevationOption(profile: ElevationProfile): ChartOption {
       brushType: 'lineX',
       brushMode: 'single',
       throttleType: 'debounce',
+      // ECharts' own grips are 6 px, inside the band: ElevationProfileView has wider ones
+      transformable: false,
       // Only the band: ECharts' own toolbox buttons stay hidden
       toolbox: [],
       brushStyle: { color: 'rgba(249, 115, 22, 0.15)', borderColor: '#f97316', borderWidth: 1 },

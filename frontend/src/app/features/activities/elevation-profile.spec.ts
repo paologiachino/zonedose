@@ -183,4 +183,73 @@ describe('ElevationProfileView', () => {
     fake.fire('updateAxisPointer', { axesInfo: [{ value: 5 }] });
     expect(host.hovers).toEqual([0, 500]);
   });
+
+  describe('moving the selected stretch', () => {
+    /** The chart is 1084 px wide, 1000 of them for the 9.99 km of the track. */
+    async function selected() {
+      stubPointer(false);
+      const rendered = await render();
+      fake.fire('brushEnd', { areas: [{ coordRange: [1, 2] }] });
+      await rendered.fixture.whenStable();
+      const area = rendered.el.querySelector<HTMLElement>('[data-chart-area]')!;
+      area.getBoundingClientRect = () => new DOMRect(100, 0, 1084, 192);
+      return rendered;
+    }
+
+    function drag(el: HTMLElement, grip: string, by: number): void {
+      const target = el.querySelector<HTMLElement>(`[data-grip="${grip}"]`)!;
+      target.setPointerCapture = vi.fn();
+      const fire = (type: string, clientX: number) =>
+        target.dispatchEvent(new PointerEvent(type, { clientX, button: 0, pointerId: 1 }));
+      fire('pointerdown', 300);
+      fire('pointermove', 300 + by);
+      fire('pointerup', 300 + by);
+    }
+
+    it.each([
+      ['move', 100, { from: 200, to: 300 }],
+      ['start', -50, { from: 50, to: 200 }],
+      ['end', 50, { from: 100, to: 250 }],
+    ])('drags the %s', async (grip, by, expected) => {
+      const { fixture, host, el } = await selected();
+      const before = host.selections.length;
+      drag(el, grip, by);
+      await fixture.whenStable();
+      expect(host.selections.slice(before)).toEqual([expected]);
+      expect(fake.actions).toContainEqual({
+        type: 'brush',
+        areas: [expect.objectContaining({ brushType: 'lineX', xAxisIndex: 0 })],
+      });
+    });
+
+    it('keeps the stretch on a click that does not move', async () => {
+      const { fixture, host, el } = await selected();
+      const before = host.selections.length;
+      drag(el, 'move', 0);
+      await fixture.whenStable();
+      expect(host.selections).toHaveLength(before);
+    });
+
+    it('still follows the pointer along the profile', async () => {
+      const { host, el } = await selected();
+      const grip = el.querySelector<HTMLElement>('[data-grip="move"]')!;
+      grip.dispatchEvent(new PointerEvent('pointermove', { clientX: 300, clientY: 50 }));
+      expect(fake.actions.at(-1)).toEqual({
+        type: 'updateAxisPointer',
+        currTrigger: 'mousemove',
+        x: 200,
+        y: 50,
+      });
+      grip.dispatchEvent(new PointerEvent('pointerleave'));
+      expect(fake.actions.at(-1)).toEqual({ type: 'updateAxisPointer', currTrigger: 'leave' });
+      expect(host.hovers.at(-1) ?? null).toBeNull();
+    });
+
+    it('has nothing to grab without a stretch', async () => {
+      const { fixture, el } = await selected();
+      button(el, 'Cancella selezione').click();
+      await fixture.whenStable();
+      expect(el.querySelector('[data-grip]')).toBeNull();
+    });
+  });
 });
