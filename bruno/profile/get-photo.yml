@@ -1,0 +1,26 @@
+info:
+  name: Get photo
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/profile/photo"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: neq
+      value: "500"
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  The signed-in user's profile photo: a 512x512 JPEG. Nobody else can read it.
+
+  The answer carries an `ETag`: sent back as `If-None-Match`, it gives `304`
+  while the photo is the same. `photo_version` in Me tells whether there is
+  a photo.
+
+  `404` no photo, `401` not signed in, `403` the account is not active.

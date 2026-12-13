@@ -10,7 +10,9 @@ using Microsoft.Extensions.Options;
 using OrchardCore.Data.Migration;
 using OrchardCore.Environment.Shell.Configuration;
 using OrchardCore.Modules;
+using OrchardCore.Users.Handlers;
 using Zonedose.Accounts.Controllers;
+using Zonedose.Accounts.Profile;
 using Zonedose.Accounts.Services;
 using Zonedose.Accounts.Sessions;
 
@@ -30,6 +32,10 @@ public sealed class Startup(IShellConfiguration configuration) : StartupBase
         services.AddSingleton<IPostConfigureOptions<CookieAuthenticationOptions>, ConfigureSessionCookie>();
         // Orchard's admin reads roles from the cookie: re-check them often
         services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.FromMinutes(1));
+
+        services.AddDataMigration<ProfilePhotoMigrations>();
+        services.AddSingleton<ProfilePhotoStore>();
+        services.AddScoped<IUserEventHandler, ProfilePhotoCleanup>();
 
         services.AddScoped<GoogleSignIn>();
         services.AddScoped<UserAdministration>();

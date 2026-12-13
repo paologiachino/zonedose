@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using OrchardCore.Users;
+using Zonedose.Accounts.Profile;
 using Zonedose.Accounts.Services;
 
 namespace Zonedose.Accounts.Controllers;
@@ -28,6 +29,7 @@ public sealed class AuthController(
     SignInManager<IUser> signInManager,
     IAuthenticationSchemeProvider schemes,
     GoogleSignIn googleSignIn,
+    ProfilePhotoStore photos,
     ILogger<AuthController> logger) : ApiControllerBase(userManager)
 {
     public const string FinishPath = "/api/auth/google/finish";
@@ -78,10 +80,12 @@ public sealed class AuthController(
     }
 
     [HttpGet("me")]
-    public async Task<IActionResult> Me()
+    public async Task<IActionResult> Me(CancellationToken ct)
     {
         var user = await CurrentUserAsync();
-        return user is null ? Problem(statusCode: StatusCodes.Status401Unauthorized, detail: "Not signed in") : Ok(ToUser(user));
+        return user is null
+            ? Problem(statusCode: StatusCodes.Status401Unauthorized, detail: "Not signed in")
+            : Ok(ToUser(user, await photos.GetVersionAsync(user.UserId, ct)));
     }
 
     /// <summary>
