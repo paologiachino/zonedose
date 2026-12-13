@@ -17,6 +17,10 @@ public sealed class GarminSegmentsTests(OrchardFixture orchard)
         double? Loss_m, double? Average_grade, bool Complete, int Passes, double? Best_s, DateTimeOffset? Last_pass_at,
         double[][]? Coordinates, double[]? Distance_m, double?[]? Altitude_m, PassOut[]? Ranking);
 
+    private sealed record ActivityPassOut(long Segment_id, string Name, string Sport, string Kind, double Length_m, double? Average_grade,
+        int Number, DateTimeOffset Start_time, double Seconds, double Moving_s, double Average_speed_mps, double? Average_power_w,
+        int Rank, int Of, double Behind_s);
+
     private const string Path = "/api/garmin/segments";
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -239,5 +243,51 @@ public sealed class GarminSegmentsTests(OrchardFixture orchard)
             var whole = (await user.GetFromJsonAsync<SegmentOut>($"{Path}/{id}", Token))!;
             Assert.Equal((true, 2), (whole.Complete, whole.Passes));
         });
+    }
+
+    private static string Of(long activityId) => $"/api/garmin/activities/{activityId}/segments";
+
+    [Fact]
+    public async Task An_activity_lists_its_passes_with_their_rank()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var slow = Ride();
+        var (user, _, _) = await RiderAsync(slow, Faster(Ride(1)));
+        var later = (await (await CreateAsync(user, slow.Id, 35, 59, "Second stretch")).Content.ReadFromJsonAsync<SegmentOut>(Token))!;
+        var earlier = await CreatedAsync(user, slow.Id);
+
+        var passes = (await user.GetFromJsonAsync<ActivityPassOut[]>(Of(slow.Id), Token))!;
+
+        // In the order they were covered, not created
+        Assert.Equal([earlier.Id, later.Id], passes.Select(p => p.Segment_id));
+        var pass = passes[0];
+        Assert.Equal(("Synthetic stretch", "cycling", "custom", 1), (pass.Name, pass.Sport, pass.Kind, pass.Number));
+        Assert.Equal(earlier.Length_m, pass.Length_m);
+        Assert.Equal(earlier.Average_grade, pass.Average_grade);
+        Assert.Equal((2, 2), (pass.Rank, pass.Of));
+        Assert.Equal(150, pass.Seconds, 1.0);
+        Assert.Equal(30, pass.Behind_s, 1.0);
+    }
+
+    [Fact]
+    public async Task An_activity_without_passes_gives_an_empty_list()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var run = Ride(type: "running");
+        var (user, _, _) = await RiderAsync(run);
+        Assert.Equal("[]", await user.GetStringAsync(Of(run.Id), Token));
+    }
+
+    [Fact]
+    public async Task The_passes_of_someone_elses_activity_are_not_found()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var ride = Ride();
+        var (owner, _, _) = await RiderAsync(ride);
+        await CreatedAsync(owner, ride.Id);
+        var (other, _) = await orchard.ActiveUserAsync();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync(Of(ride.Id), Token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await orchard.ClientFor(OrchardFixture.SiteHost).GetAsync(Of(ride.Id), Token)).StatusCode);
     }
 }

@@ -26,6 +26,9 @@ namespace Zonedose.Garmin.Controllers;
 /// ranking of its passes.</item>
 /// <item>PATCH  /api/garmin/segments/{segmentId}: {"name"}: renames it.</item>
 /// <item>DELETE /api/garmin/segments/{segmentId}: deletes it and its passes.</item>
+/// <item>GET    /api/garmin/activities/{activityId}/segments: the passes of one
+/// activity in the order they were covered, each with its place on its segment;
+/// 404 if the activity is not the user's.</item>
 /// </list>
 /// </summary>
 [Route("api/garmin")]
@@ -137,6 +140,31 @@ public sealed class GarminSegmentsController(
         return await segments.DeleteAsync(user!.UserId, segmentId, ct) ? NoContent() : Missing("No such segment");
     }
 
+    [HttpGet("activities/{activityId:long}/segments")]
+    public async Task<IActionResult> OfActivity(long activityId, CancellationToken ct)
+    {
+        var (user, error) = await RequireAsync(admin: false);
+        if (error is not null)
+        {
+            return error;
+        }
+        if (await activities.GetAsync(user!.UserId, activityId, ct) is null)
+        {
+            return Missing("No such activity");
+        }
+        var passes = await segments.OfActivityAsync(user.UserId, activityId, ct);
+        var known = (await segments.ListAsync(user.UserId, null, ct)).ToDictionary(s => s.Id);
+        return Ok(passes
+            // A segment deleted between the two queries is left out
+            .Where(r => known.ContainsKey(r.SegmentId))
+            .Select(r => ToOut(known[r.SegmentId], r)));
+    }
+
+    private static GarminActivitySegmentOut ToOut(StoredSegment s, RankedPass r) => new(
+        s.Id, s.Name, s.Sport, s.Kind, s.LengthMeters, s.AverageGrade,
+        r.Pass.Number, r.Pass.StartTime, r.Pass.Seconds, r.Pass.MovingSeconds, r.Pass.AverageSpeedMps, r.Pass.AveragePowerWatts,
+        r.Rank, r.Of, r.BehindSeconds);
+
     private ObjectResult Invalid(string detail) => Problem(statusCode: StatusCodes.Status422UnprocessableEntity, detail: detail);
 
     private ObjectResult InvalidName() => Invalid($"name must have 1 to {MaxNameLength} characters");
@@ -243,4 +271,22 @@ public sealed record GarminSegmentPassOut(
     [property: JsonPropertyName("average_speed_mps")] double AverageSpeedMps,
     [property: JsonPropertyName("average_power_w")] double? AveragePowerWatts,
     [property: JsonPropertyName("rank")] int Rank,
+    [property: JsonPropertyName("behind_s")] double BehindSeconds);
+
+/// <summary>A pass of one activity: its segment, its figures, and its place among the <c>of</c> passes on that segment.</summary>
+public sealed record GarminActivitySegmentOut(
+    [property: JsonPropertyName("segment_id")] long SegmentId,
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("sport")] string Sport,
+    [property: JsonPropertyName("kind")] string Kind,
+    [property: JsonPropertyName("length_m")] double LengthMeters,
+    [property: JsonPropertyName("average_grade")] double? AverageGrade,
+    [property: JsonPropertyName("number")] int Number,
+    [property: JsonPropertyName("start_time")] DateTimeOffset StartTime,
+    [property: JsonPropertyName("seconds")] double Seconds,
+    [property: JsonPropertyName("moving_s")] double MovingSeconds,
+    [property: JsonPropertyName("average_speed_mps")] double AverageSpeedMps,
+    [property: JsonPropertyName("average_power_w")] double? AveragePowerWatts,
+    [property: JsonPropertyName("rank")] int Rank,
+    [property: JsonPropertyName("of")] int Of,
     [property: JsonPropertyName("behind_s")] double BehindSeconds);
