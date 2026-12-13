@@ -1,4 +1,13 @@
-import { Component, computed, input } from '@angular/core';
+import {
+  afterRenderEffect,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  input,
+  viewChild,
+} from '@angular/core';
+import { Router } from '@angular/router';
 
 import { Chart } from '../../shared/charts/chart';
 import { ChartOption } from '../../shared/charts/chart-renderer';
@@ -6,83 +15,169 @@ import { CORAL, NAVY, withAlpha } from '../../shared/charts/palette';
 import { formatDuration } from '../activities/format';
 import type { SegmentPass } from './segments.service';
 
-function longDate(time: number): string {
-  return new Date(time).toLocaleDateString('it-IT', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
+/** Room for a column with its date and its time, and for what stands beside the plot. */
+const COLUMN_PX = 48;
+const GRID = { left: 12, right: 52, top: 24, bottom: 40 };
+/** Browsers draw no canvas wider than some 16,000 pixels, and phones put three in each of these. */
+const MAX_WIDTH_PX = 5000;
+
+/** The gaps the axis may mark, in seconds: times are read in quarters and halves, not in tens. */
+const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800];
+
+function fullWidth(passes: number): number {
+  return GRID.left + GRID.right + passes * COLUMN_PX;
 }
 
-/** Under this span the axis names days, over it months. */
-const DAYS_SPAN_MS = 120 * 24 * 3600 * 1000;
+function scale(longest: number): { interval: number; max: number } {
+  const last = STEPS[STEPS.length - 1];
+  const interval = STEPS.find((s) => s >= longest / 4) ?? Math.ceil(longest / 4 / last) * last;
+  return { interval, max: Math.max(1, Math.ceil(longest / interval)) * interval };
+}
+
+function date(time: string, options: Intl.DateTimeFormatOptions): string {
+  return new Date(time).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', ...options });
+}
 
 /**
- * The time of each pass by date, oldest first. Less is better, so the axis is
- * upside down, as in the pace charts: a line going up means getting faster.
+ * A column for each pass, oldest first, as high as its gap from the best time.
+ * The whole time would start from zero too, but then an hour and an hour and
+ * three minutes look the same: it is written over the column instead. The
+ * columns stand side by side whatever the days between them.
  */
-export function timesOption(ranking: readonly SegmentPass[]): ChartOption {
-  const points = ranking
-    .map((p) => ({ value: [Date.parse(p.start_time), Math.round(p.seconds)] as [number, number] }))
-    .sort((a, b) => a.value[0] - b.value[0]);
-  const span = (points.at(-1)?.value[0] ?? 0) - (points[0]?.value[0] ?? 0);
-  // ECharts names months in English: the labels are ours
-  const tick: Intl.DateTimeFormatOptions =
-    span < DAYS_SPAN_MS ? { day: 'numeric', month: 'short' } : { month: 'short', year: 'numeric' };
+export function gapsOption(passes: readonly SegmentPass[]): ChartOption {
+  const { interval, max } = scale(Math.max(0, ...passes.map((p) => p.behind_s)));
+  const lapped = (pass: SegmentPass) =>
+    passes.some((p) => p !== pass && p.activity_id === pass.activity_id);
+  const tip = (pass: SegmentPass) => {
+    const lap = lapped(pass) ? ` · giro ${pass.number}` : '';
+    const gap = pass.rank === 1 ? 'il migliore' : `+${formatDuration(pass.behind_s)}`;
+    return [
+      `${date(pass.start_time, { year: 'numeric' })}${lap}`,
+      `Tempo ${formatDuration(pass.seconds)} (${gap})`,
+      `In movimento ${formatDuration(pass.moving_s)}`,
+    ].join('<br>');
+  };
   return {
     animation: false,
-    grid: { left: 56, right: 16, top: 12, bottom: 28 },
+    grid: GRID,
     tooltip: {
       trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      // Inside the chart: what sticks out of it would be cut off
+      confine: true,
       formatter: (params: unknown) => {
-        const [point] = params as { value: [number, number] }[];
-        return point ? `${longDate(point.value[0])}: ${formatDuration(point.value[1])}` : '';
+        const [point] = params as { dataIndex: number }[];
+        return point ? tip(passes[point.dataIndex]) : '';
       },
     },
     xAxis: {
-      type: 'time',
+      type: 'category',
+      // Two passes may share a date: the columns go by their place
+      data: passes.map((_, i) => String(i)),
+      axisTick: { show: false },
+      axisLine: { lineStyle: { color: withAlpha(NAVY, 0.2) } },
       axisLabel: {
-        formatter: (v: number) => new Date(v).toLocaleDateString('it-IT', tick),
+        // All of them, also those ECharts finds too close
+        interval: fullWidth(passes.length) > MAX_WIDTH_PX ? 'auto' : 0,
+        formatter: (_: string, i: number) => {
+          const time = passes[i].start_time;
+          return `${date(time, {})}\n${new Date(time).getFullYear()}`;
+        },
         color: withAlpha(NAVY, 0.6),
-        hideOverlap: true,
+        lineHeight: 14,
       },
-      axisLine: { onZero: false, lineStyle: { color: withAlpha(NAVY, 0.2) } },
-      splitLine: { show: false },
     },
     yAxis: {
       type: 'value',
-      inverse: true,
-      scale: true,
-      axisLabel: { formatter: (v: number) => formatDuration(v), color: withAlpha(NAVY, 0.6) },
+      // Beside the latest passes: the chart opens there when it has to scroll
+      position: 'right',
+      min: 0,
+      max,
+      interval,
+      axisLabel: {
+        formatter: (v: number) => (v === 0 ? '0' : `+${formatDuration(v)}`),
+        color: withAlpha(NAVY, 0.6),
+      },
       splitLine: { lineStyle: { color: withAlpha(NAVY, 0.06) } },
     },
     series: [
       {
-        type: 'line',
-        symbol: 'circle',
-        symbolSize: 8,
-        showAllSymbol: true,
-        lineStyle: { color: CORAL, width: 2 },
-        itemStyle: { color: CORAL },
-        data: points,
+        type: 'bar',
+        barMaxWidth: 24,
+        // The best has no gap: a thin column says it is there
+        barMinHeight: 4,
+        data: passes.map((p) => ({
+          value: p.behind_s,
+          itemStyle: {
+            color: p.rank === 1 ? CORAL : withAlpha(NAVY, 0.3),
+            borderRadius: [4, 4, 0, 0],
+          },
+        })),
+        label: {
+          show: true,
+          position: 'top',
+          color: NAVY,
+          formatter: ({ dataIndex }: { dataIndex: number }) =>
+            formatDuration(passes[dataIndex].seconds),
+        },
+        // Past the widest canvas the columns get closer: some times are left out
+        labelLayout: { hideOverlap: true },
       },
     ],
   };
 }
 
-/** The times of a segment's passes along the years. */
+/** How far each pass on a segment was from the best one, by date; a click opens its activity. */
 @Component({
   selector: 'app-segment-times',
   imports: [Chart],
-  template: `<app-chart [option]="option()" [label]="label()" height="14rem" />`,
+  template: `
+    <div #scroller class="overflow-x-auto">
+      <app-chart
+        class="block"
+        [style.min-width.px]="width()"
+        [option]="option()"
+        [label]="label()"
+        height="15rem"
+        [events]="['click']"
+        (chartEvent)="open($event.params)"
+      />
+    </div>
+  `,
 })
 export class SegmentTimes {
+  private readonly router = inject(Router);
+
   /** Fastest first, as the backend sends it. */
   readonly ranking = input.required<readonly SegmentPass[]>();
 
-  protected readonly option = computed(() => timesOption(this.ranking()));
+  private readonly passes = computed(() =>
+    [...this.ranking()].sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time)),
+  );
+  protected readonly option = computed(() => gapsOption(this.passes()));
+  protected readonly width = computed(() =>
+    Math.min(MAX_WIDTH_PX, fullWidth(this.passes().length)),
+  );
   protected readonly label = computed(
     () =>
-      `Tempi dei ${this.ranking().length} passaggi per data, il migliore ${formatDuration(this.ranking()[0]?.seconds ?? null)}`,
+      `Distacco dei ${this.ranking().length} passaggi dal migliore, ${formatDuration(this.ranking()[0]?.seconds ?? null)}, in ordine di data`,
   );
+
+  private readonly scroller = viewChild.required<ElementRef<HTMLElement>>('scroller');
+
+  constructor() {
+    // When they do not all fit, the latest passes come first into view
+    afterRenderEffect(() => {
+      this.width();
+      const scroller = this.scroller().nativeElement;
+      scroller.scrollLeft = scroller.scrollWidth;
+    });
+  }
+
+  protected open(params: unknown): void {
+    const pass = this.passes()[(params as { dataIndex: number }).dataIndex];
+    if (pass) {
+      void this.router.navigate(['/activities', pass.activity_id]);
+    }
+  }
 }

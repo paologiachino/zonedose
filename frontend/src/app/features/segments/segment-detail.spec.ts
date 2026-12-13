@@ -72,7 +72,7 @@ describe('SegmentDetailPage', () => {
       n.getAttribute('aria-label'),
     );
     expect(labels).toContain('Profilo altimetrico, quota da 300 a 495 m');
-    expect(labels).toContain('Tempi dei 2 passaggi per data, il migliore 11:42');
+    expect(labels).toContain('Distacco dei 2 passaggi dal migliore, 11:42, in ordine di data');
     // The profile here is only to look at
     expect(charts.actions).toEqual([]);
   });
