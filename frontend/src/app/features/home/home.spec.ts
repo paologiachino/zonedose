@@ -250,6 +250,17 @@ describe('Home', () => {
     expect(page.textContent).not.toContain('Nessun dato nel periodo');
   });
 
+  it('opens the page of each measure on the day its value comes from', async () => {
+    const page = await render();
+    expect(cards(page).map((c) => c.querySelector('a')?.getAttribute('href'))).toEqual([
+      '/recovery/hrv/2026-12-07',
+      '/recovery/sleep/2026-12-07',
+      '/recovery/body-battery/2026-12-07',
+      '/recovery/heart-rate/2026-12-07',
+    ]);
+    expect(cards(page)[0].querySelector('a')?.textContent).toContain('HRV notte');
+  });
+
   it('shows dashes without data', async () => {
     api.daily.mockResolvedValue([]);
     const page = await render();

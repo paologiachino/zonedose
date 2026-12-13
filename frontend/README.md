@@ -2,7 +2,7 @@
 
 Angular application with TypeScript and Tailwind CSS that talks to the Zonedose backend (Orchard Core, in `../src`) only through the API. It was built in the Sportlab repository and moved here, with its history, in phase 4 of the [migration plan](../docs/orchard-migration-plan.md); its first design is Sportlab's `docs/frontend-step-1.md`.
 
-Status: sign-in with Google, waiting pages for pending and disabled accounts, user administration for administrators, silent session renewal; the Garmin connection (personal API key, sync now), the activity list and each activity's GPS track on a map; the comparison of two activities (`/activities/compare?a=&b=`, from "Confronta con…" on an activity page, or by ticking two activities in the list; `/activities?compare=<id>` fixes one and a tick picks the other), with deltas, zones, power curve and overlaid charts computed in the browser (`features/activities/compare.ts`). Activity visibility: the consent to share on the Garmin page (`features/garmin/garmin-sharing.ts`, the explanation is version 1 of what people consent to), a Pubblica/Privata switch on each activity page, and a lock on private activities in the list.
+Status: sign-in with Google, waiting pages for pending and disabled accounts, user administration for administrators, silent session renewal; the Garmin connection (personal API key, sync now), the activity list and each activity's GPS track on a map; the comparison of two activities (`/activities/compare?a=&b=`, from "Confronta con…" on an activity page, or by ticking two activities in the list; `/activities?compare=<id>` fixes one and a tick picks the other), with deltas, zones, power curve and overlaid charts computed in the browser (`features/activities/compare.ts`). Activity visibility: the consent to share on the Garmin page (`features/garmin/garmin-sharing.ts`, the explanation is version 1 of what people consent to), a Pubblica/Privata switch on each activity page, and a lock on private activities in the list. Daily detail (`features/recovery/`): the recovery cards of the dashboard open `/recovery/{hrv|sleep|body-battery|heart-rate}/{date}`.
 
 ## Requirements
 
@@ -42,7 +42,7 @@ The proxy keeps the browser's `Host` header (`changeOrigin: false`): the backend
 src/app/
   app.ts, app.routes.ts, app.config.ts   root component, routes, application providers
   core/       session, interceptors (CSRF header, silent refresh), route guards, confirmation
-  features/   one folder per area (auth, home, shell, admin, garmin, activities, segments), each loaded only when its route opens
+  features/   one folder per area (auth, home, shell, admin, garmin, activities, segments, recovery), each loaded only when its route opens
   shared/     small reusable components (logout button)
 src/testing/  test helpers: synthetic users and a fake session
 ```

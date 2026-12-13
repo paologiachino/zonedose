@@ -63,8 +63,23 @@ describe('format', () => {
   it('names the common activity types in Italian', () => {
     expect(activityTypeLabel('running')).toBe('Corsa');
     expect(activityTypeLabel('skate_skiing_ws')).toBe('Sci di fondo, pattinato');
-    expect(activityTypeLabel('stand_up_paddleboarding')).toBe('stand up paddleboarding');
+    expect(activityTypeLabel('gravel_cycling')).toBe('Gravel');
+    expect(activityTypeLabel('enduro_mtb')).toBe('Enduro');
+    expect(activityTypeLabel('e_enduro_mtb')).toBe('E-enduro');
+    expect(activityTypeLabel('inline_skating')).toBe('Pattinaggio in linea');
+    expect(activityTypeLabel('resort_skiing_snowboarding_ws')).toBe('Sci alpino e snowboard');
     expect(activityTypeLabel(null)).toBe('Attività');
+  });
+
+  it('names a type the same with and without the suffix Garmin adds to its newer keys', () => {
+    expect(activityTypeLabel('kayaking')).toBe('Kayak');
+    expect(activityTypeLabel('kayaking_v2')).toBe('Kayak');
+    expect(activityTypeLabel('snow_shoe_ws')).toBe('Ciaspole');
+  });
+
+  it('shows a type it does not know as Garmin writes it, without underscores', () => {
+    expect(activityTypeLabel('synthetic_new_sport')).toBe('synthetic new sport');
+    expect(activityTypeLabel('synthetic_new_sport_v2')).toBe('synthetic new sport');
   });
 
   it('measures a track on the Earth: one degree of latitude is about 111 km', () => {

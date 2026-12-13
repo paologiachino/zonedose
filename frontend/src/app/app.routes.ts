@@ -65,6 +65,12 @@ export const routes: Routes = [
           import('./features/segments/segment-detail').then((m) => m.SegmentDetailPage),
       },
       {
+        // One day of HRV, sleep, Body Battery or resting heart rate
+        path: 'recovery/:metric/:date',
+        title: 'Recupero · Zonedose',
+        loadComponent: () => import('./features/recovery/recovery').then((m) => m.Recovery),
+      },
+      {
         path: 'garmin',
         title: 'Garmin · Zonedose',
         loadComponent: () => import('./features/garmin/garmin-key').then((m) => m.GarminKey),

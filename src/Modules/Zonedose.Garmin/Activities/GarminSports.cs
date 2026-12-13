@@ -24,9 +24,11 @@ public static class GarminSports
 
     private static readonly (string Sport, string[] Words)[] Rules =
     [
+        // On wheels, not on ice
+        (Other, ["inline_skating"]),
         (Swimming, ["swim"]),
-        (Running, ["running", "track_run", "ultra_run", "obstacle_run"]),
-        (Cycling, ["cycling", "biking", "bmx", "e_bike", "ebike", "ride"]),
+        (Running, ["running", "virtual_run", "track_run", "ultra_run", "obstacle_run"]),
+        (Cycling, ["cycling", "biking", "bmx", "cyclocross", "mtb", "e_bike", "ebike", "ride"]),
         (Walking, ["walking", "hiking", "mountaineering"]),
         (Winter, ["ski", "snow", "skating"]),
         (Fitness, ["indoor_rowing"]),

@@ -36,31 +36,83 @@ export function formatPace(seconds: number | null, meters: number | null): strin
   return `${formatDuration((seconds / meters) * 1000)} /km`;
 }
 
-/** Garmin's type keys, in Italian where they are common; others shown as they come. */
+/**
+ * Garmin's type keys, in Italian where they are common; others shown as they
+ * come. Written without the suffix Garmin adds to its newer keys (_ws for
+ * winter sports, _v2), see activityTypeLabel.
+ */
 const TYPES: Record<string, string> = {
   running: 'Corsa',
+  street_running: 'Corsa su strada',
   trail_running: 'Trail',
+  track_running: 'Corsa in pista',
   treadmill_running: 'Tapis roulant',
+  indoor_running: 'Corsa indoor',
+  virtual_run: 'Corsa virtuale',
+  ultra_run: 'Ultramaratona',
+  obstacle_run: 'Corsa a ostacoli',
   cycling: 'Bici',
   road_biking: 'Bici da strada',
   mountain_biking: 'Mountain bike',
+  gravel_cycling: 'Gravel',
+  cyclocross: 'Ciclocross',
+  downhill_biking: 'Downhill',
+  enduro_mtb: 'Enduro',
+  e_enduro_mtb: 'E-enduro',
+  track_cycling: 'Bici su pista',
   indoor_cycling: 'Bici indoor',
+  virtual_ride: 'Bici virtuale',
+  recumbent_cycling: 'Bici reclinata',
+  bmx: 'BMX',
+  e_bike_fitness: 'E-bike',
+  e_bike_mountain: 'E-mountain bike',
   walking: 'Camminata',
+  casual_walking: 'Passeggiata',
+  speed_walking: 'Camminata veloce',
+  indoor_walking: 'Camminata indoor',
   hiking: 'Escursione',
-  cross_country_skiing_ws: 'Sci di fondo',
-  cross_country_classic_skiing_ws: 'Sci di fondo, classico',
-  skate_skiing_ws: 'Sci di fondo, pattinato',
+  mountaineering: 'Alpinismo',
+  cross_country_skiing: 'Sci di fondo',
+  cross_country_classic_skiing: 'Sci di fondo, classico',
+  skate_skiing: 'Sci di fondo, pattinato',
+  resort_skiing_snowboarding: 'Sci alpino e snowboard',
+  resort_skiing: 'Sci alpino',
+  resort_snowboarding: 'Snowboard',
+  backcountry_skiing_snowboarding: 'Scialpinismo',
+  backcountry_skiing: 'Scialpinismo',
+  snow_shoe: 'Ciaspole',
+  skating: 'Pattinaggio su ghiaccio',
+  inline_skating: 'Pattinaggio in linea',
+  swimming: 'Nuoto',
   lap_swimming: 'Nuoto in piscina',
   open_water_swimming: 'Nuoto in acque libere',
   strength_training: 'Forza',
+  indoor_cardio: 'Cardio',
+  fitness_equipment: 'Attrezzi',
+  elliptical: 'Ellittica',
+  stair_climbing: 'Scale',
+  indoor_rowing: 'Vogatore',
+  indoor_climbing: 'Arrampicata indoor',
+  rock_climbing: 'Arrampicata su roccia',
+  hiit: 'HIIT',
   yoga: 'Yoga',
+  pilates: 'Pilates',
+  breathwork: 'Respirazione',
+  rowing: 'Canottaggio',
+  kayaking: 'Kayak',
+  stand_up_paddleboarding: 'SUP',
+  sailing: 'Vela',
+  surfing: 'Surf',
+  multi_sport: 'Multisport',
+  other: 'Altro',
 };
 
 export function activityTypeLabel(type: string | null): string {
   if (!type) {
     return 'Attività';
   }
-  return TYPES[type] ?? type.replaceAll('_', ' ');
+  const key = type.replace(/_(ws|v\d+)$/, '');
+  return TYPES[key] ?? key.replaceAll('_', ' ');
 }
 
 /** Length of a track along the Earth's surface (haversine), in metres. */

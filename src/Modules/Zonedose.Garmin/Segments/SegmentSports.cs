@@ -38,7 +38,8 @@ public static class SegmentSports
     /// <summary>How much the distance of a pass may differ from the segment's length.</summary>
     public const double LengthTolerance = 0.05;
 
-    public const int RulesVersion = 1;
+    /// <summary>2: cyclocross and enduro count as cycling.</summary>
+    public const int RulesVersion = 2;
 
     public const int ProposalRulesVersion = 1;
 
@@ -49,7 +50,7 @@ public static class SegmentSports
     public const int FlatActivities = 3;
 
     /// <summary>Cycling that is not comparable with a ride on the road: helped by a motor, or not outdoors.</summary>
-    private static readonly string[] NotARide = ["e_bike", "ebike", "virtual", "indoor"];
+    private static readonly string[] NotARide = ["e_bike", "ebike", "e_enduro", "virtual", "indoor"];
 
     /// <summary>The segment sport of a Garmin activity type; null when the type has no segments.</summary>
     public static string? Of(string? typeKey)
