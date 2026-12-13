@@ -308,12 +308,17 @@ public sealed class GarminSegmentStore : IAsyncDisposable
         string userId, SegmentShape segment, string[] types, double toleranceMeters, CancellationToken ct) =>
         AsUserAsync(userId, async (conn, tx) =>
         {
+            // MATERIALIZED: each track is looked at once. While the tables have no statistics yet PostgreSQL
+            // otherwise looks at every track again for every activity: 25 s instead of 0.1 with 400 rides
             await using var cmd = new NpgsqlCommand($"""
-                SELECT a.activity_id
-                FROM {_activities} a JOIN {_tracks} t ON t.user_id = a.user_id AND t.activity_id = a.activity_id
+                WITH near AS MATERIALIZED (
+                    SELECT t.activity_id FROM {_tracks} t
+                    WHERE t.user_id = $1
+                      AND ST_Intersects(t.track, ST_Expand(ST_SetSRID(ST_MakePoint($3, $4), 4326), $5, $6))
+                      AND ST_Intersects(t.track, ST_Expand(ST_SetSRID(ST_MakePoint($7, $8), 4326), $5, $6))
+                )
+                SELECT a.activity_id FROM {_activities} a JOIN near USING (activity_id)
                 WHERE a.user_id = $1 AND a.track_status = 'stored' AND coalesce(a.type_key, '') = ANY($2)
-                  AND ST_Intersects(t.track, ST_Expand(ST_SetSRID(ST_MakePoint($3, $4), 4326), $5, $6))
-                  AND ST_Intersects(t.track, ST_Expand(ST_SetSRID(ST_MakePoint($7, $8), 4326), $5, $6))
                 ORDER BY a.start_time DESC, a.activity_id DESC
                 """, conn, tx);
             const double metersPerDegree = TrackDistance.EarthRadiusMeters * Math.PI / 180;
