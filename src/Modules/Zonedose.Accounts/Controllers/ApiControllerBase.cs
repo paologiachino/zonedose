@@ -36,9 +36,9 @@ public abstract class ApiControllerBase(UserManager<IUser> userManager) : Contro
         return (user, null);
     }
 
-    /// <summary>The signed-in user as GET /api/auth/me returns it (same fields as Sportlab).</summary>
-    protected static UserOut ToUser(User user) =>
-        new(user.UserId, user.Email, Account.DisplayName(user), Account.Status(user), Account.Role(user));
+    /// <summary>The signed-in user as GET /api/auth/me returns it (Sportlab's fields, and the photo).</summary>
+    protected static UserOut ToUser(User user, string? photoVersion) =>
+        new(user.UserId, user.Email, Account.DisplayName(user), Account.Status(user), Account.Role(user), photoVersion);
 
     /// <summary>A user as administrators see it in the user list.</summary>
     protected static UserAdminOut ToAdminUser(User user) => new(
@@ -52,7 +52,8 @@ public sealed record UserOut(
     [property: System.Text.Json.Serialization.JsonPropertyName("email")] string Email,
     [property: System.Text.Json.Serialization.JsonPropertyName("display_name")] string? DisplayName,
     [property: System.Text.Json.Serialization.JsonPropertyName("status")] string Status,
-    [property: System.Text.Json.Serialization.JsonPropertyName("role")] string Role);
+    [property: System.Text.Json.Serialization.JsonPropertyName("role")] string Role,
+    [property: System.Text.Json.Serialization.JsonPropertyName("photo_version")] string? PhotoVersion);
 
 public sealed record UserAdminOut(
     [property: System.Text.Json.Serialization.JsonPropertyName("id")] string Id,

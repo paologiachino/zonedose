@@ -23,6 +23,11 @@ bruno/
     approve.yml           POST /api/admin/users/:user_id/approve
     disable.yml           POST /api/admin/users/:user_id/disable
     set-role.yml          POST /api/admin/users/:user_id/role
+  profile/                the signed-in user's photo
+    get-photo.yml         GET /api/profile/photo
+    set-photo.yml         PUT /api/profile/photo
+    delete-photo.yml      DELETE /api/profile/photo
+    get-google-photo.yml  GET /api/profile/photo/google
 ```
 
 The two ends of the Google redirect (`/api/auth/google/callback`, handled by ASP.NET, and `/api/auth/google/finish`) have no request: only the browser coming back from Google calls them.

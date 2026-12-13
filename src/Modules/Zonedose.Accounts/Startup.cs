@@ -10,7 +10,9 @@ using Microsoft.Extensions.Options;
 using OrchardCore.Data.Migration;
 using OrchardCore.Environment.Shell.Configuration;
 using OrchardCore.Modules;
+using OrchardCore.Users.Handlers;
 using Zonedose.Accounts.Controllers;
+using Zonedose.Accounts.Profile;
 using Zonedose.Accounts.Services;
 using Zonedose.Accounts.Sessions;
 
@@ -30,6 +32,13 @@ public sealed class Startup(IShellConfiguration configuration) : StartupBase
         services.AddSingleton<IPostConfigureOptions<CookieAuthenticationOptions>, ConfigureSessionCookie>();
         // Orchard's admin reads roles from the cookie: re-check them often
         services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.FromMinutes(1));
+
+        services.AddDataMigration<ProfilePhotoMigrations>();
+        services.AddSingleton<ProfilePhotoStore>();
+        // Options so the tests can replace the network with the fake Google
+        services.AddOptions<GooglePhotoOptions>();
+        services.AddSingleton<GooglePhotoClient>();
+        services.AddScoped<IUserEventHandler, ProfilePhotoCleanup>();
 
         services.AddScoped<GoogleSignIn>();
         services.AddScoped<UserAdministration>();
@@ -56,6 +65,9 @@ public sealed class Startup(IShellConfiguration configuration) : StartupBase
             (json.TryGetProperty("email_verified", out var value) || json.TryGetProperty("verified_email", out value))
             && (value.ValueKind == JsonValueKind.True || (value.ValueKind == JsonValueKind.String && value.GetString() == "true"))
                 ? "true" : "false");
+
+        // The address of the account's photo: the handler drops it unless asked
+        options.ClaimActions.MapJsonKey(GoogleClaims.Picture, "picture");
 
         options.Events.OnAccessDenied = context =>
         {

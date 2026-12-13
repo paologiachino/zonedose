@@ -1,0 +1,37 @@
+info:
+  name: Set photo
+  type: http
+  seq: 2
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/api/profile/photo"
+  headers:
+    - name: X-Requested-With
+      value: XMLHttpRequest
+  body:
+    type: file
+    data:
+      - filePath: photo.jpg
+        contentType: image/jpeg
+        selected: true
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: neq
+      value: "500"
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  Saves the profile photo, replacing any previous one. The body is the image
+  itself: JPEG, PNG or WebP, at most 2 MB and 2048 pixels a side. Choose a
+  file in the Body tab (and do not commit its path).
+
+  The server draws a new 512x512 JPEG from it, cropped around the centre if
+  it is not square, with no metadata. Answers `{"version": "..."}`.
+
+  `413` too many bytes, `422` not an image accepted, `401` not signed in,
+  `403` the account is not active.

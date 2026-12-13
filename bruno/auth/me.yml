@@ -17,7 +17,8 @@ settings:
   encodeUrl: true
 
 docs: |-
-  The signed-in user: `id`, `email`, `display_name`, `status`, `role`.
+  The signed-in user: `id`, `email`, `display_name`, `status`, `role`,
+  `photo_version` (null with no profile photo; it changes with every photo).
 
   - `200`: signed in (also for a `pending` account, so the interface can show
     "waiting for approval").
