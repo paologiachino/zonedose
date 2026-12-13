@@ -25,4 +25,4 @@ Garmin's FAQ for the Personal API says it is for individual users' own data and 
 
 - Two new columns on the activities table (`visibility`, `visibility_chosen_at`) and a sharing table under RLS; the sync never changes a visibility once set.
 - The segment step reuses the effective-visibility rule (public, and a current consent) and `SharedActivity`, and adds the column-limited read path.
-- Changing what others see means changing `SharedActivity`, its test, the explanation on the Garmin page and the consent version together.
+- Changing what others see means changing `SharedActivity`, its test, the explanation on the profile page (Garmin section) and the consent version together.

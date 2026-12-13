@@ -96,7 +96,7 @@ describe('VisibilitySwitch', () => {
     const link = [...el().querySelectorAll('a')].find((a) =>
       a.textContent?.includes('Attiva la condivisione'),
     )!;
-    expect(link.getAttribute('href')).toBe('/garmin');
+    expect(link.getAttribute('href')).toBe('/profile');
   });
 
   it('adds no note once sharing is on', async () => {

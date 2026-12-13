@@ -15,6 +15,7 @@ import { filter } from 'rxjs';
 import { SessionService } from '../../core/session/session.service';
 import { Logo } from '../../shared/logo';
 import { LogoutButton } from '../../shared/logout-button';
+import { UserAvatar } from '../../shared/user-avatar';
 import { PendingUsersStore } from '../admin/pending-users.store';
 import { GarminStatusStore } from '../garmin/garmin-status.store';
 import { GarminStatusBox } from './garmin-status-box';
@@ -35,7 +36,7 @@ const NAV: readonly { label: string; items: readonly NavItem[] }[] = [
       { label: 'Segmenti', link: '/segments', exact: false },
     ],
   },
-  { label: 'Account', items: [{ label: 'Garmin', link: '/garmin', exact: false }] },
+  { label: 'Account', items: [{ label: 'Profilo', link: '/profile', exact: false }] },
   {
     label: 'Amministrazione',
     items: [{ label: 'Utenti', link: '/admin/users', exact: false, adminOnly: true }],
@@ -56,6 +57,7 @@ const NAV: readonly { label: string; items: readonly NavItem[] }[] = [
     Logo,
     LogoutButton,
     GarminStatusBox,
+    UserAvatar,
   ],
   templateUrl: './shell.html',
   host: { '(document:keydown.escape)': 'closeOnEscape()' },
@@ -76,7 +78,6 @@ export class Shell {
     const user = this.session.user();
     return user?.display_name || user?.email;
   });
-  protected readonly initial = computed(() => (this.name() ?? '?').charAt(0).toUpperCase());
   /** The navigation without the groups the user cannot see. */
   protected readonly groups = computed(() =>
     NAV.map((group) => ({

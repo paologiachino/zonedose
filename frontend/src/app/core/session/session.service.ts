@@ -36,6 +36,11 @@ export class SessionService {
     }
   }
 
+  /** The profile photo was just saved (its new version) or removed (null). */
+  setPhotoVersion(version: string | null): void {
+    this.current.update((user) => user && { ...user, photo_version: version });
+  }
+
   /**
    * Ends the session on the backend and goes to the login page. The user is
    * signed out here even if the backend cannot be reached.

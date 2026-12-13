@@ -1,6 +1,6 @@
 <main class="mx-auto flex max-w-5xl flex-col gap-4 p-6">
   <app-page-header [trail]="['Allenamento', 'Attività']" heading="Attività">
-    <a routerLink="/garmin" class="text-sm text-indigo-700 hover:underline">Collegamento Garmin</a>
+    <a routerLink="/profile" class="text-sm text-indigo-700 hover:underline">Collegamento Garmin</a>
   </app-page-header>
 
   @if (sports().length > 0) {
@@ -185,7 +185,7 @@
   @if (sharingOn() === false) {
     <p class="rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
       Condivisione disattivata: nessuno vede le tue attività.
-      <a routerLink="/garmin" class="text-indigo-700 hover:underline">Attiva</a>
+      <a routerLink="/profile" class="text-indigo-700 hover:underline">Attiva</a>
     </p>
   }
 
@@ -196,8 +196,8 @@
   } @else if (activities().length === 0) {
     <p class="text-slate-600">
       Ancora nessuna attività.
-      <a routerLink="/garmin" class="text-indigo-700 underline">Collega Garmin</a> e sincronizza: le
-      attività arrivano anche da sole, ogni ora.
+      <a routerLink="/profile" class="text-indigo-700 underline">Collega Garmin</a> e sincronizza:
+      le attività arrivano anche da sole, ogni ora.
     </p>
   } @else {
     <ul class="divide-y divide-slate-200 rounded-md border border-slate-200 bg-white">

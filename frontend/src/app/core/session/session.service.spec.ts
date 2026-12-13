@@ -12,6 +12,7 @@ const ACTIVE_USER: User = {
   display_name: 'Ada Example',
   status: 'active',
   role: 'user',
+  photo_version: null,
 };
 
 describe('SessionService', () => {
@@ -46,6 +47,15 @@ describe('SessionService', () => {
     expect(session.user()).toEqual(ACTIVE_USER);
     expect(session.isActive()).toBe(true);
     expect(session.isAdmin()).toBe(false);
+  });
+
+  it('follows a change of the profile photo, only while somebody is signed in', async () => {
+    session.setPhotoVersion('v1');
+    expect(session.user()).toBeNull();
+
+    await loadWith(ACTIVE_USER);
+    session.setPhotoVersion('v1');
+    expect(session.user()).toEqual({ ...ACTIVE_USER, photo_version: 'v1' });
   });
 
   it('recognises an active administrator', async () => {

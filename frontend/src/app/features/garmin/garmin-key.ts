@@ -4,7 +4,6 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
 import { Confirm } from '../../core/confirm';
-import { PageHeader } from '../../shared/page-header';
 import { GarminSharing } from './garmin-sharing';
 import { GarminStatusStore } from './garmin-status.store';
 import { describeGarminError, GarminKeyStatus, GarminService } from './garmin.service';
@@ -13,12 +12,12 @@ import { describeGarminError, GarminKeyStatus, GarminService } from './garmin.se
 export const GARMIN_KEY_PAGE = 'https://connect.garmin.com/app/settings/personalApiToken';
 
 /**
- * The connection to Garmin: save (or replace) the personal API key, see how the
+ * The connection to Garmin, a section of the profile page: save (or replace) the personal API key, see how the
  * last sync went, sync now, disconnect. The key is sent once and never shown again.
  */
 @Component({
   selector: 'app-garmin-key',
-  imports: [DatePipe, FormsModule, GarminSharing, PageHeader, RouterLink],
+  imports: [DatePipe, FormsModule, GarminSharing, RouterLink],
   templateUrl: './garmin-key.html',
 })
 export class GarminKey {

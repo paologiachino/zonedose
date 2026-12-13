@@ -190,8 +190,7 @@ export class PhotoEditor {
     if (this.busy()) {
       return;
     }
-    const pixels =
-      event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? WHEEL_LINE : 1);
+    const pixels = event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? WHEEL_LINE : 1);
     this.zoom(this.crop().zoom * Math.exp(-pixels * WHEEL_SPEED), this.inFrame(event));
   }
 

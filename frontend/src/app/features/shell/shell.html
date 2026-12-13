@@ -38,13 +38,13 @@
   <div class="space-y-3 border-t border-white/10 p-3">
     <app-garmin-status-box />
     <div class="flex items-center gap-2.5 px-1">
-      <span
-        class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-coral text-sm font-semibold text-navy"
-        data-testid="user-initial"
-        aria-hidden="true"
-        >{{ initial() }}</span
+      <a
+        routerLink="/profile"
+        class="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
       >
-      <span class="min-w-0 flex-1 truncate text-sm text-white">{{ name() }}</span>
+        <app-user-avatar class="h-8 w-8 text-sm" />
+        <span class="min-w-0 flex-1 truncate text-sm text-white">{{ name() }}</span>
+      </a>
       <app-logout-button tone="dark" />
     </div>
   </div>
