@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -16,10 +17,13 @@ namespace Zonedose.Accounts.Controllers;
 /// <item>PUT    /api/profile/photo: the body is the image itself (JPEG, PNG or WebP).
 /// 413 over 2 MB, 422 if it is not an image accepted.</item>
 /// <item>DELETE /api/profile/photo: deletes it (404 if none).</item>
+/// <item>GET    /api/profile/photo/google: the photo of the person's Google account, for
+/// the page that crops it. Fetched now, saved nowhere. 404 if the session knows
+/// none, 502 if Google does not give it.</item>
 /// </list>
 /// </summary>
 [Route("api/profile/photo")]
-public sealed class ProfilePhotoController(UserManager<IUser> userManager, ProfilePhotoStore photos)
+public sealed class ProfilePhotoController(UserManager<IUser> userManager, ProfilePhotoStore photos, GooglePhotoClient google)
     : ApiControllerBase(userManager)
 {
     private const string Jpeg = "image/jpeg";
@@ -77,6 +81,32 @@ public sealed class ProfilePhotoController(UserManager<IUser> userManager, Profi
             return error;
         }
         return await photos.DeleteAsync(user!.UserId, ct) ? NoContent() : NoPhoto();
+    }
+
+    [HttpGet("google")]
+    public async Task<IActionResult> GetFromGoogle(CancellationToken ct)
+    {
+        var (_, error) = await RequireAsync(admin: false);
+        if (error is not null)
+        {
+            return error;
+        }
+        var session = await HttpContext.AuthenticateAsync(IdentityConstants.ApplicationScheme);
+        if (GooglePhotoAddress.Recall(session.Properties) is not { } address)
+        {
+            return Problem(statusCode: StatusCodes.Status404NotFound,
+                detail: "No Google photo known for this session; signing in again asks Google for it");
+        }
+        try
+        {
+            var image = await google.FetchAsync(address, ct);
+            Protect("no-store");
+            return File(image, Jpeg);
+        }
+        catch (GooglePhotoUnavailableException)
+        {
+            return Problem(statusCode: StatusCodes.Status502BadGateway, detail: "Google did not give the photo, try again later");
+        }
     }
 
     /// <summary>

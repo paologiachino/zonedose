@@ -35,6 +35,9 @@ public sealed class Startup(IShellConfiguration configuration) : StartupBase
 
         services.AddDataMigration<ProfilePhotoMigrations>();
         services.AddSingleton<ProfilePhotoStore>();
+        // Options so the tests can replace the network with the fake Google
+        services.AddOptions<GooglePhotoOptions>();
+        services.AddSingleton<GooglePhotoClient>();
         services.AddScoped<IUserEventHandler, ProfilePhotoCleanup>();
 
         services.AddScoped<GoogleSignIn>();
@@ -62,6 +65,9 @@ public sealed class Startup(IShellConfiguration configuration) : StartupBase
             (json.TryGetProperty("email_verified", out var value) || json.TryGetProperty("verified_email", out value))
             && (value.ValueKind == JsonValueKind.True || (value.ValueKind == JsonValueKind.String && value.GetString() == "true"))
                 ? "true" : "false");
+
+        // The address of the account's photo: the handler drops it unless asked
+        options.ClaimActions.MapJsonKey(GoogleClaims.Picture, "picture");
 
         options.Events.OnAccessDenied = context =>
         {

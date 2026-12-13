@@ -79,10 +79,10 @@ public static class GoogleSession
     }
 
     /// <summary>A new Google account, approved by the administrator: an active user.</summary>
-    public static async Task<(HttpClient Client, string Id)> ActiveUserAsync(this OrchardFixture orchard)
+    public static async Task<(HttpClient Client, string Id)> ActiveUserAsync(this OrchardFixture orchard, GoogleUser? user = null)
     {
         var admin = await orchard.AdminAsync();
-        var client = await orchard.SignedInAsync(GoogleUser.New());
+        var client = await orchard.SignedInAsync(user ?? GoogleUser.New());
         var id = (await client.MeAsync())!.Id;
         Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync($"/api/admin/users/{id}/approve")).StatusCode);
         return (client, id);

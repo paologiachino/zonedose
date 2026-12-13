@@ -75,7 +75,9 @@ public sealed class AuthController(
         {
             return LoginFailed(outcome == SignInOutcome.Disabled ? LoginError.Disabled : LoginError.Failed);
         }
-        await signInManager.SignInAsync(user, isPersistent: true);
+        var session = new AuthenticationProperties { IsPersistent = true };
+        GooglePhotoAddress.Remember(session, info.Principal.FindFirstValue(GoogleClaims.Picture));
+        await signInManager.SignInAsync(user, session);
         return Redirect("/");
     }
 
@@ -128,4 +130,5 @@ public static class LoginError
 public static class GoogleClaims
 {
     public const string EmailVerified = "email_verified";
+    public const string Picture = "picture";
 }

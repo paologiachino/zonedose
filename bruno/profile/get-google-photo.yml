@@ -1,0 +1,28 @@
+info:
+  name: Get Google photo
+  type: http
+  seq: 4
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/profile/photo/google"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: neq
+      value: "500"
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  The photo of the signed-in user's Google account, as a JPEG without
+  metadata. The profile page crops it; nothing is saved.
+
+  The server fetches it from Google at each request, from the address Google
+  gave at sign-in, which is kept only in the session.
+
+  `404` the session knows no photo (signing in again asks Google for it),
+  `502` Google did not give it, `401` not signed in, `403` the account is not
+  active.

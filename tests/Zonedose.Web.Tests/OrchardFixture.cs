@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
+using Zonedose.Accounts.Profile;
 using Zonedose.Garmin.Api;
 
 
@@ -107,6 +108,11 @@ public class OrchardFixture : IAsyncLifetime
             {
                 services.AddSingleton<TimeProvider>(Clock);
                 services.PostConfigure<GoogleOptions>("Google", options => options.Backchannel = new HttpClient(Google));
+                services.PostConfigure<GooglePhotoOptions>(options =>
+                {
+                    options.Handler = Google;
+                    options.Timeout = TimeSpan.FromSeconds(1);
+                });
                 services.PostConfigure<GarminOptions>(options =>
                 {
                     options.Handler = Garmin;
