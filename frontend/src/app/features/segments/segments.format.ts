@@ -32,8 +32,66 @@ export const SEGMENT_SPORT_BADGES: Record<SegmentSport, string> = {
   hiking: 'bg-lime-100 text-lime-800',
 };
 
+/**
+ * The colours of the lines on the map: the badges' hues, except for skiing,
+ * whose grey would pass for a road. Told apart by colour-blind people too
+ * (checked in all pairs).
+ */
+export const SEGMENT_SPORT_COLORS: Record<SegmentSport, string> = {
+  cycling: '#0369a1',
+  cross_country_skiing: '#c026d3',
+  hiking: '#65a30d',
+};
+
+/** What a segment is like to cover. */
+export type SegmentTerrain = 'climb' | 'descent' | 'flat';
+
+export const SEGMENT_TERRAINS: readonly SegmentTerrain[] = ['climb', 'descent', 'flat'];
+
+export const SEGMENT_TERRAIN_LABELS: Record<SegmentTerrain, string> = {
+  climb: 'Salita',
+  descent: 'Discesa',
+  flat: 'Pianura',
+};
+
+/**
+ * A proposal is what it was found as. A segment made by hand goes by its
+ * average grade, with the limit `suggestedName` has; null without altitudes.
+ */
+export function segmentTerrain(
+  segment: Pick<Segment, 'kind' | 'average_grade'>,
+): SegmentTerrain | null {
+  if (segment.kind !== 'custom') {
+    return segment.kind;
+  }
+  const grade = segment.average_grade;
+  if (grade === null) {
+    return null;
+  }
+  if (Math.abs(grade) < STEEP_GRADE) {
+    return 'flat';
+  }
+  return grade > 0 ? 'climb' : 'descent';
+}
+
+/** By what to sort, as written in the address: the greatest first, or the least with "-asc". */
+export type SegmentSort = 'passes' | 'passes-asc' | 'length' | 'length-asc';
+
+/** The segments sorted; equal ones, and all of them with null, stay in the order given. */
+export function sortSegments<T extends Pick<Segment, 'passes' | 'length_m'>>(
+  segments: readonly T[],
+  sort: SegmentSort | null,
+): T[] {
+  if (sort === null) {
+    return [...segments];
+  }
+  const key = sort.startsWith('passes') ? 'passes' : 'length_m';
+  const sign = sort.endsWith('-asc') ? 1 : -1;
+  return [...segments].sort((a, b) => sign * (a[key] - b[key]));
+}
+
 /** Cycling that is not comparable with a ride on the road: helped by a motor, or not outdoors. */
-const NOT_A_RIDE = ['e_bike', 'ebike', 'virtual', 'indoor'];
+const NOT_A_RIDE = ['e_bike', 'ebike', 'e_enduro', 'virtual', 'indoor'];
 
 /**
  * The segment sport of an activity; null when its type has no segments. The

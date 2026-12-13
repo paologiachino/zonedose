@@ -6,7 +6,8 @@ import { RouterTestingHarness } from '@angular/router/testing';
 
 import { proposal, segment } from '../../../testing/segments';
 import { settle } from '../../../testing/settle';
-import { Segment } from './segments.service';
+import { ListedSegment } from './segments.service';
+import { MapSegment, SegmentsMapRenderer } from './segments-map';
 import { Segments } from './segments';
 
 const RIDE = segment();
@@ -22,13 +23,28 @@ const HIKE = segment({
 describe('Segments', () => {
   let backend: HttpTestingController;
   let harness: RouterTestingHarness;
+  /** What the map was last asked to show. */
+  let drawn: readonly MapSegment[];
+  let pick: (id: number | null) => void;
 
   beforeEach(() => {
+    drawn = [];
+    const renderer: Pick<SegmentsMapRenderer, 'render'> = {
+      render: async (_element, onPick) => {
+        pick = onPick;
+        return {
+          show: (lines) => (drawn = lines),
+          select: () => undefined,
+          remove: () => undefined,
+        };
+      },
+    };
     TestBed.configureTestingModule({
       providers: [
         provideRouter([{ path: 'segments', component: Segments }], withComponentInputBinding()),
         provideHttpClient(),
         provideHttpClientTesting(),
+        { provide: SegmentsMapRenderer, useValue: renderer },
       ],
     });
     backend = TestBed.inject(HttpTestingController);
@@ -37,7 +53,8 @@ describe('Segments', () => {
   afterEach(() => backend.verify());
 
   const el = () => harness.routeNativeElement as HTMLElement;
-  const rows = () => [...el().querySelectorAll<HTMLAnchorElement>('li a')];
+  const rows = () => [...el().querySelectorAll<HTMLAnchorElement>('ul[aria-label="Segmenti"] a')];
+  const ids = () => rows().map((r) => Number(r.getAttribute('href')!.split('/').pop()));
   const chip = (text: string) =>
     [...el().querySelectorAll('button')].find((b) => b.textContent?.includes(text));
 
@@ -48,9 +65,9 @@ describe('Segments', () => {
     [...card.querySelectorAll('button')].find((b) => text(b) === label)!.click();
 
   async function open(
-    list: Segment[],
+    list: ListedSegment[],
     url = '/segments',
-    proposals: Segment[] = [],
+    proposals: ListedSegment[] = [],
   ): Promise<void> {
     harness = await RouterTestingHarness.create(url);
     backend.expectOne('/api/garmin/segments').flush(list);
@@ -104,9 +121,111 @@ describe('Segments', () => {
     expect(el().querySelector('a[href="/activities"]')).not.toBeNull();
   });
 
+  it('leaves the proposals off until asked, with how many there are', async () => {
+    await open([RIDE], '/segments', [proposal(), proposal({ id: 21 })]);
+    const toggle = chip('Proposte')!;
+    expect(text(toggle)).toBe('Proposte 2');
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(cards()).toHaveLength(0);
+    expect(drawn.map((d) => d.id)).toEqual([7]);
+
+    toggle.click();
+    await settle(harness.fixture);
+    expect(TestBed.inject(Router).url).toBe('/segments?proposals=1');
+    expect(chip('Proposte')!.getAttribute('aria-pressed')).toBe('true');
+    expect(cards()).toHaveLength(2);
+    expect(drawn.map((d) => [d.id, d.proposed])).toEqual([
+      [7, false],
+      [20, true],
+      [21, true],
+    ]);
+
+    chip('Proposte')!.click();
+    await settle(harness.fixture);
+    expect(TestBed.inject(Router).url).toBe('/segments');
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('points to the proposals when there is nothing else', async () => {
+    await open([], '/segments', [proposal()]);
+    expect(el().textContent).toContain('Non hai ancora segmenti');
+    expect(el().textContent).toContain('Zonedose ti propone 1 tratto');
+    expect(chip('Proposte')).toBeDefined();
+  });
+
+  const DESCENT = segment({ id: 9, average_grade: -5, length_m: 900, passes: 5 });
+  const FLAT = segment({ id: 10, kind: 'flat', average_grade: 0.1, length_m: 6000, passes: 3 });
+
+  it('filters by type, together with the sport, the list, the proposals and the map', async () => {
+    await open([RIDE, HIKE, DESCENT, FLAT], '/segments?proposals=1', [
+      proposal(),
+      proposal({ id: 21, kind: 'flat', average_grade: 0 }),
+    ]);
+    const types = () =>
+      [...el().querySelectorAll('[role=group][aria-label="Tipo"] button')].map(text);
+    expect(types()).toEqual(['Tutti 6', 'Salita 3', 'Discesa 1', 'Pianura 2']);
+    expect(text(rows()[2])).toContain('Discesa');
+
+    chip('Pianura')!.click();
+    await settle(harness.fixture);
+    expect(TestBed.inject(Router).url).toBe('/segments?proposals=1&type=flat');
+    expect(ids()).toEqual([10]);
+    expect(cards()).toHaveLength(1);
+    expect(drawn.map((d) => d.id)).toEqual([10, 21]);
+
+    // No flat hike: the type goes back to all
+    chip('Escursionismo')!.click();
+    await settle(harness.fixture);
+    expect(ids()).toEqual([8]);
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('sorts by passes or length, the other way round at the second press', async () => {
+    await open([RIDE, DESCENT, FLAT]);
+    expect(ids()).toEqual([7, 9, 10]);
+    expect(chip('Più recenti')!.getAttribute('aria-pressed')).toBe('true');
+
+    chip('Passaggi')!.click();
+    await settle(harness.fixture);
+    expect(ids()).toEqual([9, 10, 7]);
+    expect(TestBed.inject(Router).url).toBe('/segments?sort=passes');
+    chip('Passaggi')!.click();
+    await settle(harness.fixture);
+    expect(ids()).toEqual([7, 10, 9]);
+    expect(chip('Passaggi')!.getAttribute('aria-label')).toBe('Passaggi, dal minore');
+
+    chip('Distanza')!.click();
+    await settle(harness.fixture);
+    expect(ids()).toEqual([10, 7, 9]);
+    chip('Più recenti')!.click();
+    await settle(harness.fixture);
+    expect(TestBed.inject(Router).url).toBe('/segments');
+    expect(ids()).toEqual([7, 9, 10]);
+  });
+
+  it('says what a segment picked on the map is, and opens it', async () => {
+    await open([RIDE, HIKE]);
+    const map = el().querySelector('app-segments-map')!;
+    expect([...map.querySelectorAll('[aria-label="Legenda"] li')].map(text)).toEqual([
+      'Ciclismo',
+      'Escursionismo',
+    ]);
+    pick(7);
+    await settle(harness.fixture);
+    const link = map.querySelector('a[href="/segments/7"]')!;
+    expect(text(link)).toContain('Synthetic climb');
+    expect(text(map)).toContain('3,2 km');
+    expect(text(map)).toContain('Salita');
+
+    // Filtered out of the map: no longer described
+    chip('Escursionismo')!.click();
+    await settle(harness.fixture);
+    expect(map.querySelector('a')).toBeNull();
+  });
+
   it('shows the proposals above the segments', async () => {
     const flat = proposal({ id: 21, kind: 'flat', length_m: 4000, average_grade: 0.2, gain_m: 8 });
-    await open([RIDE], '/segments', [proposal(), flat]);
+    await open([RIDE], '/segments?proposals=1', [proposal(), flat]);
     const [climb, plain] = [...el().querySelectorAll('section li')].map(text);
     expect(climb).toContain('Salita di 3,2 km');
     expect(climb).toContain('6,1%');
@@ -122,7 +241,7 @@ describe('Segments', () => {
   });
 
   it('turns a proposal into a segment with the name typed', async () => {
-    await open([RIDE], '/segments', [proposal(), proposal({ id: 21 })]);
+    await open([RIDE], '/segments?proposals=1', [proposal(), proposal({ id: 21 })]);
     const typing = cards()[1].querySelector('input')!;
     typing.value = 'Half typed';
     typing.dispatchEvent(new Event('input'));
@@ -141,12 +260,13 @@ describe('Segments', () => {
     expect(cards()).toHaveLength(2);
     expect(cards()[0].querySelector('input')?.value).toBe('Half typed');
     expect(text(el().querySelector('[role=status]'))).toContain('Synthetic pass');
-    expect(el().querySelectorAll('a[href="/segments/20"]')).toHaveLength(2);
+    expect(ids()).toContain(20);
+    expect(drawn.find((d) => d.id === 20)?.proposed).toBe(false);
     expect(document.activeElement?.textContent).toContain('Proposti');
   });
 
   it('dismisses a proposal', async () => {
-    await open([], '/segments', [proposal()]);
+    await open([], '/segments?proposals=1', [proposal()]);
     expect(el().textContent).not.toContain('Non hai ancora segmenti');
     press(cards()[0], 'Non mi interessa');
     const request = backend.expectOne('/api/garmin/segments/20');
@@ -160,7 +280,7 @@ describe('Segments', () => {
   });
 
   it('keeps a proposal whose answer failed', async () => {
-    await open([], '/segments', [proposal()]);
+    await open([], '/segments?proposals=1', [proposal()]);
     press(cards()[0], 'Crea segmento');
     backend
       .expectOne('/api/garmin/segments/20')

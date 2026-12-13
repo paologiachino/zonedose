@@ -14,6 +14,7 @@ import {
 // Types only: MapLibre itself is loaded on demand
 import type { GeoJSONSource } from 'maplibre-gl';
 
+import { baseSource, loadMapLibre } from '../../shared/map/maplibre';
 import type { TrackRange } from './elevation';
 
 /** A flat map, or the track on the terrain with the camera tilted. */
@@ -32,11 +33,6 @@ export interface TrackMapHandle {
 }
 
 // Map tiles. Each tile server sees which area is displayed.
-// OpenStreetMap's raster tiles: free for light use, with the attribution shown.
-const BASE_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const BASE_MAX_ZOOM = 19;
-const BASE_ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 // AWS Open Data Terrain Tiles (Terrarium encoding): free, no key. Fetched only
 // once the 3D view is asked for.
 const TERRAIN_TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
@@ -45,23 +41,6 @@ const TERRAIN_ATTRIBUTION =
   'Terrain: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen and its sources</a>';
 /** How far the camera tilts in 3D, in degrees. */
 const TERRAIN_PITCH = 60;
-
-/**
- * MapLibre runs a web worker from its own file, which it looks for next to its
- * module: once bundled it is not there. Its code comes into the map's lazy chunk
- * as text and runs from a Blob, which needs no server MIME type for .mjs files
- * and changes with the bundle's hash, so no stale worker survives an upgrade.
- */
-let workerUrl: string | undefined;
-async function maplibreWorkerUrl(): Promise<string> {
-  if (!workerUrl) {
-    const { default: source } = await import('maplibre-gl/dist/maplibre-gl-worker.mjs', {
-      with: { loader: 'text' },
-    });
-    workerUrl = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
-  }
-  return workerUrl;
-}
 
 const ROUTE_COLOR = '#4f46e5';
 const START_COLOR = '#16a34a';
@@ -105,9 +84,7 @@ export class TrackMapRenderer {
     element: HTMLElement,
     coordinates: readonly [number, number][],
   ): Promise<TrackMapHandle | null> {
-    // MapLibre is loaded only when a map is shown, so other pages stay light
-    const [maplibre, worker] = await Promise.all([import('maplibre-gl'), maplibreWorkerUrl()]);
-    maplibre.setWorkerUrl(worker);
+    const maplibre = await loadMapLibre();
     const view = trackView(coordinates);
     const ends = {
       type: 'FeatureCollection' as const,
@@ -133,13 +110,7 @@ export class TrackMapRenderer {
         style: {
           version: 8,
           sources: {
-            base: {
-              type: 'raster',
-              tiles: [BASE_TILES],
-              tileSize: 256,
-              maxzoom: BASE_MAX_ZOOM,
-              attribution: BASE_ATTRIBUTION,
-            },
+            base: baseSource(),
             route: {
               type: 'geojson',
               data: {

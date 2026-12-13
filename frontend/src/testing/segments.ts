@@ -1,12 +1,12 @@
 import type {
   ActivitySegment,
-  Segment,
+  ListedSegment,
   SegmentDetail,
   SegmentPass,
 } from '../app/features/segments/segments.service';
 
 /** Synthetic segments for the tests: a climb of 3.2 km at 6.1%. */
-export function segment(changes: Partial<Segment> = {}): Segment {
+export function segment(changes: Partial<ListedSegment> = {}): ListedSegment {
   return {
     id: 7,
     sport: 'cycling',
@@ -22,12 +22,16 @@ export function segment(changes: Partial<Segment> = {}): Segment {
     passes: 2,
     best_s: 702,
     last_pass_at: '2026-10-03T08:00:00Z',
+    coordinates: [
+      [7.68, 45.07],
+      [7.7, 45.09],
+    ],
     ...changes,
   };
 }
 
 /** The same climb as the hourly task proposes it: without a name. */
-export function proposal(changes: Partial<Segment> = {}): Segment {
+export function proposal(changes: Partial<ListedSegment> = {}): ListedSegment {
   return segment({ id: 20, kind: 'climb', status: 'proposed', name: '', passes: 7, ...changes });
 }
 

@@ -26,6 +26,12 @@ export interface Segment {
   last_pass_at: string | null;
 }
 
+/** A segment as the two lists give it: with its line, simplified for a map of them all. */
+export interface ListedSegment extends Segment {
+  /** [longitude, latitude], only the points that bend the line. */
+  coordinates: [number, number][];
+}
+
 /** A pass in the ranking of a segment. */
 export interface SegmentPass {
   activity_id: number;
@@ -94,13 +100,13 @@ export class SegmentsService {
   private readonly http = inject(HttpClient);
 
   /** The confirmed ones, newest first. */
-  list(): Promise<Segment[]> {
-    return firstValueFrom(this.http.get<Segment[]>(BASE));
+  list(): Promise<ListedSegment[]> {
+    return firstValueFrom(this.http.get<ListedSegment[]>(BASE));
   }
 
   /** Stretches worth a segment, the most covered first, a few at a time. */
-  proposals(): Promise<Segment[]> {
-    return firstValueFrom(this.http.get<Segment[]>(`${BASE}?status=proposed`));
+  proposals(): Promise<ListedSegment[]> {
+    return firstValueFrom(this.http.get<ListedSegment[]>(`${BASE}?status=proposed`));
   }
 
   confirm(id: number, name: string): Promise<Segment> {
