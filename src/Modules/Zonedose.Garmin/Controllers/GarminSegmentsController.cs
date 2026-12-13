@@ -18,7 +18,7 @@ namespace Zonedose.Garmin.Controllers;
 /// <item>GET    /api/garmin/segments?status=&amp;sport=: the confirmed segments,
 /// newest first, or with <c>status=proposed</c> the stretches proposed as
 /// segments, at most <see cref="MaxProposals"/>, the most covered first; each with
-/// how many passes it has and the best time. <c>sport</c> is one of
+/// how many passes it has, the best time and a simplified line for the map. <c>sport</c> is one of
 /// <see cref="SegmentSports.All"/>.</item>
 /// <item>POST   /api/garmin/segments: {"activity_id", "from", "to", "name"}: a
 /// segment from the stretch between two points of an activity's track, with the
@@ -61,8 +61,8 @@ public sealed class GarminSegmentsController(
         }
         return status switch
         {
-            null or GarminSegmentStore.Confirmed => Ok((await segments.ListAsync(user!.UserId, sport, ct)).Select(ToOut)),
-            GarminSegmentStore.Proposed => Ok((await segments.ProposalsAsync(user!.UserId, sport, MaxProposals, ct)).Select(ToOut)),
+            null or GarminSegmentStore.Confirmed => Ok(await WithLinesAsync(user!.UserId, await segments.ListAsync(user.UserId, sport, ct), ct)),
+            GarminSegmentStore.Proposed => Ok(await WithLinesAsync(user!.UserId, await segments.ProposalsAsync(user.UserId, sport, MaxProposals, ct), ct)),
             _ => Invalid("status must be confirmed or proposed"),
         };
     }
@@ -230,6 +230,15 @@ public sealed class GarminSegmentsController(
                 r.Pass.DistanceMeters, r.Pass.AverageSpeedMps, r.Pass.AveragePowerWatts, r.Rank, r.BehindSeconds))]);
     }
 
+    private async Task<IEnumerable<GarminListedSegmentOut>> WithLinesAsync(string userId, IReadOnlyList<StoredSegment> list, CancellationToken ct)
+    {
+        var lines = await segments.OutlinesAsync(userId, [.. list.Select(s => s.Id)], ct);
+        return list
+            // A segment deleted between the two queries is left out
+            .Where(s => lines.ContainsKey(s.Id))
+            .Select(s => new GarminListedSegmentOut(ToOut(s), lines[s.Id]));
+    }
+
     private static GarminSegmentOut ToOut(StoredSegment s) => new(
         s.Id, s.Sport, s.Kind, s.Status, s.Name, s.LengthMeters, s.GainMeters, s.LossMeters, s.AverageGrade,
         s.Complete, s.CreatedAt, s.Passes, s.BestSeconds, s.LastPassAt);
@@ -252,7 +261,7 @@ public sealed record GarminSegmentChangeIn(
 /// seconds. A proposal has an empty <c>name</c>. <c>complete</c> is false while some past activity has not been
 /// compared with it yet.
 /// </summary>
-public sealed record GarminSegmentOut(
+public record GarminSegmentOut(
     [property: JsonPropertyName("id")] long Id,
     [property: JsonPropertyName("sport")] string Sport,
     [property: JsonPropertyName("kind")] string Kind,
@@ -267,6 +276,14 @@ public sealed record GarminSegmentOut(
     [property: JsonPropertyName("passes")] int Passes,
     [property: JsonPropertyName("best_s")] double? BestSeconds,
     [property: JsonPropertyName("last_pass_at")] DateTimeOffset? LastPassAt);
+
+/// <summary>A segment of the list: <c>coordinates</c> is its line as [longitude, latitude], with only the points that bend it.</summary>
+public sealed record GarminListedSegmentOut : GarminSegmentOut
+{
+    public GarminListedSegmentOut(GarminSegmentOut segment, double[][] coordinates) : base(segment) => Coordinates = coordinates;
+
+    [JsonPropertyName("coordinates")] public double[][] Coordinates { get; }
+}
 
 /// <summary>
 /// The list's fields, the line (<c>coordinates</c> as [longitude, latitude], with

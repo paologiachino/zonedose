@@ -121,6 +121,29 @@ public sealed class GarminSegmentStore : IAsyncDisposable
             return await ReadAllAsync(cmd, ReadSegment, ct);
         }, ct);
 
+    /// <summary>
+    /// The lines of some segments as they are drawn on a map of them all, as
+    /// [longitude, latitude]: without the points closer than some 5 m to the
+    /// line drawn without them, which are most of a recording.
+    /// </summary>
+    public Task<IReadOnlyDictionary<long, double[][]>> OutlinesAsync(string userId, IReadOnlyCollection<long> ids, CancellationToken ct) =>
+        AsUserAsync(userId, async (conn, tx) =>
+        {
+            await using var cmd = new NpgsqlCommand($"""
+                SELECT s.segment_id,
+                    ARRAY(SELECT round(ST_X(d.geom)::numeric, 5)::float8 FROM ST_DumpPoints(o.line) d ORDER BY d.path),
+                    ARRAY(SELECT round(ST_Y(d.geom)::numeric, 5)::float8 FROM ST_DumpPoints(o.line) d ORDER BY d.path)
+                FROM {_segments} s CROSS JOIN LATERAL (SELECT ST_Simplify(s.line, 0.00005, true) AS line) o
+                WHERE s.user_id = $1 AND s.segment_id = ANY($2)
+                """, conn, tx);
+            cmd.Parameters.AddWithValue(userId);
+            cmd.Parameters.AddWithValue(ids.ToArray());
+            var lines = await ReadAllAsync(cmd, r => (
+                Id: r.GetInt64(0),
+                Line: r.GetFieldValue<double[]>(1).Zip(r.GetFieldValue<double[]>(2), (lon, lat) => new[] { lon, lat }).ToArray()), ct);
+            return (IReadOnlyDictionary<long, double[][]>)lines.ToDictionary(l => l.Id, l => l.Line);
+        }, ct);
+
     /// <summary>A segment, confirmed or proposed, with its line; null if the user has no such segment.</summary>
     public Task<(StoredSegment Segment, SegmentLine Line)?> GetAsync(string userId, long id, CancellationToken ct) =>
         AsUserAsync(userId, async (conn, tx) =>

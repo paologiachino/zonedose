@@ -22,6 +22,8 @@ docs: |-
   `length_m`, `gain_m`, `loss_m`, `average_grade` (percent), `passes` (how many),
   `best_s` and `last_pass_at`. `complete` is false while some past activity has
   not been compared with the segment yet: the hourly task does it.
+  `coordinates` is the line as [longitude, latitude], with only the points that
+  bend it; Get segment has them all.
 
   Optional `?sport=`: `cycling`, `cross_country_skiing` or `hiking`.
 
