@@ -13,6 +13,8 @@ export class FakeChartRenderer {
   readonly charts: { group?: string; options: ChartOption[] }[] = [];
   /** Every action dispatched to a chart. */
   readonly actions: Record<string, unknown>[] = [];
+  /** Where the pointer was put on any chart, in x values; null when taken away. */
+  readonly pointers: (number | null)[] = [];
   /** Charts rendered and not yet disposed. */
   live = 0;
 
@@ -32,6 +34,7 @@ export class FakeChartRenderer {
       on: (event, handler) =>
         this.handlers.set(event, [...(this.handlers.get(event) ?? []), handler]),
       dispatchAction: (action) => this.actions.push(action),
+      pointer: (x) => this.pointers.push(x),
       dispose: () => {
         this.live--;
         this.handlers.clear();

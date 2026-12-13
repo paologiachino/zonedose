@@ -32,6 +32,7 @@ const TRACK: GarminTrack = (() => {
     [track]="track"
     [selectable]="selectable()"
     [selected]="selected()"
+    [pointer]="pointer()"
     (selection)="selections.push($event)"
     (hover)="hovers.push($event)"
   />`,
@@ -40,6 +41,7 @@ class Host {
   readonly track = TRACK;
   readonly selectable = signal(true);
   readonly selected = signal<TrackRange | null | undefined>(undefined);
+  readonly pointer = signal<number | null>(null);
   readonly selections: (TrackRange | null)[] = [];
   readonly hovers: (number | null)[] = [];
 }
@@ -74,6 +76,18 @@ describe('ElevationProfileView', () => {
     await fixture.whenStable();
     return { fixture, host: fixture.componentInstance, el: fixture.nativeElement as HTMLElement };
   }
+
+  it('points at a point of the track chosen elsewhere', async () => {
+    stubPointer(false);
+    const { fixture, host } = await render();
+    expect(fake.pointers).toEqual([]);
+    host.pointer.set(250);
+    await fixture.whenStable();
+    expect(fake.pointers).toEqual([2.5]);
+    host.pointer.set(null);
+    await fixture.whenStable();
+    expect(fake.pointers).toEqual([2.5, null]);
+  });
 
   it('describes the profile for screen readers', async () => {
     stubPointer(false);

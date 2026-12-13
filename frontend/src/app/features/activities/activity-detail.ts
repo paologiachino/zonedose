@@ -29,10 +29,10 @@ import { ActivitySegments } from '../segments/activity-segments';
 import { SegmentForm } from '../segments/segment-form';
 import { segmentSport } from '../segments/segments.format';
 import { ComparePicker } from './compare-picker';
-import { LineChart } from './line-chart';
 import { PowerCurve } from './power-curve';
 import { ElevationProfileView } from './elevation-profile';
 import { TrackRange } from './elevation';
+import { TrackCharts } from './track-charts';
 import { TrackMap } from './track-map';
 import { TrainingEffectCard } from './training-effect-card';
 import { VisibilitySwitch } from './visibility-switch';
@@ -60,10 +60,10 @@ function present(figures: Figure[]): Figure[] {
     ComparePicker,
     DatePipe,
     ElevationProfileView,
-    LineChart,
     PageHeader,
     PowerCurve,
     SegmentForm,
+    TrackCharts,
     TrackMap,
     TrainingEffectCard,
     VisibilitySwitch,
@@ -84,6 +84,12 @@ export class ActivityDetail {
   /** The stretch selected on the elevation profile and the point under the pointer, for the map. */
   protected readonly selection = signal<TrackRange | null>(null);
   protected readonly hover = signal<number | null>(null);
+  /**
+   * The point of the track under the pointer on the map, for the charts. Apart
+   * from `hover`: the charts answer with the nearest of the points they draw,
+   * which would pull the mark on the map away from the pointer.
+   */
+  protected readonly mapHover = signal<number | null>(null);
   /** The charts along the track move their pointers together. */
   protected readonly group = computed(() => `activity-${this.id()}`);
 
@@ -202,6 +208,11 @@ export class ActivityDetail {
   protected readonly powerZones = computed(() => zones(this.detail()?.power_zones_s ?? null));
   protected readonly powerCurve = computed(() => this.detail()?.power.curve ?? []);
 
+  /** The profile passes the pointer of the map on to the other charts; without it, the first of them does. */
+  protected readonly hasProfile = computed(
+    () => this.track()?.altitude_m.some((a) => a !== null) ?? false,
+  );
+
   protected readonly charts = computed(() => {
     const track = this.track();
     if (!track) {
@@ -222,6 +233,13 @@ export class ActivityDetail {
     effect(() => void this.load(Number(this.id())));
   }
 
+  protected hoverMap(index: number | null): void {
+    this.mapHover.set(index);
+    if (index === null) {
+      this.hover.set(null);
+    }
+  }
+
   private readonly segments = viewChild(ActivitySegments);
 
   /** A new segment has a pass in this activity. */
@@ -235,7 +253,7 @@ export class ActivityDetail {
     this.detail.set(null);
     this.track.set(null);
     this.selection.set(null);
-    this.hover.set(null);
+    this.hoverMap(null);
     try {
       if (Number.isSafeInteger(id)) {
         const [detail, track] = await Promise.all([this.api.activity(id), this.api.track(id)]);

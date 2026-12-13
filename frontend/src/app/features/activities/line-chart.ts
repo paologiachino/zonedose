@@ -30,7 +30,8 @@ const SECOND_COLOUR = '#f97316';
         [option]="option()"
         [label]="ariaLabel()"
         [group]="group()"
-        height="10rem"
+        [height]="height()"
+        [pointer]="pointerX()"
         [events]="['updateAxisPointer', 'globalout']"
         (chartEvent)="onChartEvent($event)"
       />
@@ -51,6 +52,9 @@ export class LineChart {
   readonly selection = input<TrackRange | null>(null);
   /** The x scale shared with the other charts of the page. */
   readonly xRange = input<{ min: number; max: number } | null>(null);
+  readonly height = input('10rem');
+  /** A point of the track pointed at elsewhere, as a full-track index. */
+  readonly pointer = input<number | null>(null);
   /** The full-track index under the pointer, or null when it leaves; once per point. */
   readonly hover = output<number | null>();
 
@@ -81,6 +85,14 @@ export class LineChart {
       selection: indexes ? selectionOnAxis(indexes, this.axis(), this.selection()) : null,
       xRange: this.xRange(),
     });
+  });
+
+  protected readonly pointerX = computed(() => {
+    const index = this.pointer();
+    const indexes = this.indexes();
+    return index === null || !indexes?.length
+      ? null
+      : this.axis().values[nearestIndex(indexes, index)];
   });
 
   private lastHover: number | null = null;
