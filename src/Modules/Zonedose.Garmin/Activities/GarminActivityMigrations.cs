@@ -219,4 +219,22 @@ public sealed class GarminActivityMigrations(ShellSettings shellSettings) : Data
         await cmd.ExecuteNonQueryAsync();
         return 5;
     }
+
+    /// <summary>
+    /// Proposals: <c>proposal_rules</c> is the version of the thresholds a segment
+    /// was proposed with (null: made by hand), <c>proposals_seen</c> what each
+    /// activity was last looked at with to find proposals (thresholds, track,
+    /// type). When that is no longer the current one, the hourly task looks again.
+    /// </summary>
+    public async Task<int> UpdateFrom5Async()
+    {
+        await using var conn = new NpgsqlConnection(shellSettings["ConnectionString"]);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand($"""
+            ALTER TABLE {GarminSegmentTable.Name(shellSettings)} ADD COLUMN proposal_rules integer;
+            ALTER TABLE {GarminActivityTable.Name(shellSettings)} ADD COLUMN proposals_seen text;
+            """, conn);
+        await cmd.ExecuteNonQueryAsync();
+        return 6;
+    }
 }

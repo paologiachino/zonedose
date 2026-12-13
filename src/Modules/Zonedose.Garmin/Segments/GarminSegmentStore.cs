@@ -42,6 +42,10 @@ public sealed record RankedPass(
 /// </summary>
 public sealed class GarminSegmentStore : IAsyncDisposable
 {
+    public const string Proposed = "proposed";
+    public const string Confirmed = "confirmed";
+    public const string Dismissed = "dismissed";
+
     private readonly NpgsqlDataSource _dataSource;
     private readonly string _segments;
     private readonly string _passes;
@@ -63,11 +67,11 @@ public sealed class GarminSegmentStore : IAsyncDisposable
         {
             await using var cmd = new NpgsqlCommand($"""
                 INSERT INTO {_segments} (user_id, sport, kind, name, status, line, altitudes_m, distances_m,
-                    length_m, gain_m, loss_m, average_grade, created_at)
+                    length_m, gain_m, loss_m, average_grade, created_at, proposal_rules)
                 VALUES ($1, $2, $3, $4, $5,
                     ST_SetSRID(ST_MakeLine(ARRAY(
                         SELECT ST_MakePoint(p.lon, p.lat) FROM unnest($6::float8[], $7::float8[]) WITH ORDINALITY AS p(lon, lat, i) ORDER BY p.i)), 4326),
-                    $8, $9, $10, $11, $12, $13, $14)
+                    $8, $9, $10, $11, $12, $13, $14, $15)
                 RETURNING segment_id
                 """, conn, tx);
             cmd.Parameters.AddWithValue(userId);
@@ -84,28 +88,46 @@ public sealed class GarminSegmentStore : IAsyncDisposable
             AddNumber(cmd, segment.LossMeters);
             AddNumber(cmd, segment.AverageGrade);
             cmd.Parameters.AddWithValue(now);
+            cmd.Parameters.Add(new NpgsqlParameter
+            {
+                NpgsqlDbType = NpgsqlDbType.Integer,
+                Value = segment.Status == Proposed ? SegmentSports.ProposalRulesVersion : DBNull.Value,
+            });
             return (long)(await cmd.ExecuteScalarAsync(ct))!;
         }, ct);
 
-    /// <summary>The user's segments, of one sport if given, newest first.</summary>
+    /// <summary>The user's confirmed segments, of one sport if given, newest first.</summary>
     public Task<IReadOnlyList<StoredSegment>> ListAsync(string userId, string? sport, CancellationToken ct) =>
+        ListAsync(userId, sport, "s.status = 'confirmed'", "s.created_at DESC, s.segment_id DESC", null, ct);
+
+    /// <summary>
+    /// The proposals waiting for an answer, the most covered first. One left with
+    /// fewer than two passes, its activities deleted since, is not shown.
+    /// </summary>
+    public Task<IReadOnlyList<StoredSegment>> ProposalsAsync(string userId, string? sport, int max, CancellationToken ct) =>
+        ListAsync(userId, sport, "s.status = 'proposed' AND p.passes >= 2", "p.passes DESC, s.length_m DESC, s.segment_id", max, ct);
+
+    private Task<IReadOnlyList<StoredSegment>> ListAsync(
+        string userId, string? sport, string condition, string order, int? max, CancellationToken ct) =>
         AsUserAsync(userId, async (conn, tx) =>
         {
             await using var cmd = new NpgsqlCommand($"""
-                SELECT {Summary} {Source} WHERE s.user_id = $1 AND ($2::text IS NULL OR s.sport = $2)
-                ORDER BY s.created_at DESC, s.segment_id DESC
+                SELECT {Summary} {Source} WHERE s.user_id = $1 AND ($2::text IS NULL OR s.sport = $2) AND {condition}
+                ORDER BY {order} LIMIT $3
                 """, conn, tx);
             cmd.Parameters.AddWithValue(userId);
             cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = (object?)sport ?? DBNull.Value });
+            cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = (object?)max ?? DBNull.Value });
             return await ReadAllAsync(cmd, ReadSegment, ct);
         }, ct);
 
+    /// <summary>A segment, confirmed or proposed, with its line; null if the user has no such segment.</summary>
     public Task<(StoredSegment Segment, SegmentLine Line)?> GetAsync(string userId, long id, CancellationToken ct) =>
         AsUserAsync(userId, async (conn, tx) =>
         {
             await using var cmd = new NpgsqlCommand($"""
                 SELECT {Summary}, {Line} {Source}
-                WHERE s.user_id = $1 AND s.segment_id = $2
+                WHERE s.user_id = $1 AND s.segment_id = $2 AND s.status <> 'dismissed'
                 """, conn, tx);
             cmd.Parameters.AddWithValue(userId);
             cmd.Parameters.AddWithValue(id);
@@ -113,25 +135,134 @@ public sealed class GarminSegmentStore : IAsyncDisposable
             return await r.ReadAsync(ct) ? ((StoredSegment, SegmentLine)?)(ReadSegment(r), ReadLine(r, 14)) : null;
         }, ct);
 
-    /// <summary>False if the user has no such segment.</summary>
-    public Task<bool> RenameAsync(string userId, long id, string name, CancellationToken ct) =>
+    /// <summary>Renames a segment, confirms it, or both (null: as it is). False if the user has no such segment.</summary>
+    public Task<bool> UpdateAsync(string userId, long id, string? name, bool confirm, CancellationToken ct) =>
         AsUserAsync(userId, async (conn, tx) =>
         {
-            await using var cmd = new NpgsqlCommand($"UPDATE {_segments} SET name = $3 WHERE user_id = $1 AND segment_id = $2", conn, tx);
+            await using var cmd = new NpgsqlCommand($"""
+                UPDATE {_segments} SET name = coalesce($3, name), status = CASE WHEN $4 THEN 'confirmed' ELSE status END
+                WHERE user_id = $1 AND segment_id = $2 AND status <> 'dismissed'
+                """, conn, tx);
             cmd.Parameters.AddWithValue(userId);
             cmd.Parameters.AddWithValue(id);
-            cmd.Parameters.AddWithValue(name);
+            cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = (object?)name ?? DBNull.Value });
+            cmd.Parameters.AddWithValue(confirm);
             return await cmd.ExecuteNonQueryAsync(ct) == 1;
         }, ct);
 
-    /// <summary>Deletes a segment and its passes; false if the user has no such segment.</summary>
-    public Task<bool> DeleteAsync(string userId, long id, CancellationToken ct) =>
+    /// <summary>
+    /// Removes a segment and its passes; false if the user has no such segment.
+    /// One that was proposed stays as dismissed, whatever happened to it since, so
+    /// the same stretch is not proposed again.
+    /// </summary>
+    public Task<bool> RemoveAsync(string userId, long id, CancellationToken ct) =>
         AsUserAsync(userId, async (conn, tx) =>
         {
-            await using var cmd = new NpgsqlCommand($"DELETE FROM {_segments} WHERE user_id = $1 AND segment_id = $2", conn, tx);
+            await using var dismiss = new NpgsqlCommand($"""
+                UPDATE {_segments} SET status = 'dismissed'
+                WHERE user_id = $1 AND segment_id = $2 AND status <> 'dismissed' AND proposal_rules IS NOT NULL
+                """, conn, tx);
+            dismiss.Parameters.AddWithValue(userId);
+            dismiss.Parameters.AddWithValue(id);
+            var dismissed = await dismiss.ExecuteNonQueryAsync(ct) == 1;
+            await using var delete = new NpgsqlCommand(dismissed
+                ? $"DELETE FROM {_passes} WHERE user_id = $1 AND segment_id = $2"
+                : $"DELETE FROM {_segments} WHERE user_id = $1 AND segment_id = $2 AND status <> 'dismissed'", conn, tx);
+            delete.Parameters.AddWithValue(userId);
+            delete.Parameters.AddWithValue(id);
+            return await delete.ExecuteNonQueryAsync(ct) > 0 || dismissed;
+        }, ct);
+
+    /// <summary>Deletes proposals nobody answered, without remembering them.</summary>
+    public Task DeleteProposalsAsync(string userId, IReadOnlyCollection<long> ids, CancellationToken ct) =>
+        DeleteProposalsAsync(userId, "segment_id = ANY($2)", ids.ToArray(), ct);
+
+    /// <summary>The same for those found with other thresholds than the current ones.</summary>
+    public Task DeleteOutdatedProposalsAsync(string userId, CancellationToken ct) =>
+        DeleteProposalsAsync(userId, "proposal_rules <> $2", SegmentSports.ProposalRulesVersion, ct);
+
+    private Task DeleteProposalsAsync<T>(string userId, string condition, T parameter, CancellationToken ct) =>
+        AsUserAsync(userId, async (conn, tx) =>
+        {
+            await using var cmd = new NpgsqlCommand($"DELETE FROM {_segments} WHERE user_id = $1 AND status = 'proposed' AND {condition}", conn, tx);
             cmd.Parameters.AddWithValue(userId);
-            cmd.Parameters.AddWithValue(id);
-            return await cmd.ExecuteNonQueryAsync(ct) == 1;
+            cmd.Parameters.AddWithValue(parameter!);
+            return await cmd.ExecuteNonQueryAsync(ct);
+        }, ct);
+
+    /// <summary>Every segment of a sport with its status, dismissed ones included: what a new proposal must differ from.</summary>
+    public Task<IReadOnlyList<(string Status, SegmentShape Shape)>> KnownAsync(string userId, string sport, CancellationToken ct) =>
+        AsUserAsync(userId, async (conn, tx) =>
+        {
+            await using var cmd = new NpgsqlCommand(
+                $"SELECT s.segment_id, s.status, {Line} FROM {_segments} s WHERE s.user_id = $1 AND s.sport = $2 ORDER BY s.segment_id", conn, tx);
+            cmd.Parameters.AddWithValue(userId);
+            cmd.Parameters.AddWithValue(sport);
+            return await ReadAllAsync(cmd, r => (r.GetString(1), new SegmentShape(r.GetInt64(0), sport, ReadLine(r, 2))), ct);
+        }, ct);
+
+    /// <summary>
+    /// Activities of the given types never looked at to find proposals, or whose
+    /// track, type or thresholds have changed since; newest first.
+    /// </summary>
+    public Task<IReadOnlyList<long>> UnseenAsync(string userId, string[] types, int max, CancellationToken ct) =>
+        AsUserAsync(userId, async (conn, tx) =>
+        {
+            await using var cmd = new NpgsqlCommand($"""
+                SELECT a.activity_id
+                FROM {_activities} a JOIN {_tracks} t ON t.user_id = a.user_id AND t.activity_id = a.activity_id
+                WHERE a.user_id = $1 AND a.track_status = 'stored' AND a.type_key = ANY($3)
+                  AND a.proposals_seen IS DISTINCT FROM {Seen}
+                ORDER BY a.start_time DESC, a.activity_id DESC LIMIT $4
+                """, conn, tx);
+            cmd.Parameters.AddWithValue(userId);
+            cmd.Parameters.AddWithValue(SegmentSports.ProposalRulesVersion);
+            cmd.Parameters.AddWithValue(types);
+            cmd.Parameters.AddWithValue(max);
+            return await ReadAllAsync(cmd, r => r.GetInt64(0), ct);
+        }, ct);
+
+    /// <summary>Records that an activity was looked at, unless its track was replaced meanwhile.</summary>
+    public Task SetSeenAsync(string userId, long activityId, DateTimeOffset trackStoredAt, CancellationToken ct) =>
+        AsUserAsync(userId, async (conn, tx) =>
+        {
+            await using var cmd = new NpgsqlCommand($"""
+                UPDATE {_activities} a SET proposals_seen = {Seen} FROM {_tracks} t
+                WHERE a.user_id = $1 AND a.activity_id = $3 AND t.user_id = a.user_id AND t.activity_id = a.activity_id AND t.created_at = $4
+                """, conn, tx);
+            cmd.Parameters.AddWithValue(userId);
+            cmd.Parameters.AddWithValue(SegmentSports.ProposalRulesVersion);
+            cmd.Parameters.AddWithValue(activityId);
+            cmd.Parameters.AddWithValue(trackStoredAt);
+            return await cmd.ExecuteNonQueryAsync(ct);
+        }, ct);
+
+    /// <summary>What an activity is looked at with; $2 is the version of the thresholds.</summary>
+    private const string Seen = "concat_ws(' ', $2::int, extract(epoch FROM t.created_at), a.type_key)";
+
+    /// <summary>
+    /// Where the latest activities of the given types went: only the positions,
+    /// without the points that change the line by less than about 2 m.
+    /// </summary>
+    public Task<IReadOnlyList<(long ActivityId, double[] Longitudes, double[] Latitudes)>> RoutesAsync(
+        string userId, string[] types, int max, CancellationToken ct) =>
+        AsUserAsync(userId, async (conn, tx) =>
+        {
+            await using var cmd = new NpgsqlCommand($"""
+                SELECT r.activity_id,
+                       ARRAY(SELECT ST_X(d.geom) FROM ST_DumpPoints(r.line) d ORDER BY d.path),
+                       ARRAY(SELECT ST_Y(d.geom) FROM ST_DumpPoints(r.line) d ORDER BY d.path)
+                FROM (
+                    SELECT a.activity_id, ST_Simplify(ST_Force2D(t.track), 0.00002, true) AS line
+                    FROM {_activities} a JOIN {_tracks} t ON t.user_id = a.user_id AND t.activity_id = a.activity_id
+                    WHERE a.user_id = $1 AND a.track_status = 'stored' AND a.type_key = ANY($2)
+                    ORDER BY a.start_time DESC, a.activity_id DESC LIMIT $3
+                ) r
+                """, conn, tx);
+            cmd.Parameters.AddWithValue(userId);
+            cmd.Parameters.AddWithValue(types);
+            cmd.Parameters.AddWithValue(max);
+            return await ReadAllAsync(cmd, r => (r.GetInt64(0), r.GetFieldValue<double[]>(1), r.GetFieldValue<double[]>(2)), ct);
         }, ct);
 
     /// <summary>The segments of a sport that count passes: all but the dismissed ones.</summary>
@@ -298,12 +429,12 @@ public sealed class GarminSegmentStore : IAsyncDisposable
         {
             foreach (var pass in found)
             {
-                // From the segments table, so nothing is written for one deleted meanwhile
+                // From the segments table, so nothing is written for one removed meanwhile
                 await using var insert = new NpgsqlCommand($"""
                     INSERT INTO {_passes} (user_id, segment_id, activity_id, number, start_time, seconds, moving_s,
                         distance_m, average_speed_mps, average_power_w)
                     SELECT user_id, segment_id, $3, $4, $5, $6, $7, $8, $9, $10 FROM {_segments}
-                    WHERE user_id = $1 AND segment_id = $2 FOR SHARE
+                    WHERE user_id = $1 AND segment_id = $2 AND status <> 'dismissed' FOR SHARE
                     """, conn, tx);
                 insert.Parameters.AddWithValue(userId);
                 insert.Parameters.AddWithValue(segmentId);
@@ -346,9 +477,9 @@ public sealed class GarminSegmentStore : IAsyncDisposable
     public Task<IReadOnlyList<RankedPass>> RankingAsync(string userId, long segmentId, CancellationToken ct) =>
         RankedAsync(userId, "r.segment_id = $2", "r.place, r.start_time", segmentId, ct);
 
-    /// <summary>The passes of one activity on all its segments, in the order they were covered, each with its place on its segment.</summary>
+    /// <summary>The passes of one activity on all the confirmed segments, in the order they were covered, each with its place on its segment.</summary>
     public Task<IReadOnlyList<RankedPass>> OfActivityAsync(string userId, long activityId, CancellationToken ct) =>
-        RankedAsync(userId, "r.activity_id = $2", "r.start_time, r.segment_id", activityId, ct);
+        RankedAsync(userId, "r.activity_id = $2 AND r.status = 'confirmed'", "r.start_time, r.segment_id", activityId, ct);
 
     private Task<IReadOnlyList<RankedPass>> RankedAsync(string userId, string condition, string order, long id, CancellationToken ct) =>
         AsUserAsync(userId, async (conn, tx) =>
@@ -357,7 +488,7 @@ public sealed class GarminSegmentStore : IAsyncDisposable
                 SELECT r.segment_id, r.activity_id, a.name, a.type_key, r.number, r.start_time, r.seconds, r.moving_s,
                        r.distance_m, r.average_speed_mps, r.average_power_w, r.place, r.places, r.behind
                 FROM (
-                    SELECT p.*,
+                    SELECT p.*, s.status,
                            (rank() OVER (PARTITION BY p.segment_id ORDER BY round(p.seconds)))::int AS place,
                            (count(*) OVER (PARTITION BY p.segment_id))::int AS places,
                            round(p.seconds) - min(round(p.seconds)) OVER (PARTITION BY p.segment_id) AS behind

@@ -1,0 +1,37 @@
+info:
+  name: Answer proposal
+  type: http
+  seq: 22
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/api/garmin/segments/:segment_id"
+  params:
+    - name: segment_id
+      value: "0"
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "status": "confirmed",
+        "name": "My climb"
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: neq
+      value: "500"
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  Answers a proposal (see List proposals). `confirmed` makes it a segment: it needs
+  a `name`, and the answer is the segment as List segments returns it. `dismissed`
+  refuses it for good, with `204`: the same stretch is not proposed again.
+
+  `404` not the user's segment, or a dismissed one; `422` another status, a name
+  missing or over 100 characters, or `dismissed` for a confirmed segment (delete it
+  instead); `401` not signed in, `403` the account is not active.

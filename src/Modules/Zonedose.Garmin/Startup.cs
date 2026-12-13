@@ -29,6 +29,7 @@ public sealed class Startup : StartupBase
         services.AddSingleton<GarminTrackStore>();
         services.AddSingleton<GarminSegmentStore>();
         services.AddSingleton<SegmentExaminer>();
+        services.AddSingleton<SegmentProposer>();
         services.AddDataMigration<GarminDailyMigrations>();
         services.AddSingleton<GarminDailyStore>();
         services.AddSingleton<GarminDailySync>();
