@@ -64,6 +64,9 @@ describe('format', () => {
     expect(activityTypeLabel('running')).toBe('Corsa');
     expect(activityTypeLabel('skate_skiing_ws')).toBe('Sci di fondo, pattinato');
     expect(activityTypeLabel('gravel_cycling')).toBe('Gravel');
+    expect(activityTypeLabel('enduro_mtb')).toBe('Enduro');
+    expect(activityTypeLabel('e_enduro_mtb')).toBe('E-enduro');
+    expect(activityTypeLabel('inline_skating')).toBe('Pattinaggio in linea');
     expect(activityTypeLabel('resort_skiing_snowboarding_ws')).toBe('Sci alpino e snowboard');
     expect(activityTypeLabel(null)).toBe('Attività');
   });

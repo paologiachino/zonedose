@@ -60,6 +60,7 @@
               [value]="num(s.hrv.lastNight?.value)"
               [unit]="s.hrv.lastNight ? 'ms' : null"
               [detail]="hrvDetail()"
+              [link]="dayPage('hrv', s.hrv.lastNight)"
             >
               @if (hrvBadge(); as badge) {
                 <span badge class="rounded-full px-2 py-0.5 font-medium {{ badge.classes }}">{{
@@ -74,6 +75,7 @@
               [value]="num(s.sleep.score?.value)"
               [unit]="s.sleep.score ? '/100' : null"
               [detail]="sleepDetail()"
+              [link]="dayPage('sleep', s.sleep.score)"
             >
               @if (sleepBadge(); as badge) {
                 <span badge class="rounded-full bg-navy/10 px-2 py-0.5 font-medium text-navy">{{
@@ -94,6 +96,7 @@
               [value]="num(s.bodyBattery.high?.value)"
               [unit]="s.bodyBattery.high ? 'massimo' : null"
               [detail]="batteryDetail()"
+              [link]="dayPage('body-battery', s.bodyBattery.high)"
             >
               @if (s.bodyBattery.charged !== null) {
                 <span badge class="font-medium text-navy">+{{ s.bodyBattery.charged }} notte</span>
@@ -106,6 +109,7 @@
               [value]="num(s.restingHr.value?.value)"
               [unit]="s.restingHr.value ? 'bpm' : null"
               [detail]="restingDetail()"
+              [link]="dayPage('heart-rate', s.restingHr.value)"
             >
               @if (restingDelta(); as delta) {
                 <span badge class="font-medium {{ delta.classes }}">{{ delta.text }}</span>
