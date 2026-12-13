@@ -2,6 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 
 import { PageHeader } from '../../shared/page-header';
+import { PageSection } from '../../shared/page-section';
 import {
   describeGarminError,
   GarminActivityDetail,
@@ -61,6 +62,7 @@ function present(figures: Figure[]): Figure[] {
     DatePipe,
     ElevationProfileView,
     PageHeader,
+    PageSection,
     PowerCurve,
     SegmentForm,
     TrackCharts,

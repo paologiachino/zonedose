@@ -1,5 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 
+import { PageSection } from '../../shared/page-section';
 import { GarminActivityDetail } from '../garmin/garmin.service';
 import { effectColours, formatNumber, trainingEffectLabel } from './format';
 
@@ -10,49 +11,55 @@ import { effectColours, formatNumber, trainingEffectLabel } from './format';
  */
 @Component({
   selector: 'app-training-effect-card',
+  imports: [PageSection],
   template: `
-    <section
-      aria-labelledby="training-title"
-      class="flex flex-col items-center gap-3 rounded-2xl bg-navy p-5 text-center text-white"
-    >
-      <h2 id="training-title" class="text-sm font-semibold tracking-widest uppercase">
-        Effetto allenamento
-      </h2>
-      @if (benefit(); as b) {
-        <p
-          data-test="benefit"
-          class="w-full max-w-sm rounded-md px-3 py-1.5 text-lg font-semibold tracking-wide uppercase"
-          [style.background-color]="b.colours.background"
-          [style.color]="b.colours.text"
-        >
-          <span class="sr-only">Beneficio principale: </span>{{ b.label }}
-        </p>
-      }
-      <dl class="grid w-full max-w-sm grid-cols-2 gap-2">
-        <div>
-          <dt class="text-xs font-semibold tracking-widest uppercase opacity-80">Aerobico</dt>
-          <dd class="text-4xl font-semibold tabular-nums">
-            {{ effect(training().aerobic_effect) }}
-          </dd>
-        </div>
-        <div>
-          <dt class="text-xs font-semibold tracking-widest uppercase opacity-80">Anaerobico</dt>
-          <dd class="text-4xl font-semibold tabular-nums">
-            {{ effect(training().anaerobic_effect) }}
-          </dd>
-        </div>
-      </dl>
-      @if (training().load !== null) {
-        <p class="text-lg font-semibold tracking-wide uppercase">
-          Carico <span class="tabular-nums">{{ number(training().load) }}</span>
-        </p>
-      }
-      @if (training().vo2max !== null) {
-        <p class="border-t border-white/20 pt-2 text-xs tracking-widest uppercase opacity-80">
-          VO2 max <span class="tabular-nums">{{ number(training().vo2max) }}</span>
-        </p>
-      }
-    </section>
+    <div class="rounded-2xl bg-navy p-5 text-white">
+      <app-page-section
+        key="training"
+        heading="Effetto allenamento"
+        headingClass="text-sm font-semibold tracking-widest uppercase"
+        ><ng-template
+          ><div class="flex flex-col items-center gap-3 text-center">
+            @if (benefit(); as b) {
+              <p
+                data-test="benefit"
+                class="w-full max-w-sm rounded-md px-3 py-1.5 text-lg font-semibold tracking-wide uppercase"
+                [style.background-color]="b.colours.background"
+                [style.color]="b.colours.text"
+              >
+                <span class="sr-only">Beneficio principale: </span>{{ b.label }}
+              </p>
+            }
+            <dl class="grid w-full max-w-sm grid-cols-2 gap-2">
+              <div>
+                <dt class="text-xs font-semibold tracking-widest uppercase opacity-80">Aerobico</dt>
+                <dd class="text-4xl font-semibold tabular-nums">
+                  {{ effect(training().aerobic_effect) }}
+                </dd>
+              </div>
+              <div>
+                <dt class="text-xs font-semibold tracking-widest uppercase opacity-80">
+                  Anaerobico
+                </dt>
+                <dd class="text-4xl font-semibold tabular-nums">
+                  {{ effect(training().anaerobic_effect) }}
+                </dd>
+              </div>
+            </dl>
+            @if (training().load !== null) {
+              <p class="text-lg font-semibold tracking-wide uppercase">
+                Carico <span class="tabular-nums">{{ number(training().load) }}</span>
+              </p>
+            }
+            @if (training().vo2max !== null) {
+              <p class="border-t border-white/20 pt-2 text-xs tracking-widest uppercase opacity-80">
+                VO2 max <span class="tabular-nums">{{ number(training().vo2max) }}</span>
+              </p>
+            }
+          </div></ng-template
+        ></app-page-section
+      >
+    </div>
   `,
 })
 export class TrainingEffectCard {

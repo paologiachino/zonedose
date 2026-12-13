@@ -39,90 +39,58 @@
       <app-training-effect-card [training]="d.training" />
     }
 
-    @if (heartRateZones() || powerZones()) {
-      <section aria-labelledby="zones-title" class="flex flex-col gap-2">
-        <h2 id="zones-title" class="text-lg font-semibold">Tempo nelle zone</h2>
-        <div class="grid gap-4 sm:grid-cols-2">
-          @for (
-            group of [
-              { title: 'Frequenza cardiaca', zones: heartRateZones(), colours: hrColours },
-              { title: 'Potenza', zones: powerZones(), colours: powerColours },
-            ];
-            track group.title
-          ) {
-            @if (group.zones; as list) {
-              <app-zone-bars [title]="group.title" [zones]="list" [colours]="group.colours" />
-            }
-          }
-        </div>
-      </section>
-    }
-
-    @if (power().length > 0) {
-      <section aria-labelledby="power-title" class="flex flex-col gap-2">
-        <h2 id="power-title" class="text-lg font-semibold">Potenza</h2>
-        <dl class="grid grid-cols-2 gap-3 sm:grid-cols-5">
-          @for (f of power(); track f.label) {
-            <div class="rounded-md border border-slate-200 bg-white p-3">
-              <dt class="text-xs text-slate-500">{{ f.label }}</dt>
-              <dd class="text-lg font-medium">{{ f.value }}</dd>
-            </div>
-          }
-        </dl>
-        @if (powerCurve().length > 0) {
-          <app-power-curve [sport]="d.activity.sport" [power]="d.power" />
-        }
-      </section>
-    }
-
     @if (form().length > 0) {
-      <section aria-labelledby="form-title" class="flex flex-col gap-2">
-        <h2 id="form-title" class="text-lg font-semibold">Cadenza e tecnica</h2>
-        <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          @for (f of form(); track f.label) {
-            <div class="rounded-md border border-slate-200 bg-white p-3">
-              <dt class="text-xs text-slate-500">{{ f.label }}</dt>
-              <dd class="text-lg font-medium">{{ f.value }}</dd>
-            </div>
-          }
-        </dl>
-      </section>
+      <app-page-section key="form" heading="Cadenza e tecnica"
+        ><ng-template
+          ><div class="flex flex-col gap-2">
+            <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              @for (f of form(); track f.label) {
+                <div class="rounded-md border border-slate-200 bg-white p-3">
+                  <dt class="text-xs text-slate-500">{{ f.label }}</dt>
+                  <dd class="text-lg font-medium">{{ f.value }}</dd>
+                </div>
+              }
+            </dl>
+          </div></ng-template
+        ></app-page-section
+      >
     }
 
     @if (track(); as t) {
-      <section aria-labelledby="track-title" class="flex flex-col gap-2">
-        <h2 id="track-title" class="text-lg font-semibold">Percorso</h2>
-        <app-track-map
-          [coordinates]="t.coordinates"
-          [highlight]="selection()"
-          [position]="mapHover() ?? hover()"
-          (hover)="hoverMap($event)"
-        />
-        <app-elevation-profile
-          [track]="t"
-          [group]="group()"
-          [pointer]="mapHover()"
-          (selection)="selection.set($event)"
-          (hover)="hover.set($event)"
-        />
-        @if (hasSegments()) {
-          <app-segment-form
-            [activityId]="d.activity.id"
-            [track]="t"
-            [range]="selection()"
-            (created)="reloadSegments()"
-          />
-        }
-        @if (charts(); as c) {
-          <app-track-charts
-            [charts]="c"
-            [group]="group()"
-            [selection]="selection()"
-            [pointer]="hasProfile() ? null : mapHover()"
-            (hover)="hover.set($event)"
-          />
-        }
-      </section>
+      <app-page-section key="track" heading="Percorso"
+        ><ng-template
+          ><div class="flex flex-col gap-2">
+            <app-track-map
+              [coordinates]="t.coordinates"
+              [highlight]="selection()"
+              [position]="mapHover() ?? hover()"
+              (hover)="hoverMap($event)"
+            />
+            <app-elevation-profile
+              [track]="t"
+              [group]="group()"
+              [pointer]="mapHover()"
+              (selection)="selection.set($event)"
+              (hover)="hover.set($event)"
+            />
+            @if (hasSegments()) {
+              <app-segment-form
+                [activityId]="d.activity.id"
+                [track]="t"
+                [range]="selection()"
+                (created)="reloadSegments()"
+              />
+            }
+            @if (charts(); as c) {
+              <app-track-charts
+                [charts]="c"
+                [group]="group()"
+                [selection]="selection()"
+                [pointer]="hasProfile() ? null : mapHover()"
+                (hover)="hover.set($event)"
+              />
+            }</div></ng-template
+      ></app-page-section>
       @if (hasSegments()) {
         <app-activity-segments [activityId]="d.activity.id" />
       }
@@ -131,6 +99,44 @@
         Nessun percorso GPS per questa attività: è al chiuso, oppure la traccia non è ancora stata
         scaricata (arriva con le prossime sincronizzazioni).
       </p>
+    }
+
+    @if (heartRateZones() || powerZones()) {
+      <app-page-section key="zones" heading="Tempo nelle zone"
+        ><ng-template
+          ><div class="flex flex-col gap-2">
+            <div class="grid gap-4 sm:grid-cols-2">
+              @for (
+                group of [
+                  { title: 'Frequenza cardiaca', zones: heartRateZones(), colours: hrColours },
+                  { title: 'Potenza', zones: powerZones(), colours: powerColours },
+                ];
+                track group.title
+              ) {
+                @if (group.zones; as list) {
+                  <app-zone-bars [title]="group.title" [zones]="list" [colours]="group.colours" />
+                }
+              }
+            </div></div></ng-template
+      ></app-page-section>
+    }
+
+    @if (power().length > 0) {
+      <app-page-section key="power" heading="Potenza"
+        ><ng-template
+          ><div class="flex flex-col gap-2">
+            <dl class="grid grid-cols-2 gap-3 sm:grid-cols-5">
+              @for (f of power(); track f.label) {
+                <div class="rounded-md border border-slate-200 bg-white p-3">
+                  <dt class="text-xs text-slate-500">{{ f.label }}</dt>
+                  <dd class="text-lg font-medium">{{ f.value }}</dd>
+                </div>
+              }
+            </dl>
+            @if (powerCurve().length > 0) {
+              <app-power-curve [sport]="d.activity.sport" [power]="d.power" />
+            }</div></ng-template
+      ></app-page-section>
     }
   } @else if (!error()) {
     <p class="text-slate-600">
