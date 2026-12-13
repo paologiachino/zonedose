@@ -3,6 +3,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using OrchardCore.BackgroundTasks;
 using OrchardCore.Data.Migration;
 using OrchardCore.Modules;
+using OrchardCore.Users.Handlers;
+using Zonedose.Garmin.Accounts;
 using Zonedose.Garmin.Activities;
 using Zonedose.Garmin.Api;
 using Zonedose.Garmin.Daily;
@@ -34,6 +36,9 @@ public sealed class Startup : StartupBase
         services.AddSingleton<GarminDailyStore>();
         services.AddSingleton<GarminDailySync>();
         services.AddSingleton<GarminCurves>();
+
+        services.AddDataMigration<GarminOrphanMigrations>();
+        services.AddScoped<IUserEventHandler, GarminAccountCleanup>();
 
         // Options so the tests can replace the network with a fake Garmin
         services.AddOptions<GarminOptions>();

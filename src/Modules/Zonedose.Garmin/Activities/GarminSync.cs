@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Zonedose.Accounts.Services;
 using Zonedose.Garmin.Api;
 using Zonedose.Garmin.Daily;
 using Zonedose.Garmin.Keys;
@@ -73,7 +74,7 @@ public sealed class GarminSync(
     /// <summary>The UTC hour whose scheduled run reads the whole history: a quiet one.</summary>
     public const int FullSyncHourUtc = 3;
 
-    /// <summary>Syncs the user's activities, all of them if <paramref name="full"/>; null if the user has saved no key.</summary>
+    /// <summary>Syncs the user's activities, all of them if <paramref name="full"/>; null if the user has saved no key, or the account was deleted meanwhile.</summary>
     /// <exception cref="GarminKeyRejectedException">Garmin refused the key (expired or revoked).</exception>
     /// <exception cref="GarminUnavailableException">Garmin could not be reached or read.</exception>
     public async Task<GarminSyncResult?> SyncAsync(string userId, int maxTracks, bool full, CancellationToken ct)
@@ -119,6 +120,11 @@ public sealed class GarminSync(
                 "Garmin {Kind} sync for user {UserId}: {Fetched} activities received, {Added} new, {Updated} changed, {Removed} deleted, {Tracks} tracks stored, {Days} days of metrics",
                 full ? "full" : "incremental", userId, fetched, added, updated, removed, tracksAdded, days);
             return new GarminSyncResult(fetched, added, updated, removed, tracksAdded, days, at, full);
+        }
+        catch (AccountDeletedException)
+        {
+            logger.LogInformation("Garmin sync for user {UserId} stopped: the account was deleted", userId);
+            return null;
         }
         catch (Exception exception) when (exception is GarminKeyRejectedException or GarminUnavailableException)
         {

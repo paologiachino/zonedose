@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Npgsql;
 using OrchardCore.Environment.Shell;
+using Zonedose.Accounts.Services;
 using Zonedose.Garmin.Activities;
 
 namespace Zonedose.Garmin.Tracks;
@@ -35,12 +36,14 @@ public sealed class GarminTrackStore : IAsyncDisposable
     public const string Unreadable = "unreadable";
 
     private readonly NpgsqlDataSource _dataSource;
+    private readonly AccountLock _account;
     private readonly string _table;
     private readonly string _activities;
 
     public GarminTrackStore(ShellSettings shellSettings)
     {
         _dataSource = NpgsqlDataSource.Create(shellSettings["ConnectionString"]!);
+        _account = new AccountLock(shellSettings);
         _table = GarminTrackTable.Name(shellSettings);
         _activities = GarminActivityTable.Name(shellSettings);
     }
@@ -79,6 +82,7 @@ public sealed class GarminTrackStore : IAsyncDisposable
         await using var conn = await _dataSource.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         await RowSecurity.SetUserAsync(conn, userId, ct);
+        await _account.HoldAsync(conn, userId, ct);
         var stored = points.Count >= 2;
         if (stored)
         {
