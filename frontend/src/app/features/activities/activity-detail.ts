@@ -25,13 +25,14 @@ import {
   trackCharts,
   trainingEffectLabel,
   usesPace,
+  Zone,
   zones,
 } from './format';
 import { ActivitySegments } from '../segments/activity-segments';
 import { SegmentForm } from '../segments/segment-form';
 import { segmentSport } from '../segments/segments.format';
 import { ComparePicker } from './compare-picker';
-import { PowerCurve } from './power-curve';
+import { PowerCurve, powerZoneStarts } from './power-curve';
 import { ElevationProfileView } from './elevation-profile';
 import { TrackRange } from './elevation';
 import { TrackCharts } from './track-charts';
@@ -39,6 +40,7 @@ import { TrackMap } from './track-map';
 import { TrainingEffectCard } from './training-effect-card';
 import { VisibilitySwitch } from './visibility-switch';
 import { ZoneBars } from './zone-bars';
+import { ZoneFigure, zoneFigures, zoneStarts } from './zone-figures';
 
 /** A figure of the page: a label and its value, already formatted. */
 interface Figure {
@@ -100,8 +102,6 @@ export class ActivityDetail {
   protected readonly typeLabel = activityTypeLabel;
   protected readonly sportLabels = SPORT_LABELS;
   protected readonly sportBadges = SPORT_BADGES;
-  protected readonly hrColours = HR_ZONE_COLOURS;
-  protected readonly powerColours = POWER_ZONE_COLOURS;
 
   /** The page title: the activity's name or type, a placeholder while there is nothing to name. */
   protected readonly heading = computed(() => {
@@ -208,8 +208,46 @@ export class ActivityDetail {
     ]);
   });
 
-  protected readonly heartRateZones = computed(() => zones(this.detail()?.hr_zones_s ?? null));
-  protected readonly powerZones = computed(() => zones(this.detail()?.power_zones_s ?? null));
+  /** The time in the heart rate zones and in the power ones, where Garmin counted some. */
+  protected readonly zoneBoxes = computed(() => {
+    const d = this.detail();
+    if (!d) {
+      return [];
+    }
+    const track = this.track();
+    const limits = (values: readonly (number | null)[] | undefined, inZone: (number | null)[]) =>
+      track && values ? zoneStarts(values, track.seconds, inZone) : null;
+    const boxes: {
+      title: string;
+      zones: Zone[];
+      colours: readonly string[];
+      figures: ZoneFigure[];
+    }[] = [];
+    const heartRate = zones(d.hr_zones_s);
+    if (d.hr_zones_s && heartRate) {
+      const starts = limits(track?.heart_rate, d.hr_zones_s);
+      boxes.push({
+        title: 'Frequenza cardiaca',
+        zones: heartRate,
+        colours: HR_ZONE_COLOURS,
+        figures: zoneFigures(d.activity.average_hr, d.activity.max_hr, 'bpm', d.hr_zones_s, starts),
+      });
+    }
+    const power = zones(d.power_zones_s);
+    if (d.power_zones_s && power) {
+      // The limits of the best power's bars where there are any, so the two agree
+      const starts =
+        powerZoneStarts(d.activity.sport, d.power)?.starts ??
+        limits(track?.power_w, d.power_zones_s);
+      boxes.push({
+        title: 'Potenza',
+        zones: power,
+        colours: POWER_ZONE_COLOURS,
+        figures: zoneFigures(d.power.average_w, d.power.max_w, 'W', d.power_zones_s, starts),
+      });
+    }
+    return boxes;
+  });
   protected readonly powerCurve = computed(() => this.detail()?.power.curve ?? []);
 
   /** The profile passes the pointer of the map on to the other charts; without it, the first of them does. */
