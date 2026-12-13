@@ -2,6 +2,7 @@ using System.Text.Json;
 using Npgsql;
 using NpgsqlTypes;
 using OrchardCore.Environment.Shell;
+using Zonedose.Garmin.Accounts;
 using static Zonedose.Garmin.Daily.GarminJson;
 
 namespace Zonedose.Garmin.Daily;
@@ -60,12 +61,14 @@ public sealed record GarminDayDetail(
 public sealed class GarminDailyStore : IAsyncDisposable
 {
     private readonly NpgsqlDataSource _dataSource;
+    private readonly AccountLock _account;
     private readonly string _table;
     private readonly string _progress;
 
     public GarminDailyStore(ShellSettings shellSettings)
     {
         _dataSource = NpgsqlDataSource.Create(shellSettings["ConnectionString"]!);
+        _account = new AccountLock(shellSettings);
         _table = GarminDailyTable.Name(shellSettings);
         _progress = GarminDailyTable.ProgressName(shellSettings);
     }
@@ -106,6 +109,7 @@ public sealed class GarminDailyStore : IAsyncDisposable
         await using var conn = await _dataSource.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         await RowSecurity.SetUserAsync(conn, userId, ct);
+        await _account.HoldAsync(conn, userId, ct);
         await using var cmd = new NpgsqlCommand($"""
             INSERT INTO {_progress} (user_id, source, synced_to) VALUES ($1, $2, $3)
             ON CONFLICT (user_id, source) DO UPDATE SET synced_to = greatest({_progress}.synced_to, EXCLUDED.synced_to)
@@ -127,6 +131,7 @@ public sealed class GarminDailyStore : IAsyncDisposable
         await using var conn = await _dataSource.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         await RowSecurity.SetUserAsync(conn, userId, ct);
+        await _account.HoldAsync(conn, userId, ct);
         foreach (var (date, data) in days)
         {
             await using var cmd = new NpgsqlCommand($"""

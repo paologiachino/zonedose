@@ -2,6 +2,7 @@ using System.Text;
 using Microsoft.AspNetCore.DataProtection;
 using Npgsql;
 using OrchardCore.Environment.Shell;
+using Zonedose.Garmin.Accounts;
 
 namespace Zonedose.Garmin.Keys;
 
@@ -30,6 +31,7 @@ public sealed class GarminKeyStore : IAsyncDisposable
     public const string ProtectorPurpose = "Zonedose.Garmin.PersonalApiKey.v1";
 
     private readonly NpgsqlDataSource _dataSource;
+    private readonly AccountLock _account;
     private readonly string _table;
     private readonly IDataProtector _protector;
     private readonly TimeProvider _time;
@@ -37,6 +39,7 @@ public sealed class GarminKeyStore : IAsyncDisposable
     public GarminKeyStore(ShellSettings shellSettings, IDataProtectionProvider dataProtection, TimeProvider time)
     {
         _dataSource = NpgsqlDataSource.Create(shellSettings["ConnectionString"]!);
+        _account = new AccountLock(shellSettings);
         _table = GarminKeyTable.Name(shellSettings);
         _protector = dataProtection.CreateProtector(ProtectorPurpose);
         _time = time;
@@ -69,6 +72,7 @@ public sealed class GarminKeyStore : IAsyncDisposable
         await using var conn = await _dataSource.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         await SetUserAsync(conn, userId, ct);
+        await _account.HoldAsync(conn, userId, ct);
         await using var cmd = new NpgsqlCommand($"""
             INSERT INTO {_table} (user_id, api_key, created_at, updated_at) VALUES ($1, $2, $3, $3)
             ON CONFLICT (user_id) DO UPDATE SET api_key = EXCLUDED.api_key, updated_at = EXCLUDED.updated_at,

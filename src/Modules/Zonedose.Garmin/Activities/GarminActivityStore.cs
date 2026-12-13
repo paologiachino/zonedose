@@ -2,6 +2,7 @@ using System.Text.Json;
 using Npgsql;
 using NpgsqlTypes;
 using OrchardCore.Environment.Shell;
+using Zonedose.Garmin.Accounts;
 using Zonedose.Garmin.Api;
 using Zonedose.Garmin.Sharing;
 using Zonedose.Garmin.Tracks;
@@ -42,6 +43,7 @@ public sealed record SimilarActivity(StoredActivity Activity, bool SameRoute);
 public sealed class GarminActivityStore : IAsyncDisposable
 {
     private readonly NpgsqlDataSource _dataSource;
+    private readonly AccountLock _account;
     private readonly string _table;
     private readonly string _tracks;
     private readonly string _sharing;
@@ -55,6 +57,7 @@ public sealed class GarminActivityStore : IAsyncDisposable
     public GarminActivityStore(ShellSettings shellSettings)
     {
         _dataSource = NpgsqlDataSource.Create(shellSettings["ConnectionString"]!);
+        _account = new AccountLock(shellSettings);
         _table = GarminActivityTable.Name(shellSettings);
         _tracks = GarminTrackTable.Name(shellSettings);
         _sharing = GarminSharingTable.Name(shellSettings);
@@ -92,6 +95,7 @@ public sealed class GarminActivityStore : IAsyncDisposable
         await using var conn = await _dataSource.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         await RowSecurity.SetUserAsync(conn, userId, ct);
+        await _account.HoldAsync(conn, userId, ct);
         int added = 0, updated = 0;
         foreach (var a in activities)
         {

@@ -29,3 +29,7 @@ Evidence: [spike results](../../spike/README.md), findings 3 and 4.
 ## Update (phase 6, 2026-12-05)
 
 The database is not in `sportlab-postgres`: the homelab runs a PostGIS container dedicated to Zonedose (`zonedose-db`, in the `homelab` repository's `zonedose` stack), created with the same roles and grants. The rest of the decision stands; the migrate step runs as a one-shot container before every deploy.
+
+## Update (2026-12-13): personal data goes with the account
+
+Deleting an Orchard user deletes their rows in every Garmin table, in Orchard's own transaction (`GarminAccountCleanup`); disabling the account keeps them. Every transaction that inserts personal rows in the Garmin module first takes a `FOR KEY SHARE` lock on the user's document (`AccountLock`), so a sync under way cannot write rows for an account being deleted. A new table with a `user_id` needs both: see `GarminAccountTables`.
