@@ -2,17 +2,27 @@ using Zonedose.Garmin.Activities;
 
 namespace Zonedose.Garmin.Segments;
 
-/// <summary>What counts as a pass in one sport.</summary>
+/// <summary>The least a climb must be to be proposed; the gain is from its bottom to its top.</summary>
+public sealed record ClimbRules(double MinLengthMeters, double MinGrade, double MinGainMeters);
+
+/// <summary>What a flat stretch must be to be proposed: <c>MaxGrade</c> is up or down, in percent.</summary>
+public sealed record FlatRules(double MinLengthMeters, double MaxLengthMeters, double MaxGrade);
+
+/// <summary>What counts as a pass, and what is worth proposing, in one sport.</summary>
 /// <param name="Sport">One of <see cref="SegmentSports.All"/>.</param>
 /// <param name="ToleranceMeters">How far from the segment's line a pass may be.</param>
 /// <param name="StoppedBelowMps">Slower than this is standing still, for the time moving.</param>
-public sealed record SegmentRules(string Sport, double ToleranceMeters, double StoppedBelowMps);
+/// <param name="Climb">Climbs worth proposing.</param>
+/// <param name="Flat">Flat stretches worth proposing.</param>
+public sealed record SegmentRules(string Sport, double ToleranceMeters, double StoppedBelowMps, ClimbRules Climb, FlatRules Flat);
 
 /// <summary>
 /// The sports that have segments, and every threshold in one place: starting
 /// values, to be tuned on real activities. A change that alters which passes are
 /// found must raise <see cref="RulesVersion"/>: every activity is then examined
-/// again by the hourly task.
+/// again by the hourly task. One that alters what is proposed must raise
+/// <see cref="ProposalRulesVersion"/>: the proposals nobody answered are then
+/// replaced.
 /// </summary>
 public static class SegmentSports
 {
@@ -29,6 +39,14 @@ public static class SegmentSports
     public const double LengthTolerance = 0.05;
 
     public const int RulesVersion = 1;
+
+    public const int ProposalRulesVersion = 1;
+
+    /// <summary>How many different activities must have covered a climb, this one included, before it is proposed.</summary>
+    public const int ClimbActivities = 2;
+
+    /// <summary>The same for a flat stretch: only repetition makes one worth a segment.</summary>
+    public const int FlatActivities = 3;
 
     /// <summary>Cycling that is not comparable with a ride on the road: helped by a motor, or not outdoors.</summary>
     private static readonly string[] NotARide = ["e_bike", "ebike", "virtual", "indoor"];
@@ -48,10 +66,10 @@ public static class SegmentSports
 
     public static SegmentRules Rules(string sport) => sport switch
     {
-        Cycling => new SegmentRules(Cycling, 25, 0.5),
-        CrossCountrySkiing => new SegmentRules(CrossCountrySkiing, 25, 0.5),
+        Cycling => new SegmentRules(Cycling, 25, 0.5, new ClimbRules(500, 3, 30), new FlatRules(2_000, 10_000, 1)),
+        CrossCountrySkiing => new SegmentRules(CrossCountrySkiing, 25, 0.5, new ClimbRules(300, 3, 20), new FlatRules(1_000, 5_000, 1.5)),
         // Under trees and between rocks GPS is worse, and a steep climb is walked at 2 km/h
-        Hiking => new SegmentRules(Hiking, 40, 0.3),
+        Hiking => new SegmentRules(Hiking, 40, 0.3, new ClimbRules(500, 8, 100), new FlatRules(1_000, 5_000, 2)),
         _ => throw new ArgumentOutOfRangeException(nameof(sport), sport, "Not a segment sport"),
     };
 }

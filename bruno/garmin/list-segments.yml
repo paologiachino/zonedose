@@ -17,11 +17,12 @@ settings:
   encodeUrl: true
 
 docs: |-
-  The signed-in user's segments, newest first: `sport`, `kind`, `status`, `name`,
+  The signed-in user's confirmed segments, newest first (proposals: see List
+  proposals): `sport`, `kind`, `status`, `name`,
   `length_m`, `gain_m`, `loss_m`, `average_grade` (percent), `passes` (how many),
   `best_s` and `last_pass_at`. `complete` is false while some past activity has
   not been compared with the segment yet: the hourly task does it.
 
   Optional `?sport=`: `cycling`, `cross_country_skiing` or `hiking`.
 
-  `422` another sport, `401` not signed in, `403` the account is not active.
+  `422` another sport or status, `401` not signed in, `403` the account is not active.

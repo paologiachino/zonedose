@@ -29,5 +29,7 @@ settings:
 docs: |-
   Renames one of the signed-in user's segments and returns it as List segments does.
 
-  `404` not the user's segment, `422` a name missing or over 100 characters,
+  A proposal can be renamed too: to answer it, see Answer proposal.
+
+  `404` not the user's segment, or a dismissed one, `422` a name missing or over 100 characters,
   `401` not signed in, `403` the account is not active.

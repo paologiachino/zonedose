@@ -22,6 +22,6 @@ settings:
 
 docs: |-
   Deletes one of the signed-in user's segments and its passes; the activities stay.
-  `204` when done.
+  `204` when done. One that was once proposed is not proposed again.
 
   `404` not the user's segment, `401` not signed in, `403` the account is not active.
