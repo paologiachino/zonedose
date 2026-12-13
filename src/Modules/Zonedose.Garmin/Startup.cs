@@ -7,6 +7,7 @@ using Zonedose.Garmin.Activities;
 using Zonedose.Garmin.Api;
 using Zonedose.Garmin.Daily;
 using Zonedose.Garmin.Keys;
+using Zonedose.Garmin.Segments;
 using Zonedose.Garmin.Sharing;
 using Zonedose.Garmin.Tracks;
 
@@ -26,6 +27,8 @@ public sealed class Startup : StartupBase
         services.AddSingleton<GarminKeyStore>();
         services.AddSingleton<GarminActivityStore>();
         services.AddSingleton<GarminTrackStore>();
+        services.AddSingleton<GarminSegmentStore>();
+        services.AddSingleton<SegmentExaminer>();
         services.AddDataMigration<GarminDailyMigrations>();
         services.AddSingleton<GarminDailyStore>();
         services.AddSingleton<GarminDailySync>();
@@ -38,5 +41,7 @@ public sealed class Startup : StartupBase
         // Every hour; scoped, because the user list comes from Orchard's session
         services.AddScoped<GarminScheduledSync>();
         services.AddSingleton<IBackgroundTask, GarminSyncTask>();
+        services.AddScoped<GarminSegmentCatchUp>();
+        services.AddSingleton<IBackgroundTask, GarminSegmentTask>();
     }
 }
