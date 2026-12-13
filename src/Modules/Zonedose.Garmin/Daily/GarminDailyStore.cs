@@ -2,6 +2,7 @@ using System.Text.Json;
 using Npgsql;
 using NpgsqlTypes;
 using OrchardCore.Environment.Shell;
+using static Zonedose.Garmin.Daily.GarminJson;
 
 namespace Zonedose.Garmin.Daily;
 
@@ -32,8 +33,28 @@ public sealed record GarminDay(
     int? AwakeSeconds,
     double? Vo2Max);
 
+/// <summary>One component of the sleep score, under Garmin's name for it, with the range Garmin calls optimal.</summary>
+public sealed record GarminSleepScore(string Key, int? Value, string? Quality, double? OptimalLow, double? OptimalHigh);
+
+/// <summary>A day with the figures only its own pages show. Bedtime and wake time are the watch's local clock.</summary>
+public sealed record GarminDayDetail(
+    GarminDay Day,
+    int? HeartRateMin,
+    int? HeartRateMax,
+    int? HrvFiveMinuteHigh,
+    DateTime? SleepStart,
+    DateTime? SleepEnd,
+    int? AwakeCount,
+    int? NapSeconds,
+    double? SleepRespiration,
+    int? SleepHeartRate,
+    int? SleepSpO2Average,
+    int? SleepSpO2Min,
+    IReadOnlyList<GarminSleepScore> SleepScores);
+
 /// <summary>
-/// Each user's daily metrics. Every query runs in a transaction that sets
+/// Each user's daily metrics, and the curves within a day (<see cref="GarminCurve"/>),
+/// which are stored in the same table under sources of their own. Every query runs in a transaction that sets
 /// zonedose.user_id first, so the RLS policy shows only that user's rows.
 /// </summary>
 public sealed class GarminDailyStore : IAsyncDisposable
@@ -123,35 +144,92 @@ public sealed class GarminDailyStore : IAsyncDisposable
         return days.Count;
     }
 
+    /// <summary>What Garmin answered for a source and a day, and when it was read; null if never read.</summary>
+    public async Task<(JsonElement Data, DateTimeOffset At)?> AnswerAsync(string userId, string source, DateOnly day, CancellationToken ct)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await RowSecurity.SetUserAsync(conn, userId, ct);
+        await using var cmd = new NpgsqlCommand(
+            $"SELECT data::text, synced_at FROM {_table} WHERE user_id = $1 AND calendar_date = $2 AND source = $3", conn, tx);
+        cmd.Parameters.AddWithValue(userId);
+        cmd.Parameters.AddWithValue(day);
+        cmd.Parameters.AddWithValue(source);
+        (JsonElement, DateTimeOffset)? answer = null;
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        {
+            if (await r.ReadAsync(ct))
+            {
+                using var json = JsonDocument.Parse(r.GetString(0));
+                answer = (json.RootElement.Clone(), r.GetFieldValue<DateTimeOffset>(1));
+            }
+        }
+        await tx.CommitAsync(ct);
+        return answer;
+    }
+
     /// <summary>The user's days from <paramref name="from"/> to <paramref name="to"/> (inclusive) that have any data, oldest first.</summary>
-    public async Task<IReadOnlyList<GarminDay>> ListAsync(string userId, DateOnly from, DateOnly to, CancellationToken ct)
+    public async Task<IReadOnlyList<GarminDay>> ListAsync(string userId, DateOnly from, DateOnly to, CancellationToken ct) =>
+        [.. (await ReadAsync(userId, from, to, ct)).Select(d => ToDay(d.Key, d.Value))];
+
+    /// <summary>One day with every figure stored for it; all null when there is nothing.</summary>
+    public async Task<GarminDayDetail> DayAsync(string userId, DateOnly day, CancellationToken ct)
+    {
+        var sources = (await ReadAsync(userId, day, day, ct)).GetValueOrDefault(day) ?? [];
+        var summary = sources.GetValueOrDefault(GarminDailySource.Summary.Name);
+        var hrv = sources.GetValueOrDefault(GarminDailySource.Hrv.Name);
+        var sleep = sources.GetValueOrDefault(GarminDailySource.Sleep.Name);
+        return new GarminDayDetail(
+            ToDay(day, sources),
+            Int(summary, "heartRate", "minValue"),
+            Int(summary, "heartRate", "maxValue"),
+            Int(hrv, "lastNight5MinHigh"),
+            Local(sleep, "sleepStartTimestampLocal"),
+            Local(sleep, "sleepEndTimestampLocal"),
+            Int(sleep, "awakeCount"),
+            Int(sleep, "napTimeSeconds"),
+            Number(sleep, "averageRespirationValue"),
+            Int(sleep, "avgHeartRate"),
+            Int(sleep, "averageSpO2Value"),
+            Int(sleep, "lowestSpO2Value"),
+            Find(sleep, "sleepScores") is { ValueKind: JsonValueKind.Object } scores
+                ? [.. scores.EnumerateObject()
+                    .Where(p => p.Name != "overall" && p.Value.ValueKind == JsonValueKind.Object)
+                    .Select(p => new GarminSleepScore(p.Name, Int(p.Value, "value"), Text(p.Value, "qualifierKey"),
+                        Number(p.Value, "optimalStart"), Number(p.Value, "optimalEnd")))]
+                : []);
+    }
+
+    /// <summary>What each synced source answered, by day; the curves stay out, a year of them would be read for nothing.</summary>
+    private async Task<SortedDictionary<DateOnly, Dictionary<string, JsonElement>>> ReadAsync(string userId, DateOnly from, DateOnly to, CancellationToken ct)
     {
         var bySource = new SortedDictionary<DateOnly, Dictionary<string, JsonElement>>();
-        await using (var conn = await _dataSource.OpenConnectionAsync(ct))
+        await using var conn = await _dataSource.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await RowSecurity.SetUserAsync(conn, userId, ct);
+        await using var cmd = new NpgsqlCommand($"""
+            SELECT calendar_date, source, data::text FROM {_table}
+            WHERE user_id = $1 AND calendar_date BETWEEN $2 AND $3 AND source = ANY($4)
+            """, conn, tx);
+        cmd.Parameters.AddWithValue(userId);
+        cmd.Parameters.AddWithValue(from);
+        cmd.Parameters.AddWithValue(to);
+        cmd.Parameters.AddWithValue(GarminDailySource.All.Select(s => s.Name).ToArray());
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
         {
-            await using var tx = await conn.BeginTransactionAsync(ct);
-            await RowSecurity.SetUserAsync(conn, userId, ct);
-            await using var cmd = new NpgsqlCommand(
-                $"SELECT calendar_date, source, data::text FROM {_table} WHERE user_id = $1 AND calendar_date BETWEEN $2 AND $3", conn, tx);
-            cmd.Parameters.AddWithValue(userId);
-            cmd.Parameters.AddWithValue(from);
-            cmd.Parameters.AddWithValue(to);
-            await using (var r = await cmd.ExecuteReaderAsync(ct))
+            while (await r.ReadAsync(ct))
             {
-                while (await r.ReadAsync(ct))
+                var date = r.GetFieldValue<DateOnly>(0);
+                if (!bySource.TryGetValue(date, out var sources))
                 {
-                    var date = r.GetFieldValue<DateOnly>(0);
-                    if (!bySource.TryGetValue(date, out var sources))
-                    {
-                        bySource[date] = sources = [];
-                    }
-                    using var json = JsonDocument.Parse(r.GetString(2));
-                    sources[r.GetString(1)] = json.RootElement.Clone();
+                    bySource[date] = sources = [];
                 }
+                using var json = JsonDocument.Parse(r.GetString(2));
+                sources[r.GetString(1)] = json.RootElement.Clone();
             }
-            await tx.CommitAsync(ct);
         }
-        return [.. bySource.Select(d => ToDay(d.Key, d.Value))];
+        await tx.CommitAsync(ct);
+        return bySource;
     }
 
     private static GarminDay ToDay(DateOnly date, Dictionary<string, JsonElement> s)
@@ -183,29 +261,6 @@ public sealed class GarminDailyStore : IAsyncDisposable
             Int(sleep, "awakeSleepSeconds"),
             Number(vo2, "generic", "vo2MaxPreciseValue") ?? Number(vo2, "generic", "vo2MaxValue"));
     }
-
-    private static JsonElement? Find(JsonElement e, string[] path)
-    {
-        foreach (var name in path)
-        {
-            if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty(name, out e))
-            {
-                return null;
-            }
-        }
-        return e;
-    }
-
-    private static double? Number(JsonElement e, params string[] path) =>
-        e.ValueKind == JsonValueKind.Undefined ? null
-        : Find(e, path) is { ValueKind: JsonValueKind.Number } v ? v.GetDouble() : null;
-
-    private static int? Int(JsonElement e, params string[] path) =>
-        Number(e, path) is { } d ? (int)Math.Round(d) : null;
-
-    private static string? Text(JsonElement e, params string[] path) =>
-        e.ValueKind == JsonValueKind.Undefined ? null
-        : Find(e, path) is { ValueKind: JsonValueKind.String } v ? v.GetString() : null;
 
     public ValueTask DisposeAsync() => _dataSource.DisposeAsync();
 }
