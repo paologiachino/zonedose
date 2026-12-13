@@ -2,13 +2,14 @@ import { Component, computed, effect, inject, input, signal } from '@angular/cor
 import { RouterLink } from '@angular/router';
 
 import { formatDistance, formatDuration } from '../activities/format';
+import { PlaceBadge } from './place-badge';
 import { describeSegmentError, formatGap, formatGrade, formatPassSpeed } from './segments.format';
 import { ActivitySegment, SegmentsService } from './segments.service';
 
 /** The segments covered in one activity: the time of each pass, its place and the gap from the best. */
 @Component({
   selector: 'app-activity-segments',
-  imports: [RouterLink],
+  imports: [PlaceBadge, RouterLink],
   template: `
     <section aria-labelledby="segments-title" class="flex flex-col gap-2">
       <h2 id="segments-title" class="text-lg font-semibold">Segmenti</h2>
@@ -25,8 +26,11 @@ import { ActivitySegment, SegmentsService } from './segments.service';
             class="flex flex-col divide-y divide-slate-100 rounded-md border border-slate-200 bg-white"
           >
             @for (p of list; track p.segment_id + '-' + p.number) {
-              <li class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 p-3 text-sm">
-                <div class="min-w-0">
+              <li class="flex flex-wrap items-center gap-x-3 gap-y-2 p-3 text-sm">
+                @if (p.of > 1) {
+                  <app-place-badge [rank]="p.rank" [of]="p.of" />
+                }
+                <div class="min-w-40 flex-1">
                   <a
                     [routerLink]="['/segments', p.segment_id]"
                     class="font-medium wrap-anywhere text-indigo-700 hover:underline"
@@ -40,20 +44,17 @@ import { ActivitySegment, SegmentsService } from './segments.service';
                     @if (p.average_grade !== null) {
                       · {{ grade(p.average_grade) }}
                     }
+                    · {{ passSpeed(p.sport, p.average_speed_mps) }}
                   </p>
                 </div>
-                <div class="flex flex-wrap items-baseline gap-x-4 tabular-nums">
-                  <span class="text-base font-medium">{{ duration(p.seconds) }}</span>
-                  <span class="text-slate-600">{{ passSpeed(p.sport, p.average_speed_mps) }}</span>
+                <div class="text-right tabular-nums">
+                  <p class="text-base font-medium">{{ duration(p.seconds) }}</p>
                   @if (p.of === 1) {
-                    <span class="text-slate-500">Unico passaggio</span>
+                    <p class="text-slate-500">Unico passaggio</p>
                   } @else if (p.rank === 1) {
-                    <span class="rounded bg-emerald-100 px-1.5 text-emerald-800"
-                      >Miglior tempo di {{ p.of }}</span
-                    >
+                    <p class="font-medium text-emerald-800">Miglior tempo</p>
                   } @else {
-                    <span>{{ p.rank }}º di {{ p.of }}</span>
-                    <span class="text-slate-600">{{ gap(p.behind_s) }}</span>
+                    <p class="text-slate-600">{{ gap(p.behind_s) }} dal primo</p>
                   }
                 </div>
               </li>
