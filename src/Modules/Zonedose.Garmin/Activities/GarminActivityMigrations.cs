@@ -1,6 +1,7 @@
 using Npgsql;
 using OrchardCore.Data.Migration;
 using OrchardCore.Environment.Shell;
+using Zonedose.Garmin.Segments;
 using Zonedose.Garmin.Tracks;
 
 namespace Zonedose.Garmin.Activities;
@@ -144,5 +145,78 @@ public sealed class GarminActivityMigrations(ShellSettings shellSettings) : Data
             """, conn);
         await cmd.ExecuteNonQueryAsync();
         return 4;
+    }
+
+    /// <summary>
+    /// Segments (stretches of road, trail or ski track) and every pass of an
+    /// activity on them. Here because the passes reference the activities and go
+    /// with them. A pass holds only what a leaderboard could show one day: no
+    /// heart rate (decision 0004). Same RLS as the rest.
+    ///
+    /// <c>complete</c> says whether every past activity has been compared with
+    /// the segment. The <c>segments_*</c> columns say what each activity was last
+    /// examined with (version of the rules, track, sport): when one of them is no
+    /// longer the current one, the hourly task examines the activity again.
+    /// </summary>
+    public async Task<int> UpdateFrom4Async()
+    {
+        var activities = GarminActivityTable.Name(shellSettings);
+        var segments = GarminSegmentTable.Name(shellSettings);
+        var passes = GarminSegmentTable.Passes(shellSettings);
+        var passesByActivity = GarminTrackTable.Quoted(shellSettings, "zonedose_garmin_segment_passes_activity");
+        await using var conn = new NpgsqlConnection(shellSettings["ConnectionString"]);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand($"""
+            CREATE TABLE {segments} (
+                user_id        text NOT NULL,
+                segment_id     bigint GENERATED ALWAYS AS IDENTITY,
+                sport          text NOT NULL CHECK (sport IN ('cycling', 'cross_country_skiing', 'hiking')),
+                kind           text NOT NULL CHECK (kind IN ('climb', 'flat', 'custom')),
+                name           text NOT NULL,
+                status         text NOT NULL CHECK (status IN ('proposed', 'confirmed', 'dismissed')),
+                line           geometry(LineString, 4326) NOT NULL,
+                altitudes_m    double precision[] NOT NULL,
+                distances_m    double precision[] NOT NULL,
+                length_m       double precision NOT NULL,
+                gain_m         double precision,
+                loss_m         double precision,
+                average_grade  double precision,
+                complete       boolean NOT NULL DEFAULT false,
+                created_at     timestamptz NOT NULL,
+                PRIMARY KEY (user_id, segment_id)
+            );
+            ALTER TABLE {segments} ENABLE ROW LEVEL SECURITY;
+            CREATE POLICY garmin_segment_owner ON {segments}
+                USING (user_id = current_setting('zonedose.user_id', true))
+                WITH CHECK (user_id = current_setting('zonedose.user_id', true));
+
+            CREATE TABLE {passes} (
+                user_id            text NOT NULL,
+                segment_id         bigint NOT NULL,
+                activity_id        bigint NOT NULL,
+                number             integer NOT NULL,
+                start_time         timestamptz NOT NULL,
+                seconds            double precision NOT NULL,
+                moving_s           double precision NOT NULL,
+                distance_m         double precision NOT NULL,
+                average_speed_mps  double precision NOT NULL,
+                average_power_w    double precision,
+                PRIMARY KEY (user_id, segment_id, activity_id, number),
+                FOREIGN KEY (user_id, segment_id) REFERENCES {segments} (user_id, segment_id) ON DELETE CASCADE,
+                FOREIGN KEY (user_id, activity_id) REFERENCES {activities} (user_id, activity_id) ON DELETE CASCADE
+            );
+            CREATE INDEX {passesByActivity} ON {passes} (user_id, activity_id);
+            ALTER TABLE {passes} ENABLE ROW LEVEL SECURITY;
+            CREATE POLICY garmin_segment_pass_owner ON {passes}
+                USING (user_id = current_setting('zonedose.user_id', true))
+                WITH CHECK (user_id = current_setting('zonedose.user_id', true));
+
+            ALTER TABLE {activities}
+                ADD COLUMN segments_rules    integer,
+                ADD COLUMN segments_track_at timestamptz,
+                ADD COLUMN segments_type     text;
+            """, conn);
+        await cmd.ExecuteNonQueryAsync();
+        return 5;
     }
 }

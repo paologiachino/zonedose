@@ -47,8 +47,6 @@ public sealed record SharedActivity(
     /// <summary>How much of the track is hidden at each end, measured along it: the start is often home.</summary>
     public const double PrivacyZoneMeters = 200;
 
-    private const double EarthRadiusMeters = 6_371_000;
-
     public static SharedActivity From(StoredActivity activity, GarminActivityDetails details, StoredTrack? track) => new(
         activity.Id,
         activity.Name,
@@ -89,9 +87,7 @@ public sealed record SharedActivity(
     {
         // The watch's distance counts from the start of the recording, so a first
         // GPS fix taken later starts the zone earlier on the route: the safer side
-        var along = track.DistancesMeters.Length > 0 && track.DistancesMeters.All(d => d is not null)
-            ? [.. track.DistancesMeters.Select(d => d!.Value)]
-            : Cumulative(track.Latitudes, track.Longitudes);
+        var along = TrackDistance.Along(track);
         if (along.Length == 0)
         {
             return null;
@@ -114,24 +110,6 @@ public sealed record SharedActivity(
             Pick(track.SpeedsMetersPerSecond),
             Pick(track.PowersWatts),
             Pick(track.CadencesRpm));
-    }
-
-    private static double[] Cumulative(double[] latitudes, double[] longitudes)
-    {
-        var along = new double[latitudes.Length];
-        for (var i = 1; i < along.Length; i++)
-        {
-            along[i] = along[i - 1] + Haversine(latitudes[i - 1], longitudes[i - 1], latitudes[i], longitudes[i]);
-        }
-        return along;
-    }
-
-    private static double Haversine(double lat1, double lon1, double lat2, double lon2)
-    {
-        static double Radians(double degrees) => degrees * Math.PI / 180;
-        var h = Math.Pow(Math.Sin(Radians(lat2 - lat1) / 2), 2)
-            + Math.Cos(Radians(lat1)) * Math.Cos(Radians(lat2)) * Math.Pow(Math.Sin(Radians(lon2 - lon1) / 2), 2);
-        return 2 * EarthRadiusMeters * Math.Asin(Math.Sqrt(h));
     }
 }
 

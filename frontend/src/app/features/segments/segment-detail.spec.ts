@@ -1,0 +1,206 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+
+import { pass, segment, segmentDetail } from '../../../testing/segments';
+import { settle } from '../../../testing/settle';
+import { Confirm } from '../../core/confirm';
+import { ChartRenderer } from '../../shared/charts/chart-renderer';
+import { FakeChartRenderer } from '../../shared/charts/fake-chart-renderer';
+import { TrackMapRenderer } from '../activities/track-map';
+import { SegmentDetailPage } from './segment-detail';
+import { SegmentDetail } from './segments.service';
+
+describe('SegmentDetailPage', () => {
+  let backend: HttpTestingController;
+  let fixture: ComponentFixture<SegmentDetailPage>;
+  let confirmed: boolean;
+  let charts: FakeChartRenderer;
+  let drawn: number;
+
+  beforeEach(() => {
+    confirmed = true;
+    charts = new FakeChartRenderer();
+    drawn = 0;
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: '**', children: [] }]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: Confirm, useValue: { ask: () => confirmed } },
+        { provide: ChartRenderer, useValue: charts },
+        {
+          provide: TrackMapRenderer,
+          useValue: {
+            render: async () => {
+              drawn++;
+              return null;
+            },
+          },
+        },
+      ],
+    });
+    backend = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(SegmentDetailPage);
+  });
+
+  afterEach(() => backend.verify());
+
+  const el = () => fixture.nativeElement as HTMLElement;
+  const text = (node: Element | null) => node?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  const rows = () => [...el().querySelectorAll('tbody tr')];
+  const button = (label: string) =>
+    [...el().querySelectorAll('button')].find((b) => text(b) === label)!;
+
+  async function open(detail: SegmentDetail = segmentDetail()): Promise<void> {
+    fixture.componentRef.setInput('id', String(detail.id));
+    await settle(fixture);
+    backend.expectOne(`/api/garmin/segments/${detail.id}`).flush(detail);
+    await settle(fixture);
+  }
+
+  it('shows the figures, the map, the profile and the times by date', async () => {
+    await open();
+    expect(text(el().querySelector('h1'))).toBe('Synthetic climb');
+    expect(text(el().querySelector('dl'))).toContain('3,20 km');
+    expect(text(el().querySelector('dl'))).toContain('6,1%');
+    expect(drawn).toBe(1);
+    const labels = [...el().querySelectorAll('[role=img]')].map((n) =>
+      n.getAttribute('aria-label'),
+    );
+    expect(labels).toContain('Profilo altimetrico, quota da 300 a 495 m');
+    expect(labels).toContain('Tempi dei 2 passaggi per data, il migliore 11:42');
+    // The profile here is only to look at
+    expect(charts.actions).toEqual([]);
+  });
+
+  it('ranks the passes, each with a link to its activity', async () => {
+    await open();
+    expect(rows()).toHaveLength(2);
+    const [first, second] = rows().map(text);
+    // The tests run without the app's Italian locale
+    expect(first).toMatch(/12 \S+ 2026/);
+    expect(first).toContain('11:42');
+    expect(first).toContain('16,4 km/h');
+    expect(first).toContain('268 W');
+    expect(second).toContain('11:58');
+    expect(second).toContain('11:51');
+    expect(second).toContain('+0:16');
+    expect(first).not.toContain('giro');
+    expect(rows()[1].querySelector('a')?.getAttribute('href')).toBe('/activities/12');
+  });
+
+  it('tells the laps of one activity apart', async () => {
+    await open(
+      segmentDetail({
+        ranking: [pass({ number: 2 }), pass({ number: 1, seconds: 720, rank: 2, behind_s: 18 })],
+      }),
+    );
+    expect(rows().map(text)).toEqual([
+      expect.stringContaining('giro 2'),
+      expect.stringContaining('giro 1'),
+    ]);
+  });
+
+  it('shows the pace of a hike, and no power column without a power meter', async () => {
+    await open(
+      segmentDetail({
+        sport: 'hiking',
+        ranking: [pass({ average_speed_mps: 1, average_power_w: null })],
+      }),
+    );
+    const head = text(el().querySelector('thead'));
+    expect(head).toContain('Passo');
+    expect(head).not.toContain('Potenza');
+    expect(text(rows()[0])).toContain('16:40 /km');
+    // One pass is not a trend
+    expect(text(el())).not.toContain('Tempi per data');
+  });
+
+  it('shows the technique of each ski pass', async () => {
+    await open(
+      segmentDetail({
+        sport: 'cross_country_skiing',
+        ranking: [pass({ activity_type: 'skate_skiing_ws' })],
+      }),
+    );
+    expect(text(rows()[0])).toContain('Sci di fondo, pattinato');
+  });
+
+  it('says while the past is still being compared, and when there is no pass', async () => {
+    await open(segmentDetail({ complete: false, passes: 0, best_s: null, ranking: [] }));
+    expect(text(el().querySelector('[role=status]'))).toContain('attività passate');
+    expect(text(el())).toContain('Nessun passaggio');
+    expect(el().querySelector('table')).toBeNull();
+  });
+
+  it('renames the segment', async () => {
+    await open();
+    button('Rinomina').click();
+    await settle(fixture);
+    const input = el().querySelector<HTMLInputElement>('form input')!;
+    expect(input.value).toBe('Synthetic climb');
+    input.value = '  New name ';
+    input.dispatchEvent(new Event('input'));
+    await settle(fixture);
+    button('Salva').click();
+    button('Salva').click();
+    const req = backend.expectOne({ method: 'PATCH', url: '/api/garmin/segments/7' });
+    expect(req.request.body).toEqual({ name: 'New name' });
+    req.flush(segment({ name: 'New name' }));
+    await settle(fixture);
+    expect(text(el().querySelector('h1'))).toBe('New name');
+    expect(el().querySelector('form')).toBeNull();
+    expect(rows()).toHaveLength(2);
+  });
+
+  it('keeps the form open when the name cannot be saved', async () => {
+    await open();
+    button('Rinomina').click();
+    await settle(fixture);
+    button('Salva').click();
+    backend
+      .expectOne({ method: 'PATCH', url: '/api/garmin/segments/7' })
+      .flush(null, { status: 500, statusText: 'Server Error' });
+    await settle(fixture);
+    expect(text(el().querySelector('[role=alert]'))).toContain('rinominare');
+    expect(el().querySelector('form')).not.toBeNull();
+  });
+
+  it('deletes only after a confirmation, then goes back to the list', async () => {
+    await open();
+    confirmed = false;
+    button('Elimina').click();
+    backend.expectNone({ method: 'DELETE' });
+    confirmed = true;
+    button('Elimina').click();
+    backend.expectOne({ method: 'DELETE', url: '/api/garmin/segments/7' }).flush(null);
+    await settle(fixture);
+    expect(TestBed.inject(Router).url).toBe('/segments');
+  });
+
+  it('says when there is no such segment, without asking for a bad id', async () => {
+    fixture.componentRef.setInput('id', '9');
+    await settle(fixture);
+    backend
+      .expectOne('/api/garmin/segments/9')
+      .flush(null, { status: 404, statusText: 'Not Found' });
+    await settle(fixture);
+    expect(text(el())).toContain("Non c'è un segmento con questo indirizzo");
+
+    fixture.componentRef.setInput('id', 'abc');
+    await settle(fixture);
+    expect(text(el())).toContain("Non c'è un segmento con questo indirizzo");
+  });
+
+  it('drops the answer for a segment left in the meantime', async () => {
+    fixture.componentRef.setInput('id', '7');
+    await settle(fixture);
+    const old = backend.expectOne('/api/garmin/segments/7');
+    await open(segmentDetail({ id: 8, name: 'Second climb' }));
+    old.flush(segmentDetail());
+    await settle(fixture);
+    expect(text(el().querySelector('h1'))).toBe('Second climb');
+  });
+});

@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -30,12 +30,14 @@ const TRACK: GarminTrack = (() => {
   imports: [ElevationProfileView],
   template: `<app-elevation-profile
     [track]="track"
+    [selectable]="selectable()"
     (selection)="selections.push($event)"
     (hover)="hovers.push($event)"
   />`,
 })
 class Host {
   readonly track = TRACK;
+  readonly selectable = signal(true);
   readonly selections: (TrackRange | null)[] = [];
   readonly hovers: (number | null)[] = [];
 }
@@ -130,6 +132,22 @@ describe('ElevationProfileView', () => {
       'Seleziona tratto',
     );
   });
+
+  it.each([false, true])(
+    'only shows the profile when nothing is to select (touch: %s)',
+    async (touch) => {
+      stubPointer(touch);
+      const fixture = TestBed.createComponent(Host);
+      fixture.componentInstance.selectable.set(false);
+      await fixture.whenStable();
+      await fixture.whenStable();
+      const el = fixture.nativeElement as HTMLElement;
+      expect(fake.options).toHaveLength(1);
+      expect(fake.actions).toEqual([]);
+      expect(el.textContent).not.toContain('Trascina');
+      expect(el.querySelector('button')).toBeNull();
+    },
+  );
 
   it('turns selection on with a button on touch screens', async () => {
     stubPointer(true);

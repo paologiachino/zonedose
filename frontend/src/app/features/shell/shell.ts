@@ -32,6 +32,7 @@ const NAV: readonly { label: string; items: readonly NavItem[] }[] = [
     items: [
       { label: 'Dashboard', link: '/', exact: true },
       { label: 'Attività', link: '/activities', exact: false },
+      { label: 'Segmenti', link: '/segments', exact: false },
     ],
   },
   { label: 'Account', items: [{ label: 'Garmin', link: '/garmin', exact: false }] },

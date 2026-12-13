@@ -1,0 +1,175 @@
+<main class="mx-auto flex max-w-5xl flex-col gap-6 p-6">
+  <app-page-header [trail]="['Allenamento', 'Segmenti', heading()]" [heading]="heading()">
+    @if (segment(); as s) {
+      <button
+        type="button"
+        class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-50 disabled:opacity-50"
+        [disabled]="busy()"
+        [attr.aria-expanded]="draft() !== null"
+        (click)="startRenaming(s.name)"
+      >
+        Rinomina
+      </button>
+      <button
+        type="button"
+        class="rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm text-red-800 hover:bg-red-50 disabled:opacity-50"
+        [disabled]="busy()"
+        (click)="remove()"
+      >
+        Elimina
+      </button>
+    }
+  </app-page-header>
+
+  @if (loadError() ?? actionError(); as message) {
+    <p role="alert" class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+      {{ message }}
+    </p>
+  }
+
+  @if (loading()) {
+    <p class="text-slate-500">Caricamento…</p>
+  } @else if (segment(); as s) {
+    @if (draft() !== null) {
+      <form class="flex flex-wrap items-end gap-2" (submit)="rename($event)">
+        <label class="flex min-w-0 grow flex-col gap-1 text-sm">
+          <span class="text-slate-600">Nome del segmento</span>
+          <input
+            type="text"
+            class="rounded-md border border-slate-300 bg-white px-2 py-1.5"
+            [attr.maxlength]="maxName"
+            [value]="draft()"
+            (input)="draft.set($any($event.target).value)"
+          />
+        </label>
+        <button
+          type="submit"
+          class="rounded-md bg-slate-900 px-3 py-1.5 text-sm text-white disabled:opacity-50"
+          [disabled]="busy() || !draft()?.trim()"
+        >
+          Salva
+        </button>
+        <button
+          type="button"
+          class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
+          [disabled]="busy()"
+          (click)="draft.set(null)"
+        >
+          Annulla
+        </button>
+      </form>
+    }
+
+    <p>
+      <span class="rounded px-1.5 py-0.5 text-xs {{ sportBadges[s.sport] }}">{{
+        sportLabels[s.sport]
+      }}</span>
+    </p>
+
+    <dl class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      @for (f of figures(); track f.label) {
+        <div class="rounded-md border border-slate-200 bg-white p-3">
+          <dt class="text-xs text-slate-500">{{ f.label }}</dt>
+          <dd class="text-lg font-medium">{{ f.value }}</dd>
+        </div>
+      }
+    </dl>
+
+    @if (track(); as t) {
+      <section aria-labelledby="track-title" class="flex flex-col gap-2">
+        <h2 id="track-title" class="text-lg font-semibold">Percorso</h2>
+        <app-track-map [coordinates]="t.coordinates" [position]="hover()" />
+        <app-elevation-profile [track]="t" [selectable]="false" (hover)="hover.set($event)" />
+      </section>
+    }
+
+    <section aria-labelledby="ranking-title" class="flex flex-col gap-2">
+      <h2 id="ranking-title" class="text-lg font-semibold">I tuoi passaggi</h2>
+      @if (!s.complete) {
+        <p
+          role="status"
+          class="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+        >
+          Il confronto con le attività passate non è ancora finito: prosegue da solo ogni ora e
+          altri passaggi possono aggiungersi.
+        </p>
+      }
+      @if (s.ranking.length === 0) {
+        <p class="text-slate-600">Nessun passaggio su questo segmento.</p>
+      } @else {
+        <div class="overflow-x-auto rounded-md border border-slate-200 bg-white">
+          <table class="w-full text-sm whitespace-nowrap">
+            <caption class="sr-only">
+              Passaggi dal più veloce al più lento
+            </caption>
+            <thead class="border-b border-slate-200 text-left text-xs text-slate-500">
+              <tr>
+                <th scope="col" class="px-3 py-2 text-right font-normal">#</th>
+                <th scope="col" class="px-3 py-2 font-normal">Data</th>
+                <th scope="col" class="px-3 py-2 text-right font-normal">Tempo</th>
+                <th scope="col" class="px-3 py-2 text-right font-normal">Dal migliore</th>
+                <th scope="col" class="px-3 py-2 text-right font-normal">In movimento</th>
+                <th scope="col" class="px-3 py-2 text-right font-normal">
+                  {{ s.sport === 'hiking' ? 'Passo' : 'Velocità' }}
+                </th>
+                @if (hasPower()) {
+                  <th scope="col" class="px-3 py-2 text-right font-normal">Potenza</th>
+                }
+              </tr>
+            </thead>
+            <tbody class="tabular-nums">
+              @for (p of s.ranking; track p.activity_id + '-' + p.number) {
+                <tr class="border-b border-slate-100 last:border-0">
+                  <td class="px-3 py-2 text-right text-slate-500">{{ p.rank }}</td>
+                  <td class="px-3 py-2">
+                    <a
+                      [routerLink]="['/activities', p.activity_id]"
+                      class="text-indigo-700 hover:underline"
+                      >{{ p.start_time | date: 'd MMM y' }}</a
+                    >
+                    @if (hasLaps(p.activity_id)) {
+                      <span class="text-slate-500"> · giro {{ p.number }}</span>
+                    }
+                    @if (s.sport === 'cross_country_skiing') {
+                      <span class="block text-xs text-slate-500">{{
+                        typeLabel(p.activity_type)
+                      }}</span>
+                    }
+                  </td>
+                  <td class="px-3 py-2 text-right font-medium">{{ duration(p.seconds) }}</td>
+                  <td class="px-3 py-2 text-right">{{ gap(p.behind_s) }}</td>
+                  <td class="px-3 py-2 text-right">{{ duration(p.moving_s) }}</td>
+                  <td class="px-3 py-2 text-right">
+                    {{ passSpeed(s.sport, p.average_speed_mps) }}
+                  </td>
+                  @if (hasPower()) {
+                    <td class="px-3 py-2 text-right">{{ number(p.average_power_w, 'W') }}</td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="text-xs text-slate-500">
+          La classifica usa il tempo con le soste. Differenze di uno o due secondi rientrano
+          nell'errore del GPS.
+        </p>
+      }
+    </section>
+
+    @if (s.ranking.length > 1) {
+      <section aria-labelledby="times-title" class="flex flex-col gap-2">
+        <h2 id="times-title" class="text-lg font-semibold">Tempi per data</h2>
+        <figure class="rounded-md border border-slate-200 bg-white p-3">
+          <figcaption class="mb-1 text-xs text-slate-500">Più in alto, più veloce</figcaption>
+          <app-segment-times [ranking]="s.ranking" />
+        </figure>
+      </section>
+    }
+  } @else if (!loadError()) {
+    <p class="text-slate-600">
+      Non c'è un segmento con questo indirizzo: forse è stato eliminato.
+      <a routerLink="/segments" class="text-indigo-700 hover:underline">Tutti i segmenti</a>
+    </p>
+  }
+</main>

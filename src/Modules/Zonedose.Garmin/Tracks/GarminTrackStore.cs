@@ -18,7 +18,11 @@ public sealed record StoredTrack(
     double?[] DistancesMeters,
     double?[] SpeedsMetersPerSecond,
     int?[] PowersWatts,
-    double?[] CadencesRpm);
+    double?[] CadencesRpm)
+{
+    /// <summary>When this track was stored: another value means it was fetched again since.</summary>
+    public DateTimeOffset StoredAt { get; init; }
+}
 
 /// <summary>
 /// Each user's GPS tracks. Every query runs in a transaction that sets
@@ -125,7 +129,8 @@ public sealed class GarminTrackStore : IAsyncDisposable
             SELECT started_at, altitudes_m, heart_rates, distances_m, speeds_mps, powers_w, cadences_rpm,
                    ARRAY(SELECT ST_X(d.geom) FROM ST_DumpPoints(track) d ORDER BY d.path),
                    ARRAY(SELECT ST_Y(d.geom) FROM ST_DumpPoints(track) d ORDER BY d.path),
-                   ARRAY(SELECT ST_M(d.geom) FROM ST_DumpPoints(track) d ORDER BY d.path)
+                   ARRAY(SELECT ST_M(d.geom) FROM ST_DumpPoints(track) d ORDER BY d.path),
+                   created_at
             FROM {_table} WHERE user_id = $1 AND activity_id = $2
             """, conn, tx);
         cmd.Parameters.AddWithValue(userId);
@@ -139,11 +144,28 @@ public sealed class GarminTrackStore : IAsyncDisposable
                 track = new StoredTrack(activityId, r.GetFieldValue<DateTimeOffset>(0),
                     r.GetFieldValue<double[]>(7), r.GetFieldValue<double[]>(8), r.GetFieldValue<double[]>(9),
                     r.GetFieldValue<double?[]>(1), r.GetFieldValue<int?[]>(2),
-                    Aligned<double?>(r, 3, count), Aligned<double?>(r, 4, count), Aligned<int?>(r, 5, count), Aligned<double?>(r, 6, count));
+                    Aligned<double?>(r, 3, count), Aligned<double?>(r, 4, count), Aligned<int?>(r, 5, count), Aligned<double?>(r, 6, count))
+                {
+                    StoredAt = r.GetFieldValue<DateTimeOffset>(10),
+                };
             }
         }
         await tx.CommitAsync(ct);
         return track;
+    }
+
+    /// <summary>When the activity's track was stored, without reading it; null if there is none.</summary>
+    public async Task<DateTimeOffset?> StoredAtAsync(string userId, long activityId, CancellationToken ct)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await RowSecurity.SetUserAsync(conn, userId, ct);
+        await using var cmd = new NpgsqlCommand($"SELECT created_at FROM {_table} WHERE user_id = $1 AND activity_id = $2", conn, tx);
+        cmd.Parameters.AddWithValue(userId);
+        cmd.Parameters.AddWithValue(activityId);
+        var at = await cmd.ExecuteScalarAsync(ct);
+        await tx.CommitAsync(ct);
+        return at is DateTime stored ? new DateTimeOffset(stored, TimeSpan.Zero) : null;
     }
 
     /// <summary>A per-point array, or all nulls for a track stored before the column existed.</summary>

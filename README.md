@@ -4,7 +4,7 @@ Zonedose is a multi-user web site for sports activities and health data. Each pe
 
 It is built for personal and family use on a homelab, and designed so that it can become a public site later.
 
-> Status: phase 5 of the [migration plan](docs/orchard-migration-plan.md) in progress: on top of Google sign-in, account approval, server-side sessions and user administration, each person connects Garmin with a personal API key; activities, GPS tracks (PostGIS) and daily health metrics (HRV, sleep, Body Battery, stress, VO2 max) sync every hour; activities are shown in a list, on a map and with their full figures. Next: comparisons between two activities, then activity visibility and cycling segments.
+> Status: phase 5 of the [migration plan](docs/orchard-migration-plan.md) in progress: on top of Google sign-in, account approval, server-side sessions and user administration, each person connects Garmin with a personal API key; activities, GPS tracks (PostGIS) and daily health metrics (HRV, sleep, Body Battery, stress, VO2 max) sync every hour; activities are shown in a list, on a map and with their full figures. Two activities can be compared, and each can be kept private or shared. On personal segments of a ride, ski outing or hike, every pass is ranked by time. In progress: climbs and flat stretches proposed as segments.
 
 ## What it does
 
