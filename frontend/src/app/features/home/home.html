@@ -28,7 +28,7 @@
       <section class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-navy/5">
         <p class="text-navy">Collega il tuo Garmin per vedere recupero e attività</p>
         <a
-          routerLink="/garmin"
+          routerLink="/profile"
           class="mt-4 inline-block rounded-lg bg-coral px-4 py-2 text-sm font-semibold text-navy hover:bg-coral/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
           >Collega Garmin</a
         >
@@ -38,7 +38,7 @@
       @if (garmin.state() === 'error') {
         <p role="alert" class="rounded-xl bg-coral/15 px-4 py-3 text-sm ring-1 ring-coral/40">
           <a
-            routerLink="/garmin"
+            routerLink="/profile"
             class="font-medium text-navy underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
             >Sincronizzazione Garmin non riuscita →</a
           >

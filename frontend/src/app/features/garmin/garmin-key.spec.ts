@@ -66,7 +66,7 @@ describe('GarminKey', () => {
 
   async function open(status: GarminKeyStatus): Promise<HTMLElement> {
     harness = await RouterTestingHarness.create();
-    const navigation = harness.navigateByUrl('/garmin');
+    const navigation = harness.navigateByUrl('/profile');
     await settle(harness);
     backend.expectOne('/api/garmin/key').flush(status);
     await navigation;
@@ -89,10 +89,11 @@ describe('GarminKey', () => {
     await settle(harness);
   }
 
-  it('titles the page through the page header', async () => {
+  it('is a titled section of the profile page', async () => {
     const page = await open(NOT_CONNECTED);
     expect(page.querySelectorAll('h1')).toHaveLength(1);
-    expect(page.querySelector('app-page-header h1')?.textContent).toContain('Garmin');
+    expect(page.querySelector('app-page-header h1')?.textContent).toContain('Profilo');
+    expect(page.querySelector('app-garmin-key h2')?.textContent).toContain('Garmin');
   });
 
   it('explains how to create a key when not connected, in a password field', async () => {

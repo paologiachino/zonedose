@@ -11,6 +11,7 @@ export const USERS = {
     display_name: 'Ada Example',
     status: 'active',
     role: 'user',
+    photo_version: null,
   },
   admin: {
     id: '00000000-0000-4000-8000-000000000002',
@@ -18,6 +19,7 @@ export const USERS = {
     display_name: 'Admin Example',
     status: 'active',
     role: 'admin',
+    photo_version: null,
   },
   pending: {
     id: '00000000-0000-4000-8000-000000000003',
@@ -25,6 +27,7 @@ export const USERS = {
     display_name: null,
     status: 'pending',
     role: 'user',
+    photo_version: null,
   },
   disabled: {
     id: '00000000-0000-4000-8000-000000000004',
@@ -32,6 +35,7 @@ export const USERS = {
     display_name: 'Gone Example',
     status: 'disabled',
     role: 'user',
+    photo_version: null,
   },
 } as const satisfies Record<string, User>;
 
@@ -55,6 +59,10 @@ export class FakeSession {
   async logout(): Promise<void> {
     this.logoutCalls++;
     this.user.set(null);
+  }
+
+  setPhotoVersion(version: string | null): void {
+    this.user.update((user) => user && { ...user, photo_version: version });
   }
 
   clear(): void {

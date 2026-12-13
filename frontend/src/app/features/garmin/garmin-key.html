@@ -1,5 +1,5 @@
-<main class="mx-auto flex max-w-3xl flex-col gap-4 p-6">
-  <app-page-header [trail]="['Account', 'Garmin']" heading="Garmin" />
+<section aria-labelledby="garmin-title" class="flex flex-col gap-4">
+  <h2 id="garmin-title" class="font-display text-xl font-semibold text-navy">Garmin</h2>
 
   @if (error(); as message) {
     <p role="alert" class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
@@ -82,9 +82,9 @@
 
     @if (showForm()) {
       <section class="flex flex-col gap-3 rounded-md border border-slate-200 bg-white p-4">
-        <h2 class="font-medium">
+        <h3 class="font-medium">
           {{ s.connected ? 'Nuova chiave' : 'Collega il tuo account Garmin' }}
-        </h2>
+        </h3>
         <ol class="list-decimal pl-5 text-sm text-slate-700">
           <li>
             Apri
@@ -133,4 +133,4 @@
       </section>
     }
   }
-</main>
+</section>

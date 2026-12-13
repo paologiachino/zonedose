@@ -28,7 +28,7 @@ import { GarminStatusStore } from '../garmin/garmin-status.store';
       }
       @case ('error') {
         <a
-          routerLink="/garmin"
+          routerLink="/profile"
           class="flex items-start gap-2.5 rounded-lg bg-white/5 px-3 py-2.5 text-sm text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
         >
           <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-coral"></span>
@@ -37,7 +37,7 @@ import { GarminStatusStore } from '../garmin/garmin-status.store';
       }
       @case ('disconnected') {
         <a
-          routerLink="/garmin"
+          routerLink="/profile"
           class="flex items-start gap-2.5 rounded-lg bg-white/5 px-3 py-2.5 text-sm text-white/80 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
         >
           <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-white/40"></span>
