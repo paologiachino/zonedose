@@ -695,7 +695,9 @@ describe('activities pages', () => {
     ]);
     expect(JSON.stringify(chartFake.options)).toContain('#00CC00');
     expect(text).toContain('272 W');
-    expect(text).toContain('20 min');
+    expect(page.querySelector('app-power-curve [role="img"]')?.getAttribute('aria-label')).toBe(
+      'Miglior potenza media per durata: 5 s 450 W, 20 min 275 W',
+    );
     expect(text).toContain('172 passi/min');
     expect(text).toContain('1,16 m');
     // Nothing recorded: no box for it

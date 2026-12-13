@@ -70,21 +70,7 @@
           }
         </dl>
         @if (powerCurve().length > 0) {
-          <table class="w-full max-w-md text-sm">
-            <caption class="text-left text-sm text-slate-600">
-              Miglior potenza media per durata
-            </caption>
-            <tbody>
-              @for (p of powerCurve(); track p.seconds) {
-                <tr class="border-b border-slate-100">
-                  <th scope="row" class="py-1 text-left font-normal text-slate-600">
-                    {{ span(p.seconds) }}
-                  </th>
-                  <td class="py-1 text-right tabular-nums">{{ p.watts }} W</td>
-                </tr>
-              }
-            </tbody>
-          </table>
+          <app-power-curve [sport]="d.activity.sport" [power]="d.power" />
         }
       </section>
     }
