@@ -47,9 +47,24 @@ export function localDate(d: Date): string {
 }
 
 /** yyyy-MM-dd as a local date at midnight (new Date('2026-12-01') would be UTC). */
-function parseLocal(date: string): Date {
+export function parseLocal(date: string): Date {
   const [y, m, d] = date.split('-').map(Number);
   return new Date(y, m - 1, d);
+}
+
+/** The day `days` after a date (before it, when negative), by calendar days. */
+export function addDays(date: string, days: number): string {
+  const d = parseLocal(date);
+  return localDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + days));
+}
+
+/** Every calendar day from `from` to `to`, inclusive. */
+export function datesBetween(from: string, to: string): string[] {
+  const out: string[] = [];
+  for (let date = from; date <= to; date = addDays(date, 1)) {
+    out.push(date);
+  }
+  return out;
 }
 
 /** The last `days` days up to and including today, stepping by calendar days (safe across DST). */

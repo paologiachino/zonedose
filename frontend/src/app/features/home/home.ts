@@ -10,15 +10,12 @@ import {
   SPORT_LABELS,
 } from '../activities/format';
 import { GarminStatusStore } from '../garmin/garmin-status.store';
-import {
-  GarminActivity,
-  GarminDaily,
-  GarminService,
-  HrvStatus,
-  SleepQuality,
-} from '../garmin/garmin.service';
+import { GarminActivity, GarminDaily, GarminService } from '../garmin/garmin.service';
+import { HRV_BADGES, num, SLEEP_LABELS } from '../recovery/labels';
+import type { RecoveryMetric } from '../recovery/metrics';
 import {
   Dated,
+  datesBetween,
   dayLabel,
   hoursMinutes,
   localDate,
@@ -40,32 +37,6 @@ export function greeting(hour: number): 'Buongiorno' | 'Buon pomeriggio' | 'Buon
   return hour >= 12 && hour < 18 ? 'Buon pomeriggio' : 'Buonasera';
 }
 
-/** Badge text and Tailwind colours (spelled out so the build keeps them). */
-interface Badge {
-  label: string;
-  classes: string;
-}
-
-const NAVY_TINT = 'bg-navy/10 text-navy';
-const OK_TINT = 'bg-ok/15 text-ok';
-// Text on coral is navy, never white
-const CORAL_TINT = 'bg-coral/20 text-navy';
-
-const HRV_BADGES: Record<HrvStatus, Badge | null> = {
-  BALANCED: { label: 'Bilanciato', classes: OK_TINT },
-  UNBALANCED: { label: 'Sbilanciato', classes: NAVY_TINT },
-  LOW: { label: 'Basso', classes: NAVY_TINT },
-  POOR: { label: 'Scarso', classes: CORAL_TINT },
-  NONE: null,
-};
-
-const SLEEP_LABELS: Record<SleepQuality, string> = {
-  EXCELLENT: 'Ottimo',
-  GOOD: 'Buono',
-  FAIR: 'Discreto',
-  POOR: 'Scarso',
-};
-
 /** Sleep stages of the card's bar, deepest first, in the trend chart's colours. */
 const STAGES = [
   { key: 'deep_s', label: 'profondo', classes: 'bg-navy' },
@@ -73,24 +44,6 @@ const STAGES = [
   { key: 'rem_s', label: 'REM', classes: 'bg-navy/70' },
   { key: 'awake_s', label: 'sveglio', classes: 'bg-coral' },
 ] as const;
-
-/** Italian digits (11.482), or a dash when missing. */
-function num(value: number | null | undefined): string {
-  return value === null || value === undefined ? '—' : value.toLocaleString('it-IT');
-}
-
-/** Every calendar day from `from` to `to`, inclusive (yyyy-MM-dd, local). */
-function datesBetween(from: string, to: string): string[] {
-  const [y, m, d] = from.split('-').map(Number);
-  const out: string[] = [];
-  for (let n = 0; ; n++) {
-    const date = localDate(new Date(y, m - 1, d + n));
-    if (date > to) {
-      return out;
-    }
-    out.push(date);
-  }
-}
 
 /** One answer of GET /api/garmin/daily and the period it was asked for. */
 interface DailyData {
@@ -318,6 +271,11 @@ export class Home {
   protected dayOf(value: Dated | null): string {
     const data = this.daily();
     return value && data ? dayLabel(value.date, data.today) : '';
+  }
+
+  /** The page of a measure, on the day its value comes from. */
+  protected dayPage(metric: RecoveryMetric, value: Dated | null): string[] {
+    return ['/recovery', metric, value?.date ?? localDate(new Date())];
   }
 
   protected activityName(a: GarminActivity): string {

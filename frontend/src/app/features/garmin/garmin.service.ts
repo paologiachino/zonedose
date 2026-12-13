@@ -166,6 +166,53 @@ export interface GarminDaily {
   vo2max: number | null;
 }
 
+/** A component of the sleep score, under Garmin's name for it. */
+export interface GarminSleepScore {
+  key: string;
+  value: number | null;
+  quality: string | null;
+  optimal_low: number | null;
+  optimal_high: number | null;
+}
+
+/**
+ * GET /api/garmin/daily/{date}: the day with the figures only its pages show.
+ * Times are the watch's clock, without an offset.
+ */
+export interface GarminDayDetail extends GarminDaily {
+  hr_min: number | null;
+  hr_max: number | null;
+  hrv_5min_high: number | null;
+  sleep_start: string | null;
+  sleep_end: string | null;
+  awake_count: number | null;
+  nap_s: number | null;
+  sleep_respiration: number | null;
+  sleep_hr: number | null;
+  sleep_spo2_avg: number | null;
+  sleep_spo2_min: number | null;
+  sleep_scores: GarminSleepScore[];
+}
+
+export type GarminCurveName = 'hrv' | 'body-battery' | 'heart-rate';
+
+/** What charged or drained the Body Battery, and by how many points. */
+export interface GarminCurveEvent {
+  type: string;
+  start: string;
+  duration_s: number;
+  impact: number | null;
+}
+
+/** The readings within a day: times (the watch's clock, no offset) and values aligned, null for a gap. */
+export interface GarminCurve {
+  date: string;
+  curve: GarminCurveName;
+  times: string[];
+  values: (number | null)[];
+  events: GarminCurveEvent[];
+}
+
 const BASE = '/api/garmin';
 
 /** Calls to the Garmin API (src/Modules/Zonedose.Garmin/Controllers). */
@@ -237,6 +284,16 @@ export class GarminService {
   /** Oldest first, only the days with data; `from` and `to` are yyyy-MM-dd and inclusive. */
   daily(from: string, to: string): Promise<GarminDaily[]> {
     return firstValueFrom(this.http.get<GarminDaily[]>(`${BASE}/daily`, { params: { from, to } }));
+  }
+
+  /** One day with every stored figure; all null when there is nothing. */
+  day(date: string): Promise<GarminDayDetail> {
+    return firstValueFrom(this.http.get<GarminDayDetail>(`${BASE}/daily/${date}`));
+  }
+
+  /** The readings within a day; the first time the backend asks Garmin for them, so it can be slow. */
+  curve(date: string, curve: GarminCurveName): Promise<GarminCurve> {
+    return firstValueFrom(this.http.get<GarminCurve>(`${BASE}/daily/${date}/curves/${curve}`));
   }
 
   sports(): Promise<GarminSport[]> {
