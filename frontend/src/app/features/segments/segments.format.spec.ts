@@ -56,6 +56,11 @@ describe('segment formatting', () => {
     expect(suggestedName(meters, grade)).toBe(name);
   });
 
+  it('calls a proposal what it was found as', () => {
+    expect(suggestedName(4000, 0.2, 'flat')).toBe('Tratto in piano di 4 km');
+    expect(suggestedName(900, 2.96, 'climb')).toBe('Salita di 900 m al 3%');
+  });
+
   it.each([
     [404, 'load', 'Non è stato possibile caricare'],
     [404, 'create', 'non ha più un percorso'],
@@ -63,6 +68,9 @@ describe('segment formatting', () => {
     [422, 'rename', 'da 1 a 100 caratteri'],
     [404, 'rename', 'non esiste più'],
     [500, 'delete', 'Non è stato possibile eliminare'],
+    [404, 'confirm', 'non c’è più'],
+    [422, 'confirm', 'da 1 a 100 caratteri'],
+    [500, 'dismiss', 'Non è stato possibile'],
     [0, 'load', 'Il server non risponde'],
   ] as const)('explains a %d on %s', (status, action, text) => {
     expect(describeSegmentError(new HttpErrorResponse({ status }), action)).toContain(text);

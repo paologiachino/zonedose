@@ -26,6 +26,11 @@ export function segment(changes: Partial<Segment> = {}): Segment {
   };
 }
 
+/** The same climb as the hourly task proposes it: without a name. */
+export function proposal(changes: Partial<Segment> = {}): Segment {
+  return segment({ id: 20, kind: 'climb', status: 'proposed', name: '', passes: 7, ...changes });
+}
+
 export function pass(changes: Partial<SegmentPass> = {}): SegmentPass {
   return {
     activity_id: 11,

@@ -29,9 +29,7 @@ public sealed class SegmentExaminer(
     public async Task ExamineSegmentAsync(string userId, SegmentShape segment, int? maxActivities, CancellationToken ct)
     {
         var rules = SegmentSports.Rules(segment.Sport);
-        string[] types = [.. (await activities.TypeCountsAsync(userId, ct))
-            .Where(t => SegmentSports.Of(t.TypeKey) == segment.Sport)
-            .Select(t => t.TypeKey!)];
+        var types = await TypesAsync(userId, segment.Sport, ct);
         var candidates = await segments.CandidatesAsync(userId, segment, types, rules.ToleranceMeters, ct);
         var complete = maxActivities is null || candidates.Count <= maxActivities;
         foreach (var activityId in candidates.Take(maxActivities ?? int.MaxValue))
@@ -50,6 +48,10 @@ public sealed class SegmentExaminer(
             await segments.SetCompleteAsync(userId, segment.Id, ct);
         }
     }
+
+    /// <summary>The Garmin types of a sport among the user's activities.</summary>
+    public async Task<string[]> TypesAsync(string userId, string sport, CancellationToken ct) =>
+        [.. (await activities.TypeCountsAsync(userId, ct)).Where(t => SegmentSports.Of(t.TypeKey) == sport).Select(t => t.TypeKey!)];
 
     /// <summary>
     /// Compares an activity with the user's segments of its sport and records that

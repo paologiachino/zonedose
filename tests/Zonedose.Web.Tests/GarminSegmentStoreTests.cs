@@ -175,9 +175,9 @@ public sealed class GarminSegmentStoreTests(OrchardFixture orchard)
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/api/garmin/sync")).StatusCode);
         Assert.Equal(kept.Id, Assert.Single(await store.RankingAsync(user, id, Token)).ActivityId);
 
-        Assert.True(await store.DeleteAsync(user, id, Token));
+        Assert.True(await store.RemoveAsync(user, id, Token));
         Assert.Equal(0, await VisibleRowsAsync(PassesTable, user));
-        Assert.False(await store.DeleteAsync(user, id, Token));
+        Assert.False(await store.RemoveAsync(user, id, Token));
     }
 
     private static async Task<long> VisibleRowsAsync(string table, string? userId)

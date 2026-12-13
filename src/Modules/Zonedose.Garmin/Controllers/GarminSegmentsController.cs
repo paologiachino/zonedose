@@ -15,8 +15,10 @@ namespace Zonedose.Garmin.Controllers;
 /// else's segments or passes.
 ///
 /// <list type="bullet">
-/// <item>GET    /api/garmin/segments?sport=: the segments, newest first, each with
-/// how many passes it has and the best time; <c>sport</c> is one of
+/// <item>GET    /api/garmin/segments?status=&amp;sport=: the confirmed segments,
+/// newest first, or with <c>status=proposed</c> the stretches proposed as
+/// segments, at most <see cref="MaxProposals"/>, the most covered first; each with
+/// how many passes it has and the best time. <c>sport</c> is one of
 /// <see cref="SegmentSports.All"/>.</item>
 /// <item>POST   /api/garmin/segments: {"activity_id", "from", "to", "name"}: a
 /// segment from the stretch between two points of an activity's track, with the
@@ -24,8 +26,11 @@ namespace Zonedose.Garmin.Controllers;
 /// 422 for a sport without segments, a bad or too short stretch, or a bad name.</item>
 /// <item>GET    /api/garmin/segments/{segmentId}: one segment with its line and the
 /// ranking of its passes.</item>
-/// <item>PATCH  /api/garmin/segments/{segmentId}: {"name"}: renames it.</item>
-/// <item>DELETE /api/garmin/segments/{segmentId}: deletes it and its passes.</item>
+/// <item>PATCH  /api/garmin/segments/{segmentId}: {"name", "status"}, at
+/// least one: renames it, and with <c>confirmed</c> makes a proposal a segment (it
+/// needs a name); with <c>dismissed</c> refuses a proposal for good (204).</item>
+/// <item>DELETE /api/garmin/segments/{segmentId}: deletes it and its passes; the
+/// same stretch is not proposed again if it once was.</item>
 /// <item>GET    /api/garmin/activities/{activityId}/segments: the passes of one
 /// activity in the order they were covered, each with its place on its segment;
 /// 404 if the activity is not the user's.</item>
@@ -33,14 +38,17 @@ namespace Zonedose.Garmin.Controllers;
 /// </summary>
 [Route("api/garmin")]
 public sealed class GarminSegmentsController(
-    UserManager<IUser> userManager, GarminSegmentStore segments, SegmentExaminer examiner,
+    UserManager<IUser> userManager, GarminSegmentStore segments, SegmentExaminer examiner, SegmentProposer proposer,
     GarminActivityStore activities, GarminTrackStore tracks, TimeProvider clock)
     : ApiControllerBase(userManager)
 {
     public const int MaxNameLength = 100;
 
+    /// <summary>Proposals shown at a time: the others take the place of those answered.</summary>
+    public const int MaxProposals = 5;
+
     [HttpGet("segments")]
-    public async Task<IActionResult> List([FromQuery] string? sport, CancellationToken ct)
+    public async Task<IActionResult> List([FromQuery] string? sport, [FromQuery] string? status, CancellationToken ct)
     {
         var (user, error) = await RequireAsync(admin: false);
         if (error is not null)
@@ -51,7 +59,12 @@ public sealed class GarminSegmentsController(
         {
             return Invalid($"sport must be one of {string.Join(", ", SegmentSports.All)}");
         }
-        return Ok((await segments.ListAsync(user!.UserId, sport, ct)).Select(ToOut));
+        return status switch
+        {
+            null or GarminSegmentStore.Confirmed => Ok((await segments.ListAsync(user!.UserId, sport, ct)).Select(ToOut)),
+            GarminSegmentStore.Proposed => Ok((await segments.ProposalsAsync(user!.UserId, sport, MaxProposals, ct)).Select(ToOut)),
+            _ => Invalid("status must be confirmed or proposed"),
+        };
     }
 
     [HttpPost("segments")]
@@ -92,9 +105,10 @@ public sealed class GarminSegmentsController(
             return Invalid($"A segment must be at least {SegmentSports.MinLengthMeters} m long");
         }
         var climb = SegmentGeometry.Climb(line.AltitudesMeters);
-        var segment = new NewSegment(sport, "custom", name, "confirmed", line, climb?.Gain, climb?.Loss, SegmentGeometry.AverageGrade(line));
+        var segment = new NewSegment(sport, "custom", name, GarminSegmentStore.Confirmed, line, climb?.Gain, climb?.Loss, SegmentGeometry.AverageGrade(line));
         var id = await segments.AddAsync(user.UserId, segment, clock.GetUtcNow(), ct);
         await examiner.ExamineSegmentAsync(user.UserId, new SegmentShape(id, sport, line), SegmentExaminer.MaxActivitiesAtCreation, ct);
+        await proposer.WithdrawAsync(user.UserId, sport, line, ct);
         return await DetailAsync(user.UserId, id, ct) is { } detail
             ? Created($"/api/garmin/segments/{id}", detail)
             : Missing("No such segment");
@@ -112,20 +126,45 @@ public sealed class GarminSegmentsController(
     }
 
     [HttpPatch("segments/{segmentId:long}")]
-    public async Task<IActionResult> Rename(long segmentId, [FromBody] GarminSegmentNameIn? body, CancellationToken ct)
+    public async Task<IActionResult> Update(long segmentId, [FromBody] GarminSegmentChangeIn? body, CancellationToken ct)
     {
         var (user, error) = await RequireAsync(admin: false);
         if (error is not null)
         {
             return error;
         }
-        if (ValidName(body?.Name) is not { } name)
+        if (body is null or { Name: null, Status: null })
+        {
+            return Invalid("name or status is required");
+        }
+        if (body.Status is not (null or GarminSegmentStore.Confirmed or GarminSegmentStore.Dismissed))
+        {
+            return Invalid("status must be confirmed or dismissed");
+        }
+        var name = ValidName(body.Name);
+        if (body.Name is not null && name is null)
         {
             return InvalidName();
         }
-        return await segments.RenameAsync(user!.UserId, segmentId, name, ct)
-            && await segments.GetAsync(user.UserId, segmentId, ct) is var (segment, _)
-            ? Ok(ToOut(segment))
+        if (await segments.GetAsync(user!.UserId, segmentId, ct) is not var (segment, _))
+        {
+            return Missing("No such segment");
+        }
+        if (body.Status == GarminSegmentStore.Dismissed)
+        {
+            if (segment.Status != GarminSegmentStore.Proposed)
+            {
+                return Invalid("Only a proposal can be dismissed");
+            }
+            return await segments.RemoveAsync(user.UserId, segmentId, ct) ? NoContent() : Missing("No such segment");
+        }
+        if (body.Status == GarminSegmentStore.Confirmed && (name ?? segment.Name).Length == 0)
+        {
+            return InvalidName();
+        }
+        return await segments.UpdateAsync(user.UserId, segmentId, name, body.Status == GarminSegmentStore.Confirmed, ct)
+            && await segments.GetAsync(user.UserId, segmentId, ct) is var (updated, _)
+            ? Ok(ToOut(updated))
             : Missing("No such segment");
     }
 
@@ -137,7 +176,7 @@ public sealed class GarminSegmentsController(
         {
             return error;
         }
-        return await segments.DeleteAsync(user!.UserId, segmentId, ct) ? NoContent() : Missing("No such segment");
+        return await segments.RemoveAsync(user!.UserId, segmentId, ct) ? NoContent() : Missing("No such segment");
     }
 
     [HttpGet("activities/{activityId:long}/segments")]
@@ -203,12 +242,14 @@ public sealed record GarminSegmentIn(
     [property: JsonPropertyName("to")] int? To,
     [property: JsonPropertyName("name")] string? Name);
 
-/// <summary>The body of PATCH /api/garmin/segments/{segmentId}.</summary>
-public sealed record GarminSegmentNameIn([property: JsonPropertyName("name")] string? Name);
+/// <summary>The body of PATCH /api/garmin/segments/{segmentId}: what is null stays as it is.</summary>
+public sealed record GarminSegmentChangeIn(
+    [property: JsonPropertyName("name")] string? Name,
+    [property: JsonPropertyName("status")] string? Status);
 
 /// <summary>
 /// A segment: lengths in metres, <c>average_grade</c> in percent, times in
-/// seconds. <c>complete</c> is false while some past activity has not been
+/// seconds. A proposal has an empty <c>name</c>. <c>complete</c> is false while some past activity has not been
 /// compared with it yet.
 /// </summary>
 public sealed record GarminSegmentOut(

@@ -11,6 +11,7 @@ export interface Segment {
   sport: SegmentSport;
   kind: 'climb' | 'flat' | 'custom';
   status: 'proposed' | 'confirmed' | 'dismissed';
+  /** Empty for a proposal. */
   name: string;
   length_m: number;
   gain_m: number | null;
@@ -92,9 +93,29 @@ function isMissing(error: unknown): boolean {
 export class SegmentsService {
   private readonly http = inject(HttpClient);
 
-  /** Newest first. */
+  /** The confirmed ones, newest first. */
   list(): Promise<Segment[]> {
     return firstValueFrom(this.http.get<Segment[]>(BASE));
+  }
+
+  /** Stretches worth a segment, the most covered first, a few at a time. */
+  proposals(): Promise<Segment[]> {
+    return firstValueFrom(this.http.get<Segment[]>(`${BASE}?status=proposed`));
+  }
+
+  confirm(id: number, name: string): Promise<Segment> {
+    return firstValueFrom(this.http.patch<Segment>(`${BASE}/${id}`, { status: 'confirmed', name }));
+  }
+
+  /** Refuses a proposal for good; one already gone is fine. */
+  async dismiss(id: number): Promise<void> {
+    try {
+      await firstValueFrom(this.http.patch<void>(`${BASE}/${id}`, { status: 'dismissed' }));
+    } catch (error) {
+      if (!isMissing(error)) {
+        throw error;
+      }
+    }
   }
 
   /** One segment, or null when there is none with that id. */

@@ -45,10 +45,18 @@ describe('ActivitySegments', () => {
     expect(second).toContain('Synthetic climb');
     expect(second).toContain('3,20 km');
     expect(second).toContain('11:58');
-    expect(second).toContain('2º di 7');
-    expect(second).toContain('+0:16');
-    expect(best).toContain('Miglior tempo di 3');
+    expect(second).toContain('+0:16 dal primo');
+    expect(second).toContain('7 passaggi');
+    expect(best).toContain('Miglior tempo');
+    expect(best).not.toContain('dal primo');
     expect(only).toContain('Unico passaggio');
+    const badges = [...el().querySelectorAll('li')].map((r) => r.querySelector('app-place-badge'));
+    expect(badges.map((badge) => badge?.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      '2ºposto 2 di 7',
+      '1ºposto 1 di 3',
+      // Nothing to be first among
+      undefined,
+    ]);
     expect(el().querySelector('li a')?.getAttribute('href')).toBe('/segments/7');
   });
 
