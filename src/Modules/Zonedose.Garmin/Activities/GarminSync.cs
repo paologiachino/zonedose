@@ -166,6 +166,7 @@ public sealed class GarminSync(
                 await segments.ExamineActivityAsync(userId, activityId, ct);
             }
         }
+        await segments.ForgetTracklessAsync(userId, ct);
         return stored;
     }
 }

@@ -74,6 +74,19 @@ public sealed class SegmentExaminer(
             await segments.SaveExaminedAsync(userId, activityId, activity.TypeKey ?? "", sport, storedAt, found, ct);
         });
 
+    /// <summary>Removes the passes of activities that no longer have a track; a failure is logged and left to the hourly task.</summary>
+    public async Task ForgetTracklessAsync(string userId, CancellationToken ct)
+    {
+        try
+        {
+            await segments.DropTracklessAsync(userId, ct);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogError("Passes of user {UserId} without a track could not be removed: {Error}", userId, exception.GetType().Name);
+        }
+    }
+
     /// <summary>
     /// What the sync and the creation of segments left behind: every segment not
     /// complete, then up to <paramref name="maxActivities"/> activities never
@@ -82,6 +95,7 @@ public sealed class SegmentExaminer(
     /// </summary>
     public async Task<int> CatchUpAsync(string userId, int maxActivities, CancellationToken ct)
     {
+        await ForgetTracklessAsync(userId, ct);
         foreach (var segment in await segments.IncompleteAsync(userId, ct))
         {
             await ExamineSegmentAsync(userId, segment, maxActivities: null, ct);

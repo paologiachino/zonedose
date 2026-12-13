@@ -243,15 +243,37 @@ public sealed class GarminSegmentStore : IAsyncDisposable
             return true;
         }, ct);
 
+    /// <summary>
+    /// Deletes the passes of activities whose track is gone: edited on Garmin, and
+    /// then without a file, with one that cannot be read, or without a position.
+    /// The old track stays stored, but it is not that activity's any more.
+    /// </summary>
+    public Task DropTracklessAsync(string userId, CancellationToken ct) =>
+        AsUserAsync(userId, async (conn, tx) =>
+        {
+            await TakeTurnAsync(conn, tx, userId, ct);
+            await using var cmd = new NpgsqlCommand($"""
+                DELETE FROM {_passes} p USING {_activities} a
+                WHERE p.user_id = $1 AND a.user_id = p.user_id AND a.activity_id = p.activity_id
+                  AND (a.track_status <> 'stored' OR (a.track_status IS NULL AND a.start_lat IS NULL))
+                """, conn, tx);
+            cmd.Parameters.AddWithValue(userId);
+            return await cmd.ExecuteNonQueryAsync(ct);
+        }, ct);
+
+    /// <summary>Writers of one user's passes wait for each other, until the transaction ends.</summary>
+    private static async Task TakeTurnAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string userId, CancellationToken ct)
+    {
+        await using var turn = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", conn, tx);
+        turn.Parameters.AddWithValue(userId);
+        await turn.ExecuteNonQueryAsync(ct);
+    }
+
     private async Task<bool> WritePassesAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx, string userId, long activityId, DateTimeOffset trackStoredAt,
         IReadOnlyDictionary<long, IReadOnlyList<SegmentPass>> passes, CancellationToken ct)
     {
-        await using (var turn = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", conn, tx))
-        {
-            turn.Parameters.AddWithValue(userId);
-            await turn.ExecuteNonQueryAsync(ct);
-        }
+        await TakeTurnAsync(conn, tx, userId, ct);
         // FOR SHARE: the track cannot be replaced, nor the activity deleted, until this commits
         await using (var current = new NpgsqlCommand(
             $"SELECT 1 FROM {_tracks} WHERE user_id = $1 AND activity_id = $2 AND created_at = $3 FOR SHARE", conn, tx))

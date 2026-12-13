@@ -139,6 +139,25 @@ public sealed class GarminSegmentSyncTests(OrchardFixture orchard)
         Assert.Equal(kept.Id, Assert.Single((await ReadAsync(user, segment.Id)).Ranking).Activity_id);
     }
 
+    /// <summary>Edited on Garmin, and there is no track to read any more: no file, a broken one, or no position at all.</summary>
+    [Theory]
+    [InlineData("missing", false)]
+    [InlineData("corrupt", false)]
+    [InlineData("fit", true)]
+    public async Task A_ride_edited_into_one_without_a_track_loses_its_pass(string file, bool indoor)
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (kept, edited) = (Ride(1), Ride());
+        var (user, _, key) = await RiderAsync(kept, edited);
+        var segment = await CreateAsync(user, kept.Id);
+        Assert.Equal(2, segment.Passes);
+
+        orchard.Garmin.Replace(key, edited with { Distance = 5_000, File = file, Indoor = indoor });
+        await SyncAsync(user);
+
+        Assert.Equal(kept.Id, Assert.Single((await ReadAsync(user, segment.Id)).Ranking).Activity_id);
+    }
+
     [Fact]
     public async Task A_ride_changed_to_another_sport_loses_its_pass()
     {

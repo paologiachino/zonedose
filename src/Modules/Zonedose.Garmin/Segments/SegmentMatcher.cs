@@ -18,9 +18,9 @@ public sealed record SegmentPass(
     double? AveragePowerWatts);
 
 /// <summary>
-/// Finds the passes of a track on a segment. A pass goes from the nearest
-/// approach to the segment's start to the nearest approach to its end, covers
-/// about the segment's length, and follows its line all the way.
+/// Finds the passes of a track on a segment. A pass goes from the moment of
+/// leaving the segment's start to the moment of reaching its end, covers about
+/// the segment's length, and follows its line all the way.
 ///
 /// "Follows" is the Fréchet distance: two people walk the track and the line,
 /// each at their own pace but never going back, and must never be farther apart
@@ -38,17 +38,36 @@ public static class SegmentMatcher
     /// <summary>The speed at a moment is the average over this long around it, since a single GPS step is noisy.</summary>
     private const double SpeedWindowSeconds = 10;
 
+    /// <summary>
+    /// GPS cannot tell apart two moments this much nearer to a place: the first
+    /// is taken as the arrival, the last as the departure. Otherwise someone
+    /// resting at the end, where the recorded position wanders, would "arrive" at
+    /// the random moment it came nearest, minutes later.
+    /// </summary>
+    private const double SameNearnessMeters = 10;
+
+    /// <summary>Having covered this much in between, two approaches to a place are two visits (two bends of a hairpin road).</summary>
+    private const double SameVisitMeters = 20;
+
     private readonly record struct Point(double X, double Y);
 
     /// <summary>A place on the track: somewhere along the edge from point <c>Edge</c> to the next one.</summary>
     private readonly record struct Position(int Edge, double Fraction)
     {
+        public static Position Start => new(0, 0);
+
         public double Order => Edge + Fraction;
 
         public double In(double[] values) => values[Edge] + Fraction * (values[Edge + 1] - values[Edge]);
 
         public Point In(Point[] points) => Between(points[Edge], points[Edge + 1], Fraction);
     }
+
+    /// <summary>
+    /// One stay of the track within the tolerance of a place: from entering to
+    /// leaving it, and the moments that can count as the crossing, likeliest first.
+    /// </summary>
+    private readonly record struct Crossing(int FirstEdge, int LastEdge, IReadOnlyList<Position> Moments);
 
     /// <summary>The passes of the track on the line, in the order they were covered; they never overlap.</summary>
     public static IReadOnlyList<SegmentPass> Passes(StoredTrack track, SegmentLine line, SegmentRules rules)
@@ -60,34 +79,67 @@ public static class SegmentMatcher
         var project = Plane(line.Longitudes[0], line.Latitudes[0]);
         Point[] path = [.. track.Longitudes.Zip(track.Latitudes, project)];
         Point[] shape = [.. line.Longitudes.Zip(line.Latitudes, project)];
-        var starts = Crossings(path, shape[0], rules.ToleranceMeters, last: true);
+        var along = TrackDistance.Along(track);
+        var starts = Crossings(path, along, shape[0], rules.ToleranceMeters, departure: true);
         if (starts.Count == 0)
         {
             return [];
         }
-        var ends = Crossings(path, shape[^1], rules.ToleranceMeters, last: false);
-        var along = TrackDistance.Along(track);
+        var ends = Crossings(path, along, shape[^1], rules.ToleranceMeters, departure: false);
         var steps = Resample(shape);
 
+        bool Covers(Position start, Position end) =>
+            Math.Abs(end.In(along) - start.In(along) - line.LengthMeters) <= SegmentSports.LengthTolerance * line.LengthMeters
+            && Follows(Resample(Part(path, start, end)), steps, rules.ToleranceMeters);
+
         var passes = new List<SegmentPass>();
-        var free = 0.0;
+        var free = Position.Start;
         foreach (var end in ends)
         {
-            // The latest departure first: someone who went back to the start counts from there
-            foreach (var start in starts.Where(s => s.Order >= free && s.Order < end.Order).Reverse())
+            if (FindPass(starts, end, free, Departures, Covers) is not var (from, to))
             {
-                var distance = end.In(along) - start.In(along);
-                if (Math.Abs(distance - line.LengthMeters) > SegmentSports.LengthTolerance * line.LengthMeters
-                    || !Follows(Resample(Part(path, start, end)), steps, rules.ToleranceMeters))
-                {
-                    continue;
-                }
-                passes.Add(Measure(track, along, start, end, distance, passes.Count + 1, rules));
-                free = end.Order;
-                break;
+                continue;
             }
+            passes.Add(Measure(track, along, from, to, to.In(along) - from.In(along), passes.Count + 1, rules));
+            free = to;
         }
         return passes;
+
+        // When a new pass can leave this crossing of the start, not before the last one ended. The next
+        // lap of a loop whose end is past its start has already begun by then: it starts right there.
+        IEnumerable<Position> Departures(Crossing start)
+        {
+            foreach (var moment in start.Moments.Where(m => m.Order >= free.Order))
+            {
+                yield return moment;
+            }
+            if (passes.Count > 0 && start.FirstEdge <= free.Edge && free.Edge <= start.LastEdge
+                && Distance(free.In(path), shape[0]) <= rules.ToleranceMeters)
+            {
+                yield return free;
+            }
+        }
+    }
+
+    /// <summary>The first pair of moments that makes a pass ending in this crossing; null if there is none.</summary>
+    private static (Position From, Position To)? FindPass(
+        List<Crossing> starts, Crossing end, Position free, Func<Crossing, IEnumerable<Position>> departures, Func<Position, Position, bool> covers)
+    {
+        foreach (var to in end.Moments.Where(m => m.Order > free.Order))
+        {
+            // The latest departure first: someone who went back to the start counts from there
+            for (var i = starts.Count - 1; i >= 0; i--)
+            {
+                foreach (var from in departures(starts[i]))
+                {
+                    if (from.Order < to.Order && covers(from, to))
+                    {
+                        return (from, to);
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     /// <summary>Longitude and latitude to metres east and north of an origin.</summary>
@@ -106,42 +158,71 @@ public static class SegmentMatcher
     private static double Squared(Point a, Point b) => (a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y);
 
     /// <summary>
-    /// Each time the path comes within the tolerance of a place, where it was
-    /// nearest. Measured on the edges, not the points, which a watch can record
-    /// far apart. Someone standing exactly there is equally near for a while:
-    /// <paramref name="last"/> picks the moment they leave rather than arrive.
+    /// Each time the path comes within the tolerance of a place. Measured on the
+    /// edges, not the points, which a watch can record far apart.
     /// </summary>
-    private static List<Position> Crossings(Point[] path, Point place, double tolerance, bool last)
+    private static List<Crossing> Crossings(Point[] path, double[] along, Point place, double tolerance, bool departure)
     {
-        var crossings = new List<Position>();
-        Position? nearest = null;
-        var least = double.MaxValue;
+        var crossings = new List<Crossing>();
+        var near = new List<(Position At, double Distance)>();
         for (var i = 0; i < path.Length - 1; i++)
         {
             var (a, b) = (path[i], path[i + 1]);
             var length = Squared(a, b);
             var fraction = length == 0
-                ? (last ? 1 : 0)
+                ? 0
                 : Math.Clamp(((place.X - a.X) * (b.X - a.X) + (place.Y - a.Y) * (b.Y - a.Y)) / length, 0, 1);
             var distance = Distance(place, Between(a, b, fraction));
-            if (distance > tolerance)
+            if (distance <= tolerance)
             {
-                if (nearest is { } left)
+                near.Add((new Position(i, fraction), distance));
+                if (i < path.Length - 2)
                 {
-                    crossings.Add(left);
+                    continue;
                 }
-                (nearest, least) = (null, double.MaxValue);
             }
-            else if (last ? distance <= least : distance < least)
+            if (near.Count > 0)
             {
-                (nearest, least) = (new Position(i, fraction), distance);
+                crossings.Add(new Crossing(near[0].At.Edge, near[^1].At.Edge, Moments(near, along, departure)));
+                near.Clear();
             }
-        }
-        if (nearest is { } final)
-        {
-            crossings.Add(final);
         }
         return crossings;
+    }
+
+    /// <summary>
+    /// The moments of one stay near a place that can count as the crossing: one
+    /// for each visit, the first about as near as the nearest of that visit (the
+    /// last, for a departure). Visits about as near as the nearest of all come
+    /// first, in order of time; the others after, nearest first.
+    /// </summary>
+    private static List<Position> Moments(List<(Position At, double Distance)> near, double[] along, bool departure)
+    {
+        var visits = new List<List<(Position At, double Distance)>>();
+        for (var i = 0; i < near.Count; i++)
+        {
+            // Only where it stops getting nearer: on the way to the place every moment is nearer than the last
+            if ((i > 0 && near[i - 1].Distance < near[i].Distance) || (i < near.Count - 1 && near[i + 1].Distance < near[i].Distance))
+            {
+                continue;
+            }
+            if (visits.Count == 0 || near[i].At.In(along) - visits[^1][^1].At.In(along) > SameVisitMeters)
+            {
+                visits.Add([]);
+            }
+            visits[^1].Add(near[i]);
+        }
+        var chosen = visits.Select(visit =>
+        {
+            var enough = visit.Min(m => m.Distance) + SameNearnessMeters;
+            return departure ? visit.Last(m => m.Distance <= enough) : visit.First(m => m.Distance <= enough);
+        }).ToList();
+        if (departure)
+        {
+            chosen.Reverse();
+        }
+        var nearest = chosen.Min(m => m.Distance) + SameNearnessMeters;
+        return [.. chosen.Where(m => m.Distance <= nearest).Concat(chosen.Where(m => m.Distance > nearest).OrderBy(m => m.Distance)).Select(m => m.At)];
     }
 
     private static List<Point> Part(Point[] path, Position from, Position to)
