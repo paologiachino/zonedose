@@ -1,0 +1,213 @@
+import { DatePipe } from '@angular/common';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+
+import { Confirm } from '../../core/confirm';
+import { PageHeader } from '../../shared/page-header';
+import { ElevationProfileView } from '../activities/elevation-profile';
+import {
+  activityTypeLabel,
+  formatDistance,
+  formatDuration,
+  formatNumber,
+} from '../activities/format';
+import { TrackMap } from '../activities/track-map';
+import { GarminTrack } from '../garmin/garmin.service';
+import {
+  describeSegmentError,
+  formatGap,
+  formatGrade,
+  formatPassSpeed,
+  MAX_SEGMENT_NAME,
+  SEGMENT_SPORT_BADGES,
+  SEGMENT_SPORT_LABELS,
+} from './segments.format';
+import { SegmentDetail, SegmentsService } from './segments.service';
+import { SegmentTimes } from './segment-times';
+
+/** One segment: where it is, how it climbs, and every pass ranked by time. */
+@Component({
+  selector: 'app-segment-detail',
+  imports: [DatePipe, ElevationProfileView, PageHeader, RouterLink, SegmentTimes, TrackMap],
+  templateUrl: './segment-detail.html',
+})
+export class SegmentDetailPage {
+  private readonly api = inject(SegmentsService);
+  private readonly router = inject(Router);
+  private readonly confirm = inject(Confirm);
+
+  /** `:id` in the address, bound by the router. */
+  readonly id = input.required<string>();
+
+  protected readonly segment = signal<SegmentDetail | null>(null);
+  protected readonly loading = signal(true);
+  protected readonly loadError = signal<string | null>(null);
+  /** A rename or a deletion that failed. */
+  protected readonly actionError = signal<string | null>(null);
+  protected readonly busy = signal(false);
+  /** The name being typed; null while the form is closed. */
+  protected readonly draft = signal<string | null>(null);
+  protected readonly hover = signal<number | null>(null);
+
+  protected readonly maxName = MAX_SEGMENT_NAME;
+  protected readonly sportLabels = SEGMENT_SPORT_LABELS;
+  protected readonly sportBadges = SEGMENT_SPORT_BADGES;
+  protected readonly typeLabel = activityTypeLabel;
+  protected readonly duration = formatDuration;
+  protected readonly number = formatNumber;
+  protected readonly gap = formatGap;
+  protected readonly passSpeed = formatPassSpeed;
+
+  protected readonly heading = computed(() => {
+    const s = this.segment();
+    if (s) {
+      return s.name;
+    }
+    return this.loading() || this.loadError() ? 'Segmento' : 'Segmento non trovato';
+  });
+
+  protected readonly figures = computed(() => {
+    const s = this.segment();
+    return s
+      ? [
+          { label: 'Lunghezza', value: formatDistance(s.length_m) },
+          { label: 'Pendenza media', value: formatGrade(s.average_grade) },
+          { label: 'Dislivello positivo', value: formatNumber(s.gain_m, 'm') },
+          { label: 'Dislivello negativo', value: formatNumber(s.loss_m, 'm') },
+          { label: 'Tempo migliore', value: formatDuration(s.best_s) },
+          { label: 'Passaggi', value: formatNumber(s.passes) },
+        ].filter((f) => f.value !== '—')
+      : [];
+  });
+
+  /** The segment's line as the elevation profile reads a track: only places, no times. */
+  protected readonly track = computed<GarminTrack | null>(() => {
+    const s = this.segment();
+    if (!s) {
+      return null;
+    }
+    const none = s.coordinates.map(() => null);
+    return {
+      activity_id: 0,
+      started_at: s.created_at,
+      coordinates: s.coordinates,
+      seconds: s.coordinates.map(() => 0),
+      altitude_m: s.altitude_m,
+      heart_rate: none,
+      distance_m: s.distance_m,
+      speed_mps: none,
+      power_w: none,
+      cadence_rpm: none,
+    };
+  });
+
+  protected readonly hasPower = computed(
+    () => this.segment()?.ranking.some((p) => p.average_power_w !== null) ?? false,
+  );
+  /** Activities with more than one pass: their rows say which lap. */
+  private readonly lapped = computed(() => {
+    const seen = new Set<number>();
+    const lapped = new Set<number>();
+    for (const p of this.segment()?.ranking ?? []) {
+      (seen.has(p.activity_id) ? lapped : seen).add(p.activity_id);
+    }
+    return lapped;
+  });
+
+  /** Answers to an older request are dropped. */
+  private request = 0;
+
+  constructor() {
+    effect(() => void this.load(Number(this.id())));
+  }
+
+  protected hasLaps(activityId: number): boolean {
+    return this.lapped().has(activityId);
+  }
+
+  protected startRenaming(name: string): void {
+    this.actionError.set(null);
+    this.draft.set(name);
+  }
+
+  protected async rename(event: Event): Promise<void> {
+    event.preventDefault();
+    const segment = this.segment();
+    const name = this.draft()?.trim();
+    if (!segment || !name || this.busy()) {
+      return;
+    }
+    await this.act('rename', async (isLatest) => {
+      const renamed = await this.api.rename(segment.id, name);
+      if (isLatest()) {
+        this.segment.set({ ...segment, name: renamed.name });
+        this.draft.set(null);
+      }
+    });
+  }
+
+  protected async remove(): Promise<void> {
+    const segment = this.segment();
+    if (
+      !segment ||
+      this.busy() ||
+      !this.confirm.ask(
+        `Eliminare il segmento «${segment.name}» e i suoi passaggi? Le attività non vengono toccate.`,
+      )
+    ) {
+      return;
+    }
+    await this.act('delete', async (isLatest) => {
+      await this.api.delete(segment.id);
+      if (isLatest()) {
+        await this.router.navigate(['/segments']);
+      }
+    });
+  }
+
+  private async act(
+    action: 'rename' | 'delete',
+    work: (isLatest: () => boolean) => Promise<void>,
+  ): Promise<void> {
+    const id = this.request;
+    const isLatest = () => id === this.request;
+    this.busy.set(true);
+    this.actionError.set(null);
+    try {
+      await work(isLatest);
+    } catch (error) {
+      if (isLatest()) {
+        this.actionError.set(describeSegmentError(error, action));
+      }
+    } finally {
+      if (isLatest()) {
+        this.busy.set(false);
+      }
+    }
+  }
+
+  private async load(id: number): Promise<void> {
+    const request = ++this.request;
+    this.loading.set(true);
+    this.loadError.set(null);
+    this.actionError.set(null);
+    this.busy.set(false);
+    this.draft.set(null);
+    this.hover.set(null);
+    this.segment.set(null);
+    try {
+      const segment = Number.isSafeInteger(id) ? await this.api.get(id) : null;
+      if (request === this.request) {
+        this.segment.set(segment);
+      }
+    } catch (error) {
+      if (request === this.request) {
+        this.loadError.set(describeSegmentError(error, 'load'));
+      }
+    } finally {
+      if (request === this.request) {
+        this.loading.set(false);
+      }
+    }
+  }
+}

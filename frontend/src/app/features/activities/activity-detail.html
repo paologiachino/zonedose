@@ -117,6 +117,14 @@
           (selection)="selection.set($event)"
           (hover)="hover.set($event)"
         />
+        @if (hasSegments()) {
+          <app-segment-form
+            [activityId]="d.activity.id"
+            [track]="t"
+            [range]="selection()"
+            (created)="reloadSegments()"
+          />
+        }
         @if (charts(); as c) {
           <div class="grid gap-3 sm:grid-cols-2">
             @for (s of c.series; track s.key) {
@@ -133,6 +141,9 @@
           </div>
         }
       </section>
+      @if (hasSegments()) {
+        <app-activity-segments [activityId]="d.activity.id" />
+      }
     } @else {
       <p class="text-slate-600">
         Nessun percorso GPS per questa attività: è al chiuso, oppure la traccia non è ancora stata

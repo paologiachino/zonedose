@@ -1,0 +1,156 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+
+import { activitySegment, segmentDetail } from '../../../testing/segments';
+import { settle } from '../../../testing/settle';
+import { syntheticTrack } from '../../../testing/track';
+import { ChartRenderer } from '../../shared/charts/chart-renderer';
+import { FakeChartRenderer } from '../../shared/charts/fake-chart-renderer';
+import type { GarminActivityDetail, GarminTrack, Sport } from '../garmin/garmin.service';
+import { ActivityDetail } from './activity-detail';
+import { TrackMapRenderer } from './track-map';
+
+function detail(sport: Sport, type: string): GarminActivityDetail {
+  return {
+    activity: {
+      id: 5,
+      name: 'Synthetic outing',
+      type,
+      sport,
+      start_time: '2026-11-01T06:30:00Z',
+      duration_s: 999,
+      distance_m: 9990,
+      elevation_gain_m: 499,
+      average_hr: null,
+      max_hr: null,
+      calories: null,
+      start_lat: 45.07,
+      start_lon: 7.68,
+      has_track: true,
+      visibility: 'private',
+    },
+    durations: { moving_s: null, elapsed_s: null },
+    elevation: { loss_m: null, min_m: null, max_m: null },
+    speed: { average_mps: null, max_mps: null, grade_adjusted_mps: null },
+    cadence: {
+      run_average_spm: null,
+      run_max_spm: null,
+      bike_average_rpm: null,
+      bike_max_rpm: null,
+    },
+    running_dynamics: {
+      stride_length_cm: null,
+      ground_contact_ms: null,
+      vertical_oscillation_cm: null,
+      vertical_ratio: null,
+    },
+    power: {
+      average_w: null,
+      max_w: null,
+      normalized_w: null,
+      training_stress_score: null,
+      intensity_factor: null,
+      curve: null,
+    },
+    training: {
+      aerobic_effect: null,
+      anaerobic_effect: null,
+      effect_label: null,
+      load: null,
+      vo2max: null,
+    },
+    hr_zones_s: null,
+    power_zones_s: null,
+    respiration_avg: null,
+    body_battery_change: null,
+  };
+}
+
+describe('ActivityDetail segments', () => {
+  let backend: HttpTestingController;
+  let fixture: ComponentFixture<ActivityDetail>;
+  let charts: FakeChartRenderer;
+
+  beforeEach(() => {
+    charts = new FakeChartRenderer();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: ChartRenderer, useValue: charts },
+        { provide: TrackMapRenderer, useValue: { render: async () => null } },
+      ],
+    });
+    backend = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(ActivityDetail);
+  });
+
+  afterEach(() => backend.verify());
+
+  const el = () => fixture.nativeElement as HTMLElement;
+  const SEGMENTS = '/api/garmin/activities/5/segments';
+
+  async function open(
+    sport: Sport,
+    type: string,
+    track: GarminTrack | null = syntheticTrack(),
+  ): Promise<void> {
+    fixture.componentRef.setInput('id', '5');
+    await settle(fixture);
+    backend.expectOne('/api/garmin/activities/5').flush(detail(sport, type));
+    backend
+      .expectOne('/api/garmin/activities/5/track')
+      .flush(track, track ? undefined : { status: 404, statusText: 'Not Found' });
+    await settle(fixture);
+    backend
+      .expectOne('/api/garmin/sharing')
+      .flush({ consented_at: null, default_visibility: 'public' });
+    await settle(fixture);
+  }
+
+  async function select(): Promise<void> {
+    charts.fire('brushEnd', { areas: [{ coordRange: [0.5, 1.5] }] });
+    await settle(fixture);
+  }
+
+  it('lists the passes of a ride and reads them again after creating a segment', async () => {
+    await open('cycling', 'road_biking');
+    backend.expectOne(SEGMENTS).flush([]);
+    await settle(fixture);
+    expect(el().textContent).not.toContain('Crea segmento');
+
+    await select();
+    const form = el().querySelector('app-segment-form')!;
+    form.querySelector('button')!.click();
+    await settle(fixture);
+    form.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    backend.expectOne({ method: 'POST', url: '/api/garmin/segments' }).flush(segmentDetail());
+    await settle(fixture);
+    backend.expectOne(SEGMENTS).flush([activitySegment()]);
+    await settle(fixture);
+    expect(el().querySelector('app-activity-segments')?.textContent).toContain('Synthetic climb');
+  });
+
+  it('keeps the rest of the page when the segments cannot be read', async () => {
+    await open('cycling', 'road_biking');
+    backend.expectOne(SEGMENTS).flush(null, { status: 500, statusText: 'Server Error' });
+    await settle(fixture);
+    expect(el().querySelectorAll('[role=alert]')).toHaveLength(1);
+    expect(el().querySelector('app-elevation-profile')).not.toBeNull();
+  });
+
+  it('has no segments for a run, also with a stretch selected', async () => {
+    await open('running', 'running');
+    await select();
+    expect(el().querySelector('app-activity-segments')).toBeNull();
+    expect(el().querySelector('app-segment-form')).toBeNull();
+  });
+
+  it('has no segments without a track', async () => {
+    await open('cycling', 'road_biking', null);
+    expect(el().querySelector('app-activity-segments')).toBeNull();
+  });
+});

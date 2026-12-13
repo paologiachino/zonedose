@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 
 import { PageHeader } from '../../shared/page-header';
 import {
@@ -26,6 +26,9 @@ import {
   usesPace,
   zones,
 } from './format';
+import { ActivitySegments } from '../segments/activity-segments';
+import { SegmentForm } from '../segments/segment-form';
+import { segmentSport } from '../segments/segments.format';
 import { ComparePicker } from './compare-picker';
 import { LineChart } from './line-chart';
 import { ElevationProfileView } from './elevation-profile';
@@ -53,11 +56,13 @@ function present(figures: Figure[]): Figure[] {
 @Component({
   selector: 'app-activity-detail',
   imports: [
+    ActivitySegments,
     ComparePicker,
     DatePipe,
     ElevationProfileView,
     LineChart,
     PageHeader,
+    SegmentForm,
     TrackMap,
     TrainingEffectCard,
     VisibilitySwitch,
@@ -95,6 +100,12 @@ export class ActivityDetail {
       return d.activity.name || activityTypeLabel(d.activity.type);
     }
     return this.loading() || this.error() ? 'Attività' : 'Attività non trovata';
+  });
+
+  /** Whether activities of this type can have segments. */
+  protected readonly hasSegments = computed(() => {
+    const d = this.detail();
+    return d !== null && segmentSport(d.activity) !== null;
   });
 
   protected readonly main = computed(() => {
@@ -209,6 +220,13 @@ export class ActivityDetail {
 
   constructor() {
     effect(() => void this.load(Number(this.id())));
+  }
+
+  private readonly segments = viewChild(ActivitySegments);
+
+  /** A new segment has a pass in this activity. */
+  protected reloadSegments(): void {
+    void this.segments()?.reload();
   }
 
   private async load(id: number): Promise<void> {

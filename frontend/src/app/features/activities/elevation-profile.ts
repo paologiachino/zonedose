@@ -47,7 +47,9 @@ interface AxisPointer {
       <figure class="rounded-md border border-slate-200 bg-white p-3">
         <figcaption class="mb-1 flex items-baseline justify-between gap-2 text-sm">
           <span class="font-medium">Profilo altimetrico</span>
-          @if (coarse) {
+          @if (!selectable()) {
+            <!-- Only to look at: nothing to explain or turn on -->
+          } @else if (coarse) {
             <button
               type="button"
               class="rounded border border-slate-300 px-2 py-0.5 text-xs"
@@ -93,6 +95,8 @@ export class ElevationProfileView {
   readonly track = input.required<GarminTrack>();
   /** Charts of the same group move their pointers together. */
   readonly group = input<string | null>(null);
+  /** Whether a stretch can be selected; false where there is nothing to do with one. */
+  readonly selectable = input(true);
   readonly selection = output<TrackRange | null>();
   readonly hover = output<number | null>();
 
@@ -128,7 +132,7 @@ export class ElevationProfileView {
   private readonly chart = viewChild<Chart>('chart');
 
   protected onReady(): void {
-    if (!this.coarse) {
+    if (this.selectable() && !this.coarse) {
       this.startSelecting();
     }
   }
