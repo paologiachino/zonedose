@@ -303,11 +303,11 @@ public sealed class GarminSegmentStore : IAsyncDisposable
     /// Activities with a track that were never examined, or whose track, sport or
     /// rules have changed since; newest first.
     /// </summary>
-    public Task<IReadOnlyList<(long ActivityId, string TypeKey)>> PendingAsync(string userId, int max, CancellationToken ct) =>
+    public Task<IReadOnlyList<long>> PendingAsync(string userId, int max, CancellationToken ct) =>
         AsUserAsync(userId, async (conn, tx) =>
         {
             await using var cmd = new NpgsqlCommand($"""
-                SELECT a.activity_id, coalesce(a.type_key, '')
+                SELECT a.activity_id
                 FROM {_activities} a JOIN {_tracks} t ON t.user_id = a.user_id AND t.activity_id = a.activity_id
                 WHERE a.user_id = $1 AND a.track_status = 'stored'
                   AND (a.segments_rules IS DISTINCT FROM $2 OR a.segments_track_at IS DISTINCT FROM t.created_at
@@ -317,7 +317,7 @@ public sealed class GarminSegmentStore : IAsyncDisposable
             cmd.Parameters.AddWithValue(userId);
             cmd.Parameters.AddWithValue(SegmentSports.RulesVersion);
             cmd.Parameters.AddWithValue(max);
-            return await ReadAllAsync(cmd, r => (r.GetInt64(0), r.GetString(1)), ct);
+            return await ReadAllAsync(cmd, r => r.GetInt64(0), ct);
         }, ct);
 
     /// <summary>Every pass on a segment, fastest first.</summary>

@@ -41,5 +41,7 @@ public sealed class Startup : StartupBase
         // Every hour; scoped, because the user list comes from Orchard's session
         services.AddScoped<GarminScheduledSync>();
         services.AddSingleton<IBackgroundTask, GarminSyncTask>();
+        services.AddScoped<GarminSegmentCatchUp>();
+        services.AddSingleton<IBackgroundTask, GarminSegmentTask>();
     }
 }

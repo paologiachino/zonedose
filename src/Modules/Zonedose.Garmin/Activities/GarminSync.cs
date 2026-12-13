@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Zonedose.Garmin.Api;
 using Zonedose.Garmin.Daily;
 using Zonedose.Garmin.Keys;
+using Zonedose.Garmin.Segments;
 using Zonedose.Garmin.Tracks;
 
 namespace Zonedose.Garmin.Activities;
@@ -40,7 +41,8 @@ public sealed record GarminSyncResult(int Fetched, int Added, int Updated, int R
 /// Garmin limits how many requests a user makes (it answered 429 after about
 /// a hundred in an hour), so the order matters: the metrics take a handful of
 /// requests and come first, and the tracks get a budget that leaves room for
-/// the rest. If Garmin stops answering, what remains waits for the next sync
+/// the rest. Each stored track is at once compared with the user's segments
+/// (<see cref="SegmentExaminer"/>). If Garmin stops answering, what remains waits for the next sync
 /// and what was already synced stays.
 /// </summary>
 public sealed class GarminSync(
@@ -48,6 +50,7 @@ public sealed class GarminSync(
     GarminActivityStore activities,
     GarminTrackStore tracks,
     GarminDailySync daily,
+    SegmentExaminer segments,
     GarminClient garmin,
     TimeProvider time,
     ILogger<GarminSync> logger)
@@ -159,6 +162,8 @@ public sealed class GarminSync(
             if (await tracks.SaveAsync(userId, activityId, points, at, ct))
             {
                 stored++;
+                // A failure is logged and left to the hourly task, never stopping the sync
+                await segments.ExamineActivityAsync(userId, activityId, ct);
             }
         }
         return stored;

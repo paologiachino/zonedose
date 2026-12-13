@@ -51,6 +51,49 @@ public sealed class SegmentExaminer(
         }
     }
 
+    /// <summary>
+    /// Compares an activity with the user's segments of its sport and records that
+    /// it was done; false if it failed, and then it stays to be examined.
+    /// </summary>
+    public Task<bool> ExamineActivityAsync(string userId, long activityId, CancellationToken ct) =>
+        TryAsync(userId, activityId, async () =>
+        {
+            if (await activities.GetAsync(userId, activityId, ct) is not var (activity, _))
+            {
+                return;
+            }
+            var sport = SegmentSports.Of(activity.TypeKey);
+            var shapes = sport is null ? [] : await segments.ShapesAsync(userId, sport, ct);
+            // Most activities have nothing to be compared with: their points are not even read
+            var track = shapes.Count > 0 ? await tracks.GetAsync(userId, activityId, ct) : null;
+            if ((track?.StoredAt ?? await tracks.StoredAtAsync(userId, activityId, ct)) is not { } storedAt)
+            {
+                return;
+            }
+            var found = shapes.ToDictionary(s => s.Id, s => SegmentMatcher.Passes(track!, s.Line, SegmentSports.Rules(s.Sport)));
+            await segments.SaveExaminedAsync(userId, activityId, activity.TypeKey ?? "", sport, storedAt, found, ct);
+        });
+
+    /// <summary>
+    /// What the sync and the creation of segments left behind: every segment not
+    /// complete, then up to <paramref name="maxActivities"/> activities never
+    /// examined or examined with an older track, sport or version of the rules.
+    /// Returns how many activities it examined.
+    /// </summary>
+    public async Task<int> CatchUpAsync(string userId, int maxActivities, CancellationToken ct)
+    {
+        foreach (var segment in await segments.IncompleteAsync(userId, ct))
+        {
+            await ExamineSegmentAsync(userId, segment, maxActivities: null, ct);
+        }
+        var examined = 0;
+        foreach (var activityId in await segments.PendingAsync(userId, maxActivities, ct))
+        {
+            examined += await ExamineActivityAsync(userId, activityId, ct) ? 1 : 0;
+        }
+        return examined;
+    }
+
     private async Task<bool> TryAsync(string userId, long activityId, Func<Task> work)
     {
         try

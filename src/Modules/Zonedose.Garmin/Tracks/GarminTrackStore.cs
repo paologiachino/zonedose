@@ -154,6 +154,20 @@ public sealed class GarminTrackStore : IAsyncDisposable
         return track;
     }
 
+    /// <summary>When the activity's track was stored, without reading it; null if there is none.</summary>
+    public async Task<DateTimeOffset?> StoredAtAsync(string userId, long activityId, CancellationToken ct)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await RowSecurity.SetUserAsync(conn, userId, ct);
+        await using var cmd = new NpgsqlCommand($"SELECT created_at FROM {_table} WHERE user_id = $1 AND activity_id = $2", conn, tx);
+        cmd.Parameters.AddWithValue(userId);
+        cmd.Parameters.AddWithValue(activityId);
+        var at = await cmd.ExecuteScalarAsync(ct);
+        await tx.CommitAsync(ct);
+        return at is DateTime stored ? new DateTimeOffset(stored, TimeSpan.Zero) : null;
+    }
+
     /// <summary>A per-point array, or all nulls for a track stored before the column existed.</summary>
     private static T[] Aligned<T>(NpgsqlDataReader r, int i, int count) => r.IsDBNull(i) ? new T[count] : r.GetFieldValue<T[]>(i);
 
