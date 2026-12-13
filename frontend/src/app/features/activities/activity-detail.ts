@@ -15,7 +15,6 @@ import {
   formatNumber,
   formatPace,
   formatPaceFromSpeed,
-  formatSpan,
   formatSpeed,
   HR_ZONE_COLOURS,
   POWER_ZONE_COLOURS,
@@ -31,6 +30,7 @@ import { SegmentForm } from '../segments/segment-form';
 import { segmentSport } from '../segments/segments.format';
 import { ComparePicker } from './compare-picker';
 import { LineChart } from './line-chart';
+import { PowerCurve } from './power-curve';
 import { ElevationProfileView } from './elevation-profile';
 import { TrackRange } from './elevation';
 import { TrackMap } from './track-map';
@@ -62,6 +62,7 @@ function present(figures: Figure[]): Figure[] {
     ElevationProfileView,
     LineChart,
     PageHeader,
+    PowerCurve,
     SegmentForm,
     TrackMap,
     TrainingEffectCard,
@@ -89,7 +90,6 @@ export class ActivityDetail {
   protected readonly typeLabel = activityTypeLabel;
   protected readonly sportLabels = SPORT_LABELS;
   protected readonly sportBadges = SPORT_BADGES;
-  protected readonly span = formatSpan;
   protected readonly hrColours = HR_ZONE_COLOURS;
   protected readonly powerColours = POWER_ZONE_COLOURS;
 
