@@ -5,7 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { User, UserRole, UserStatus } from '../../core/session/user';
 
 /** A user as administrators see it (UserAdminOut in the backend). */
-export interface AdminUser extends User {
+export interface AdminUser extends Omit<User, 'photo_version'> {
   created_at: string;
   last_login_at: string | null;
   approved_at: string | null;

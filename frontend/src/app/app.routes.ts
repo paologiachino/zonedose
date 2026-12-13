@@ -71,10 +71,12 @@ export const routes: Routes = [
         loadComponent: () => import('./features/recovery/recovery').then((m) => m.Recovery),
       },
       {
-        path: 'garmin',
-        title: 'Garmin · Zonedose',
-        loadComponent: () => import('./features/garmin/garmin-key').then((m) => m.GarminKey),
+        path: 'profile',
+        title: 'Profilo · Zonedose',
+        loadComponent: () => import('./features/profile/profile').then((m) => m.Profile),
       },
+      // The Garmin connection had its own page: old links and bookmarks still work
+      { path: 'garmin', redirectTo: 'profile' },
       {
         path: 'admin/users',
         title: 'Utenti · Zonedose',

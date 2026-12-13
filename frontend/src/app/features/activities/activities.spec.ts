@@ -356,7 +356,7 @@ describe('activities pages', () => {
     const page = await openList([], '/activities', []);
 
     expect(page.textContent).toContain('Ancora nessuna attività');
-    expect(page.querySelector('a[href="/garmin"]')).toBeTruthy();
+    expect(page.querySelector('a[href="/profile"]')).toBeTruthy();
     expect(page.querySelector('[aria-label=Filtri]')).toBeNull();
   });
 
@@ -645,7 +645,7 @@ describe('activities pages', () => {
     const page = await openList([activity(1, '2026-11-02T06:30:00Z')]);
     expect(page.textContent).toContain('Condivisione disattivata: nessuno vede le tue attività.');
     const link = [...page.querySelectorAll('a')].find((l) => l.textContent?.trim() === 'Attiva')!;
-    expect(link.getAttribute('href')).toBe('/garmin');
+    expect(link.getAttribute('href')).toBe('/profile');
   });
 
   it('says nothing about sharing once it is on', async () => {

@@ -33,6 +33,8 @@ describe('routes', () => {
     ['active', USERS.active, '/pending', '/'],
     ['active', USERS.active, '/', '/'],
     ['active', USERS.active, '/no-such-page', '/'],
+    ['active', USERS.active, '/garmin', '/profile'],
+    ['signed-out', null, '/garmin', '/login'],
   ] as const)('sends a %s user from %s to %s', async (_label, user, from, to) => {
     expect((await open(user, from)).url).toBe(to);
   });

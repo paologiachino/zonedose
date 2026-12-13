@@ -74,10 +74,10 @@ describe('Shell', () => {
     const { el, garmin, pending } = setup(USERS.active);
     const aside = el.querySelector('aside') as HTMLElement;
     const hrefs = Array.from(aside.querySelectorAll('a[href]')).map((a) => a.getAttribute('href'));
-    expect(hrefs).toEqual(expect.arrayContaining(['/', '/activities', '/segments', '/garmin']));
+    expect(hrefs).toEqual(expect.arrayContaining(['/', '/activities', '/segments', '/profile']));
     expect(aside.textContent).toContain('Dashboard');
     expect(aside.textContent).toContain('Attività');
-    expect(aside.textContent).toContain('Garmin');
+    expect(aside.textContent).toContain('Profilo');
     expect(aside.textContent).not.toContain('Utenti');
     expect(aside.textContent).not.toContain('Amministrazione');
     expect(garmin.loadCalls).toBe(1);
@@ -124,7 +124,7 @@ describe('Shell', () => {
     if (state === 'synced') {
       expect(box.textContent).toContain('ultimo aggiornamento');
     } else {
-      expect(box.querySelector('a')?.getAttribute('href')).toBe('/garmin');
+      expect(box.querySelector('a')?.getAttribute('href')).toBe('/profile');
     }
   });
 
@@ -198,6 +198,13 @@ describe('Shell', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     fixture.detectChanges();
     expect(el.querySelector('#mobile-nav')).toBeNull();
+  });
+
+  it('opens the profile from the name and the photo', () => {
+    const { el } = setup(USERS.active);
+    const link = el.querySelector('aside app-user-avatar')?.closest('a');
+    expect(link?.getAttribute('href')).toBe('/profile');
+    expect(link?.textContent).toContain('Ada Example');
   });
 
   it('shows the user and the logout button', () => {

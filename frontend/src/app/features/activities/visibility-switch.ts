@@ -37,7 +37,9 @@ import { GarminActivity, GarminService, Visibility } from '../garmin/garmin.serv
       @if (consented() === false) {
         <p class="text-xs text-slate-500">
           Diventa visibile agli altri solo quando attivi la condivisione.
-          <a routerLink="/garmin" class="text-indigo-700 hover:underline">Attiva la condivisione</a>
+          <a routerLink="/profile" class="text-indigo-700 hover:underline"
+            >Attiva la condivisione</a
+          >
         </p>
       }
       @if (error(); as message) {

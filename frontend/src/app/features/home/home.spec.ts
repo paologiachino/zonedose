@@ -337,7 +337,7 @@ describe('Home', () => {
     const page = await render();
 
     expect(page.textContent).toContain('Collega il tuo Garmin per vedere recupero e attività');
-    expect(page.querySelector('a[href="/garmin"]')?.textContent).toContain('Collega Garmin');
+    expect(page.querySelector('a[href="/profile"]')?.textContent).toContain('Collega Garmin');
     expect(cards(page)).toHaveLength(0);
     expect(api.daily).not.toHaveBeenCalled();
     expect(api.activities).not.toHaveBeenCalled();
@@ -360,7 +360,7 @@ describe('Home', () => {
 
     const banner = page.querySelector('[role=alert]');
     expect(banner?.textContent).toContain('Sincronizzazione Garmin non riuscita');
-    expect(banner?.querySelector('a[href="/garmin"]')).toBeTruthy();
+    expect(banner?.querySelector('a[href="/profile"]')).toBeTruthy();
     expect(cards(page)[0].textContent).toContain('62');
   });
 
