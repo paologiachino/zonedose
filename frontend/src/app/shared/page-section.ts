@@ -1,15 +1,19 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
+  afterNextRender,
   Component,
   computed,
   contentChild,
+  DestroyRef,
+  ElementRef,
+  inject,
   input,
   linkedSignal,
-  signal,
   TemplateRef,
+  viewChild,
 } from '@angular/core';
 
-const CLOSED_KEY = 'zonedose.closed-sections';
+import { PageSections, SectionEntry } from './page-sections';
 
 /**
  * A section of a page under a heading that opens and closes it. Which ones are
@@ -23,9 +27,11 @@ const CLOSED_KEY = 'zonedose.closed-sections';
   selector: 'app-page-section',
   imports: [NgTemplateOutlet],
   template: `
-    <section [attr.aria-labelledby]="key() + '-title'">
+    <!-- The margin leaves room for the menu, which stays at the top -->
+    <section class="scroll-mt-16" [attr.aria-labelledby]="key() + '-title'">
       <h2 [id]="key() + '-title'" [class]="headingClass()">
         <button
+          #toggleButton
           type="button"
           class="flex w-full items-center justify-between gap-2 rounded-md text-left [text-transform:inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
           [attr.aria-expanded]="open()"
@@ -60,38 +66,41 @@ export class PageSection {
 
   protected readonly content = contentChild.required(TemplateRef);
 
-  private readonly closed = signal(readClosed());
-  protected readonly open = computed(() => !this.closed().includes(this.key()));
+  private readonly toggleButton = viewChild.required<ElementRef<HTMLButtonElement>>('toggleButton');
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly sections = inject(PageSections);
+  protected readonly open = computed(() => this.sections.isOpen(this.key()));
   /** Open now or before: the content is there. */
   protected readonly opened = linkedSignal<boolean, boolean>({
     source: this.open,
     computation: (open, previous) => open || (previous?.value ?? false),
   });
 
+  constructor() {
+    let entry: SectionEntry | undefined;
+    // Once in the page: its place among the others is known only then
+    afterNextRender(() => {
+      entry = {
+        key: this.key(),
+        heading: this.heading(),
+        element: this.element,
+        show: () => this.show(),
+      };
+      this.sections.add(entry);
+    });
+    inject(DestroyRef).onDestroy(() => entry && this.sections.remove(entry));
+  }
+
   protected toggle(): void {
-    // Read again: the other sections of the page write the same list
-    const others = readClosed().filter((key) => key !== this.key());
-    const closed = this.open() ? [...others, this.key()] : others;
-    this.closed.set(closed);
-    writeClosed(closed);
+    this.sections.set([this.key()], !this.open());
   }
-}
 
-// localStorage can be unavailable (private mode, blocked storage): the
-// sections are then all open again at the next page.
-function readClosed(): string[] {
-  try {
-    const keys: unknown = JSON.parse(globalThis.localStorage?.getItem(CLOSED_KEY) ?? '[]');
-    return Array.isArray(keys) ? keys.filter((key) => typeof key === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeClosed(keys: string[]): void {
-  try {
-    globalThis.localStorage?.setItem(CLOSED_KEY, JSON.stringify(keys));
-  } catch {
-    // see readClosed
+  private show(): void {
+    const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    this.toggleButton().nativeElement.focus({ preventScroll: true });
+    this.element.querySelector('section')?.scrollIntoView({
+      behavior: reduced ? 'auto' : 'smooth',
+      block: 'start',
+    });
   }
 }
