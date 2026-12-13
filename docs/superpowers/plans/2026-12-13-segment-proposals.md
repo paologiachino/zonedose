@@ -50,8 +50,8 @@
 - `FlatFinder.Find(TrackProfile, IReadOnlyList<Stretch> climbs, RouteIndex, FlatRules, int minActivities)`
 - `SegmentOverlap.NearlySame(SegmentLine, SegmentLine, double toleranceMeters) : bool`
 
-- [ ] Tests first: a climb between flats; a dip of 8 m over 150 m kept in, a descent of 15 m and 400 m of flat splitting; noise on the flat giving nothing; a gentle drag before a climb trimmed off. A flat covered by 3, by 2, by 3 of which one the other way; routes parting; longer than the maximum; a stop; a hill; laps of a loop. Overlap: same, other direction, a ramp inside a climb, a shift of 20%.
-- [ ] Implement, commit `feat: find climbs and repeated flat stretches in a track`.
+- [x] Tests first: a climb between flats; a dip of 8 m over 150 m kept in, a descent of 15 m and 400 m of flat splitting; noise on the flat giving nothing; a gentle drag before a climb trimmed off. A flat covered by 3, by 2, by 3 of which one the other way; routes parting; longer than the maximum; a stop; a hill; laps of a loop. Overlap: same, other direction, a ramp inside a climb, a shift of 20%.
+- [x] Implement, commit `feat: find climbs and repeated flat stretches in a track`.
 
 ### Task 2: Storing and answering
 
@@ -59,14 +59,14 @@
 
 **API:** `GET /segments?status=confirmed|proposed` (default confirmed; proposed: at most 5, most passes first). `PATCH` takes `{name?, status?}`: `confirmed` needs a name, sent or stored; `dismissed` only for a proposal, 422 otherwise. `DELETE` of a climb or flat leaves it dismissed, without passes. A dismissed segment is a 404 everywhere.
 
-- [ ] Tests first, through the hourly task with fake Garmin rides. Implement, commit `feat: propose segments and let the person answer`.
+- [x] Tests first, through the hourly task with fake Garmin rides. Implement, commit `feat: propose segments and let the person answer`.
 
 ### Task 3: Frontend
 
 **Files:** Create `features/segments/proposal-answer.ts`. Modify `segments.service.ts`, `segments.format.ts` (`suggestedName(meters, grade, kind)`: "Pianura di 4 km"), `segments.ts/html`, `segment-detail.ts/html`, specs.
 
-- [ ] Tests first: cards with figures, suggested name, confirm, dismiss, the next proposals arriving, errors; the detail page of a proposal with the same answer instead of rename and delete. Implement, commit `feat: proposals on the segments page`.
+- [x] Tests first: cards with figures, suggested name, confirm, dismiss, the next proposals arriving, errors; the detail page of a proposal with the same answer instead of rename and delete. Implement, commit `feat: proposals on the segments page`.
 
 ### Task 4: Check and deliver
 
-- [ ] Docs (phase 5 step 15, README). A run of the task on a large synthetic history, timed. Whole suites, browser check, review of the whole diff, pull request to `staging`.
+- [x] Docs (phase 5 step 15, README). A run of the task on a large synthetic history, timed. Whole suites, browser check, review of the whole diff, pull request to `staging`.
