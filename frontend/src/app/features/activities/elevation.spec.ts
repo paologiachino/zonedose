@@ -5,6 +5,7 @@ import {
   ELEVATION_THRESHOLD_M,
   elevationOption,
   elevationProfile,
+  dragBand,
   indexFromAxis,
   rangeFromAxis,
   selectionStats,
@@ -44,7 +45,7 @@ describe('elevationProfile', () => {
   it('profiles altitude against km and keeps full-track indexes', () => {
     const p = elevationProfile(track({ points: 1000, altitude: (i) => i / 10 }))!;
     expect(p.axis.label).toBe('km');
-    expect(p.indexes).toHaveLength(600);
+    expect(p.indexes).toHaveLength(900);
     expect(p.indexes[0]).toBe(0);
     expect(p.indexes.at(-1)).toBe(999);
     expect(p.altitude[p.altitude.length - 1]).toBe(99.9);
@@ -133,15 +134,35 @@ describe('axis to track', () => {
 
   it('maps an axis range back to full-track indexes, in order', () => {
     const r = rangeFromAxis(p, 1.0, 0.5);
-    // 0.5 km and 1.0 km are near points 50 and 100; sampling picks the nearest kept point
-    expect(Math.abs(r.from - 50)).toBeLessThanOrEqual(1);
-    expect(Math.abs(r.to - 100)).toBeLessThanOrEqual(1);
+    expect(r).toEqual({ from: 50, to: 100 });
+  });
+
+  it('selects between any two points recorded, also those not drawn', () => {
+    const long = elevationProfile(track({ points: 10000, altitude: (i) => i }))!;
+    expect(long.indexes).not.toContain(5003);
+    expect(rangeFromAxis(long, 50.03, 50.4)).toEqual({ from: 5003, to: 5040 });
   });
 
   it('maps an axis value to the nearest point', () => {
     expect(indexFromAxis(p, 0)).toBe(0);
     expect(indexFromAxis(p, 100)).toBe(999);
     expect(indexFromAxis(p, -3)).toBe(0);
+  });
+});
+
+describe('dragBand', () => {
+  const limits = [0, 10] as const;
+
+  it.each([
+    ['move', 2, [5, 6]],
+    ['move', -9, [0, 1]],
+    ['move', 99, [9, 10]],
+    ['start', -1, [2, 4]],
+    ['end', 99, [3, 10]],
+    // Past the other end: the two swap
+    ['start', 2, [4, 5]],
+  ] as const)('drags the %s by %s', (grip, by, expected) => {
+    expect(dragBand([3, 4], grip, by, limits)).toEqual(expected);
   });
 });
 

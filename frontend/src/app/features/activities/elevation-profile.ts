@@ -1,11 +1,15 @@
-import { Component, computed, input, output, signal, viewChild } from '@angular/core';
+import { Component, computed, ElementRef, input, output, signal, viewChild } from '@angular/core';
 
 import { Chart } from '../../shared/charts/chart';
 import { GarminTrack } from '../garmin/garmin.service';
 import {
+  Band,
+  dragBand,
   elevationOption,
   elevationProfile,
+  Grip,
   indexFromAxis,
+  PROFILE_GRID,
   rangeFromAxis,
   selectionStats,
   TrackRange,
@@ -25,6 +29,25 @@ const STOP_SELECTING = {
   key: 'brush',
   brushOption: { brushType: false },
 };
+
+/** At least this much of the middle moves the band, also when the band is narrower. */
+const MOVE_PX = 24;
+/** How wide the grip of each end is, and how much of it lies inside a wide band. */
+const END_PX = 20;
+const END_INSIDE_PX = 8;
+
+/**
+ * The grips, placed in the band by CSS alone, so they follow the page's size.
+ * The middle goes from 8 px inside one end to 8 px inside the other, but never
+ * below MOVE_PX; the ends lie beside it, mostly outside the band.
+ */
+const MIDDLE = `min(${END_INSIDE_PX}px, 50% - ${MOVE_PX / 2}px)`;
+const BESIDE = `max(100% - ${END_INSIDE_PX}px, 50% + ${MOVE_PX / 2}px)`;
+const GRIPS: { grip: Grip; cursor: string; left?: string; right?: string; width?: string }[] = [
+  { grip: 'move', cursor: 'cursor-move', left: MIDDLE, right: MIDDLE },
+  { grip: 'start', cursor: 'cursor-ew-resize', right: BESIDE, width: `${END_PX}px` },
+  { grip: 'end', cursor: 'cursor-ew-resize', left: BESIDE, width: `${END_PX}px` },
+];
 
 /** What ECharts sends: the brushed band, and the axis value under the pointer. */
 interface BrushEnd {
@@ -62,16 +85,45 @@ interface AxisPointer {
             <span class="text-xs text-slate-500">Trascina sul grafico per scegliere un tratto</span>
           }
         </figcaption>
-        <app-chart
-          #chart
-          [option]="option()"
-          [label]="label()"
-          height="12rem"
-          [group]="group()"
-          [events]="['brushEnd', 'updateAxisPointer', 'globalout']"
-          (chartEvent)="onChartEvent($event)"
-          (ready)="onReady()"
-        />
+        <div #area data-chart-area class="relative">
+          <app-chart
+            #chart
+            [option]="option()"
+            [label]="label()"
+            height="12rem"
+            [group]="group()"
+            [events]="['brushEnd', 'updateAxisPointer', 'globalout']"
+            (chartEvent)="onChartEvent($event)"
+            (ready)="onReady()"
+          />
+          @if (bandPlace(); as place) {
+            <!-- Over the band: its ends and its middle, each wide enough to be
+                 grabbed however narrow the band is -->
+            <div
+              class="absolute"
+              [style.left]="place.left"
+              [style.width]="place.width"
+              [style.top.px]="grid.top"
+              [style.bottom.px]="grid.bottom"
+            >
+              @for (g of grips; track g.grip) {
+                <div
+                  class="absolute inset-y-0 touch-none select-none"
+                  [class]="g.cursor"
+                  [attr.data-grip]="g.grip"
+                  [style.left]="g.left"
+                  [style.right]="g.right"
+                  [style.width]="g.width"
+                  (pointerdown)="grab($event, g.grip)"
+                  (pointermove)="drag($event)"
+                  (pointerup)="drop()"
+                  (pointercancel)="drop()"
+                  (pointerleave)="leave()"
+                ></div>
+              }
+            </div>
+          }
+        </div>
         @if (stats(); as s) {
           <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
             <span><span class="text-slate-500">Distanza</span> {{ distance(s.distance_m) }}</span>
@@ -130,6 +182,31 @@ export class ElevationProfileView {
   });
 
   private readonly chart = viewChild<Chart>('chart');
+  private readonly area = viewChild<ElementRef<HTMLElement>>('area');
+
+  protected readonly grid = PROFILE_GRID;
+  protected readonly grips = GRIPS;
+  /** The selected stretch as drawn, in axis values. */
+  private readonly band = signal<Band | null>(null);
+  private readonly limits = computed<Band>(() => {
+    const values = this.profile()?.axis.values ?? [];
+    return [values[0] ?? 0, values.at(-1) ?? 0];
+  });
+  /** Where the band is in the chart, as CSS; null while there is nothing to grab. */
+  protected readonly bandPlace = computed(() => {
+    const band = this.band();
+    const [min, max] = this.limits();
+    // On touch screens, with the selection off, a swipe on it scrolls the page
+    if (!band || !this.selecting() || max <= min) {
+      return null;
+    }
+    const plot = `(100% - ${PROFILE_GRID.left + PROFILE_GRID.right}px)`;
+    return {
+      left: `calc(${PROFILE_GRID.left}px + ${plot} * ${(band[0] - min) / (max - min)})`,
+      width: `calc(${plot} * ${(band[1] - band[0]) / (max - min)})`,
+    };
+  });
+  private dragging: { grip: Grip; x: number; band: Band; perPixel: number } | null = null;
 
   protected onReady(): void {
     if (this.selectable() && !this.coarse) {
@@ -159,6 +236,7 @@ export class ElevationProfileView {
     }
     if (event.type === 'brushEnd') {
       const band = (event.params as BrushEnd).areas?.[0]?.coordRange;
+      this.band.set(band ?? null);
       this.select(band ? rangeFromAxis(profile, band[0], band[1]) : null);
     } else if (event.type === 'updateAxisPointer') {
       const x = (event.params as AxisPointer).axesInfo?.[0]?.value;
@@ -170,7 +248,67 @@ export class ElevationProfileView {
 
   protected clear(): void {
     this.chart()?.dispatch({ type: 'brush', areas: [] });
+    this.band.set(null);
     this.select(null);
+  }
+
+  protected grab(event: PointerEvent, grip: Grip): void {
+    const band = this.band();
+    const area = this.area()?.nativeElement.getBoundingClientRect();
+    const plot = (area?.width ?? 0) - PROFILE_GRID.left - PROFILE_GRID.right;
+    if (!band || event.button !== 0 || plot <= 0) {
+      return;
+    }
+    // The grip keeps the pointer also when it leaves it, or the window
+    (event.target as HTMLElement).setPointerCapture(event.pointerId);
+    const [min, max] = this.limits();
+    this.dragging = { grip, x: event.clientX, band, perPixel: (max - min) / plot };
+  }
+
+  protected drag(event: PointerEvent): void {
+    const area = this.area()?.nativeElement.getBoundingClientRect();
+    if (!area) {
+      return;
+    }
+    const from = this.dragging;
+    if (from) {
+      const by = (event.clientX - from.x) * from.perPixel;
+      const band = dragBand(from.band, from.grip, by, this.limits());
+      this.band.set(band);
+      this.chart()?.dispatch({
+        type: 'brush',
+        areas: [{ brushType: 'lineX', xAxisIndex: 0, coordRange: [...band] }],
+      });
+    }
+    // The grips cover the chart: it is told where the pointer is, with what
+    // ECharts itself sends, so the linked charts show their values too
+    this.chart()?.dispatch({
+      type: 'updateAxisPointer',
+      currTrigger: 'mousemove',
+      x: event.clientX - area.left,
+      y: event.clientY - area.top,
+    });
+  }
+
+  protected drop(): void {
+    const profile = this.profile();
+    const band = this.band();
+    const moved = this.dragging && this.dragging.band !== band;
+    this.dragging = null;
+    if (profile && band && moved) {
+      const range = rangeFromAxis(profile, band[0], band[1]);
+      const last = this.range();
+      if (range.from !== last?.from || range.to !== last.to) {
+        this.select(range);
+      }
+    }
+  }
+
+  protected leave(): void {
+    if (!this.dragging) {
+      this.chart()?.dispatch({ type: 'updateAxisPointer', currTrigger: 'leave' });
+      this.emitHover(null);
+    }
   }
 
   private lastHover: number | null = null;
