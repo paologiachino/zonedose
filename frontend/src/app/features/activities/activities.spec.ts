@@ -197,6 +197,17 @@ describe('activities pages', () => {
     return [...page.querySelectorAll('button')].find((b) => b.textContent?.includes(text))!;
   }
 
+  /** The second row of filters: "Tutti i tipi", then the Garmin types of the chosen sport. */
+  function typeButtons(page: HTMLElement): HTMLButtonElement[] {
+    return [
+      ...page.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Tipo"] button'),
+    ];
+  }
+
+  function pressed(page: HTMLElement): boolean[] {
+    return typeButtons(page).map((b) => b.getAttribute('aria-pressed') === 'true');
+  }
+
   it('lists the activities with their sport, distance, duration, pace and heart rate', async () => {
     const page = await openList([
       activity(1, '2026-11-01T06:30:00Z'),
@@ -226,7 +237,7 @@ describe('activities pages', () => {
     const page = await openList([activity(1, '2026-11-01T06:30:00Z')]);
     expect(button(page, 'Tutti').textContent).toContain('16');
     expect(button(page, 'Corsa').textContent).toContain('12');
-    expect(page.querySelector('#activity-type')).toBeNull();
+    expect(typeButtons(page)).toEqual([]);
 
     button(page, 'Corsa').click();
     await settle(harness);
@@ -237,10 +248,15 @@ describe('activities pages', () => {
     expect(page.textContent).toContain('Nessuna attività con questi filtri');
     expect(button(page, 'Corsa').getAttribute('aria-pressed')).toBe('true');
 
-    // Running has two Garmin types: a choice between them appears
-    const select = page.querySelector<HTMLSelectElement>('#activity-type')!;
-    select.value = 'trail_running';
-    select.dispatchEvent(new Event('change'));
+    // Running has two Garmin types: a button for each appears, none chosen yet
+    expect(typeButtons(page).map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Tutti i tipi 12',
+      'Corsa 9',
+      'Trail 3',
+    ]);
+    expect(pressed(page)).toEqual([true, false, false]);
+
+    typeButtons(page)[2].click();
     await settle(harness);
     const byType = listRequest();
     expect([byType.request.params.get('sport'), byType.request.params.get('type')]).toEqual([
@@ -250,6 +266,35 @@ describe('activities pages', () => {
     byType.flush([]);
     await settle(harness);
     expect(TestBed.inject(Router).url).toBe('/activities?sport=running&type=trail_running');
+    expect(pressed(page)).toEqual([false, false, true]);
+
+    // Back to every type, still in the same sport
+    typeButtons(page)[0].click();
+    await settle(harness);
+    const back = listRequest();
+    expect(back.request.params.get('sport')).toBe('running');
+    expect(back.request.params.has('type')).toBe(false);
+    back.flush([]);
+    await settle(harness);
+  });
+
+  it('offers no type buttons for a sport with a single type', async () => {
+    const page = await openList([], '/activities?sport=cycling');
+    expect(button(page, 'Ciclismo').getAttribute('aria-pressed')).toBe('true');
+    expect(typeButtons(page)).toEqual([]);
+  });
+
+  it('forgets the type when another sport is chosen', async () => {
+    const page = await openList([], '/activities?sport=running&type=trail_running');
+    expect(pressed(page)).toEqual([false, false, true]);
+
+    button(page, 'Ciclismo').click();
+    await settle(harness);
+    const req = listRequest();
+    expect(req.request.params.get('sport')).toBe('cycling');
+    expect(req.request.params.has('type')).toBe(false);
+    req.flush([]);
+    await settle(harness);
   });
 
   it('searches the titles once typing pauses', async () => {

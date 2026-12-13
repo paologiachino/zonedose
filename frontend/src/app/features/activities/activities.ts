@@ -169,11 +169,16 @@ export class Activities {
     });
   }
 
-  /** The Garmin types of the chosen sport, when there is a choice among them. */
-  protected types(): { type: string; count: number }[] {
+  /**
+   * The buttons of the second row: every type ('') and then each Garmin type of
+   * the chosen sport; null when there is no choice to make among them.
+   */
+  protected readonly types = computed(() => {
     const sport = this.sports().find((s) => s.sport === this.query().sport);
-    return sport && sport.types.length > 1 ? sport.types : [];
-  }
+    return sport && sport.types.length > 1
+      ? [{ type: '', count: sport.count }, ...sport.types]
+      : null;
+  });
 
   protected total(): number {
     return this.sports().reduce((sum, s) => sum + s.count, 0);
