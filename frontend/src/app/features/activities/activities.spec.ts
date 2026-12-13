@@ -736,6 +736,10 @@ describe('activities pages', () => {
       'Tempo nelle zone',
       'Potenza',
     ]);
+    const menu = [...page.querySelectorAll('app-section-menu li')];
+    expect(menu.map((li) => li.textContent?.trim())).toEqual(
+      toggles.map((b) => b.textContent?.trim()),
+    );
     // Closing the route keeps its map
     toggles[2].click();
     await harness.fixture.whenStable();
