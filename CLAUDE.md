@@ -37,7 +37,7 @@ Zonedose is a platform built on Orchard Core (headless) that hosts several sites
 - Tenants use table prefixes, never schemas (decision 0002). Migrations run only in the migrate step (`Zonedose.Web migrate`) with the migrator role; the application runs with the app role and never needs DDL. Release and backup procedures: `docs/operations.md`.
 - A tenant's site host serves `/api` only; Orchard's pages (admin, local sign-in) answer only on its admin hostname (`ZONEDOSE_ADMIN_HOST_<TENANT>`).
 - Every API endpoint has a request in `bruno/`; `BrunoCollectionTests` fails otherwise. Tests never call Google: they use `FakeGoogle`.
-- Personal data never goes in content items: it lives in module-owned tables with `user_id` and Row-Level Security (decision 0002).
+- Personal data never goes in content items: it lives in module-owned tables with `user_id` and Row-Level Security (decision 0002). It is deleted with the account: a new table in the Garmin module joins `GarminAccountTables`, and its inserts take the `AccountLock` first.
 
 ## Security and data rules
 

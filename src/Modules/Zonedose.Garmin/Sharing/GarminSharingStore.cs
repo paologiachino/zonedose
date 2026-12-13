@@ -1,5 +1,6 @@
 using Npgsql;
 using OrchardCore.Environment.Shell;
+using Zonedose.Garmin.Accounts;
 
 namespace Zonedose.Garmin.Sharing;
 
@@ -17,11 +18,13 @@ public sealed record SharingSettings(DateTimeOffset? ConsentedAt, string Default
 public sealed class GarminSharingStore : IAsyncDisposable
 {
     private readonly NpgsqlDataSource _dataSource;
+    private readonly AccountLock _account;
     private readonly string _table;
 
     public GarminSharingStore(ShellSettings shellSettings)
     {
         _dataSource = NpgsqlDataSource.Create(shellSettings["ConnectionString"]!);
+        _account = new AccountLock(shellSettings);
         _table = GarminSharingTable.Name(shellSettings);
     }
 
@@ -56,6 +59,7 @@ public sealed class GarminSharingStore : IAsyncDisposable
         await using var conn = await _dataSource.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         await RowSecurity.SetUserAsync(conn, userId, ct);
+        await _account.HoldAsync(conn, userId, ct);
         await using var cmd = new NpgsqlCommand($"""
             INSERT INTO {_table} AS s (user_id, consented_at, consent_version, default_visibility, updated_at)
             VALUES ($1, CASE WHEN $2 THEN $4 END, CASE WHEN $2 THEN $5 END, $3, $4)

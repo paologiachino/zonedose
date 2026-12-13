@@ -1,6 +1,7 @@
 using Npgsql;
 using NpgsqlTypes;
 using OrchardCore.Environment.Shell;
+using Zonedose.Garmin.Accounts;
 using Zonedose.Garmin.Activities;
 using Zonedose.Garmin.Tracks;
 
@@ -51,6 +52,7 @@ public sealed class GarminSegmentStore : IAsyncDisposable
     public const string Dismissed = "dismissed";
 
     private readonly NpgsqlDataSource _dataSource;
+    private readonly AccountLock _account;
     private readonly string _segments;
     private readonly string _passes;
     private readonly string _activities;
@@ -59,6 +61,7 @@ public sealed class GarminSegmentStore : IAsyncDisposable
     public GarminSegmentStore(ShellSettings shellSettings)
     {
         _dataSource = NpgsqlDataSource.Create(shellSettings["ConnectionString"]!);
+        _account = new AccountLock(shellSettings);
         _segments = GarminSegmentTable.Name(shellSettings);
         _passes = GarminSegmentTable.Passes(shellSettings);
         _activities = GarminActivityTable.Name(shellSettings);
@@ -69,6 +72,7 @@ public sealed class GarminSegmentStore : IAsyncDisposable
     public Task<long> AddAsync(string userId, NewSegment segment, DateTimeOffset now, CancellationToken ct) =>
         AsUserAsync(userId, async (conn, tx) =>
         {
+            await _account.HoldAsync(conn, userId, ct);
             await using var cmd = new NpgsqlCommand($"""
                 INSERT INTO {_segments} (user_id, sport, kind, name, status, line, altitudes_m, distances_m,
                     length_m, gain_m, loss_m, average_grade, created_at, proposal_rules)

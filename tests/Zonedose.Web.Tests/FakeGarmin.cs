@@ -136,6 +136,9 @@ public sealed class FakeGarmin : HttpMessageHandler
     /// </summary>
     public int? RequestBudget { get; set; }
 
+    /// <summary>Runs before each answer, with the path asked: for a test that needs something to happen in the middle of a sync.</summary>
+    public Func<string, Task>? BeforeAnswer { get; set; }
+
     /// <summary>When true, every request fails with 503.</summary>
     public bool Down { get; set; }
 
@@ -195,6 +198,10 @@ public sealed class FakeGarmin : HttpMessageHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         await Task.Yield();
+        if (BeforeAnswer is { } before)
+        {
+            await before(request.RequestUri!.AbsolutePath);
+        }
         if (Down)
         {
             return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);

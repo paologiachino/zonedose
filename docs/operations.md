@@ -45,7 +45,7 @@ Rollback: start the previous image tag. If its migrations are incompatible with 
 
 Two things, always taken and restored together:
 
-- **The database** (`pg_dump` of `zonedose_<env>`): every tenant's content, users and settings, and the profile photos (one 512×512 JPEG per person, some tens of KB). A photo a person removed stays in the older dumps until they expire.
+- **The database** (`pg_dump` of `zonedose_<env>`): every tenant's content, users and settings, and the profile photos (one 512×512 JPEG per person, some tens of KB). A photo a person removed stays in the older dumps until they expire. The same holds for the Garmin data of a deleted account.
 - **The App_Data volume**: `tenants.json` (tenants and hostnames), per-tenant settings, **per-tenant data protection keys** and media files. Without the keys, sign-in cookies are invalidated and every secret Orchard stored encrypted (for example the Google client secret, phase 3) can no longer be read.
 
 The homelab backup includes both: `backup.sh` dumps `zonedose-db` into `/opt/backups/zonedose` and restic copies it with App_Data (`/opt/appdata/zonedose/app-data`). A restore of both together is tested once before the site holds real data.
