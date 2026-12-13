@@ -2,6 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, inject, input, OnDestroy, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { SEARCH_DELAY_MS } from '../../shared/search';
 import {
   describeGarminError,
   GarminActivity,
@@ -10,7 +11,6 @@ import {
   GarminSport,
   Sport,
 } from '../garmin/garmin.service';
-import { SEARCH_DELAY_MS } from './activities';
 import { compareQuery } from './compare';
 import { formatDistance, formatDuration, SPORT_LABELS } from './format';
 
