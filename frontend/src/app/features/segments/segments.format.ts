@@ -4,7 +4,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 
 import { formatDuration, formatPaceFromSpeed, formatSpeed } from '../activities/format';
 import type { GarminActivity } from '../garmin/garmin.service';
-import type { SegmentSport } from './segments.service';
+import type { Segment, SegmentSport } from './segments.service';
 
 /** The shortest segment and the longest name the backend accepts. */
 export const MIN_SEGMENT_M = 300;
@@ -78,26 +78,39 @@ export function formatPassSpeed(sport: SegmentSport, metersPerSecond: number): s
   return sport === 'hiking' ? formatPaceFromSpeed(metersPerSecond) : formatSpeed(metersPerSecond);
 }
 
-/** A name from the figures of a stretch: "Salita di 3,2 km al 6%". */
-export function suggestedName(meters: number, grade: number | null): string {
-  const length =
-    meters < 1000
-      ? `${Math.round(meters)} m`
-      : `${(meters / 1000).toLocaleString('it-IT', { maximumFractionDigits: 1 })} km`;
-  if (grade === null || Math.abs(grade) < STEEP_GRADE) {
+/** 900 -> "900 m", 3200 -> "3,2 km". */
+export function formatLength(meters: number): string {
+  return meters < 1000
+    ? `${Math.round(meters)} m`
+    : `${(meters / 1000).toLocaleString('it-IT', { maximumFractionDigits: 1 })} km`;
+}
+
+/** A name from the figures of a stretch: "Salita di 3,2 km al 6%". A proposal is already known to be a climb or flat. */
+export function suggestedName(
+  meters: number,
+  grade: number | null,
+  kind: Segment['kind'] = 'custom',
+): string {
+  const length = formatLength(meters);
+  if (kind === 'flat') {
+    return `Tratto in piano di ${length}`;
+  }
+  if (grade === null || (kind === 'custom' && Math.abs(grade) < STEEP_GRADE)) {
     return `Tratto di ${length}`;
   }
   return `${grade > 0 ? 'Salita' : 'Discesa'} di ${length} al ${Math.round(Math.abs(grade))}%`;
 }
 
 /** What the person was doing when the backend refused, to word the message. */
-export type SegmentAction = 'load' | 'create' | 'rename' | 'delete';
+export type SegmentAction = 'load' | 'create' | 'rename' | 'delete' | 'confirm' | 'dismiss';
 
 const FAILED: Record<SegmentAction, string> = {
   load: 'Non è stato possibile caricare i segmenti. Riprova.',
   create: 'Non è stato possibile creare il segmento. Riprova.',
   rename: 'Non è stato possibile rinominare il segmento. Riprova.',
   delete: 'Non è stato possibile eliminare il segmento. Riprova.',
+  confirm: 'Non è stato possibile creare il segmento. Riprova.',
+  dismiss: 'Non è stato possibile togliere la proposta. Riprova.',
 };
 
 /** The backend's refusal as a sentence in Italian. */
@@ -109,7 +122,7 @@ export function describeSegmentError(error: unknown, action: SegmentAction): str
   if (status === 422 && action === 'create') {
     return `Questo tratto non può diventare un segmento: deve essere lungo almeno ${MIN_SEGMENT_M} m e avere un nome.`;
   }
-  if (status === 422 && action === 'rename') {
+  if (status === 422 && (action === 'rename' || action === 'confirm')) {
     return `Il nome deve avere da 1 a ${MAX_SEGMENT_NAME} caratteri.`;
   }
   if (status === 404 && action === 'create') {
@@ -117,6 +130,9 @@ export function describeSegmentError(error: unknown, action: SegmentAction): str
   }
   if (status === 404 && action === 'rename') {
     return 'Questo segmento non esiste più.';
+  }
+  if (status === 404 && action === 'confirm') {
+    return 'Questa proposta non c’è più.';
   }
   return FAILED[action];
 }

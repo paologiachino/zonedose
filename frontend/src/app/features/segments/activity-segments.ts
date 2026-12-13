@@ -26,11 +26,11 @@ import { ActivitySegment, SegmentsService } from './segments.service';
             class="flex flex-col divide-y divide-slate-100 rounded-md border border-slate-200 bg-white"
           >
             @for (p of list; track p.segment_id + '-' + p.number) {
-              <li class="flex flex-wrap items-center gap-x-3 gap-y-2 p-3 text-sm">
+              <li class="flex items-center gap-3 p-3 text-sm">
                 @if (p.of > 1) {
                   <app-place-badge [rank]="p.rank" [of]="p.of" />
                 }
-                <div class="min-w-40 flex-1">
+                <div class="min-w-0 flex-1">
                   <a
                     [routerLink]="['/segments', p.segment_id]"
                     class="font-medium wrap-anywhere text-indigo-700 hover:underline"
@@ -45,9 +45,12 @@ import { ActivitySegment, SegmentsService } from './segments.service';
                       · {{ grade(p.average_grade) }}
                     }
                     · {{ passSpeed(p.sport, p.average_speed_mps) }}
+                    @if (p.of > 1) {
+                      · {{ p.of }} passaggi
+                    }
                   </p>
                 </div>
-                <div class="text-right tabular-nums">
+                <div class="shrink-0 text-right tabular-nums">
                   <p class="text-base font-medium">{{ duration(p.seconds) }}</p>
                   @if (p.of === 1) {
                     <p class="text-slate-500">Unico passaggio</p>

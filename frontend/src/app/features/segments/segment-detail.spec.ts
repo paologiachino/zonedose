@@ -203,4 +203,28 @@ describe('SegmentDetailPage', () => {
     await settle(fixture);
     expect(text(el().querySelector('h1'))).toBe('Second climb');
   });
+
+  it('asks for an answer when it is a proposal', async () => {
+    await open(segmentDetail({ status: 'proposed', kind: 'climb', name: '' }));
+    expect(text(el().querySelector('h1'))).toBe('Salita di 3,2 km al 6%');
+    expect(button('Rinomina')).toBeUndefined();
+    expect(button('Elimina')).toBeUndefined();
+    button('Crea segmento').click();
+    const request = backend.expectOne('/api/garmin/segments/7');
+    expect(request.request.body).toEqual({ status: 'confirmed', name: 'Salita di 3,2 km al 6%' });
+    request.flush(segment({ kind: 'climb', name: 'Salita di 3,2 km al 6%' }));
+    await settle(fixture);
+    expect(button('Crea segmento')).toBeUndefined();
+    expect(button('Rinomina')).toBeDefined();
+    expect(rows()).toHaveLength(2);
+  });
+
+  it('goes back to the list when the proposal is dismissed', async () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
+    await open(segmentDetail({ status: 'proposed', kind: 'flat', name: '' }));
+    button('Non mi interessa').click();
+    backend.expectOne('/api/garmin/segments/7').flush(null);
+    await settle(fixture);
+    expect(navigate).toHaveBeenCalledWith(['/segments']);
+  });
 });

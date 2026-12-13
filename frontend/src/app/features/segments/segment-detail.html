@@ -1,23 +1,25 @@
 <main class="mx-auto flex max-w-5xl flex-col gap-6 p-6">
   <app-page-header [trail]="['Allenamento', 'Segmenti', heading()]" [heading]="heading()">
     @if (segment(); as s) {
-      <button
-        type="button"
-        class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-50 disabled:opacity-50"
-        [disabled]="busy()"
-        [attr.aria-expanded]="draft() !== null"
-        (click)="startRenaming(s.name)"
-      >
-        Rinomina
-      </button>
-      <button
-        type="button"
-        class="rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm text-red-800 hover:bg-red-50 disabled:opacity-50"
-        [disabled]="busy()"
-        (click)="remove()"
-      >
-        Elimina
-      </button>
+      @if (s.status !== 'proposed') {
+        <button
+          type="button"
+          class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-50 disabled:opacity-50"
+          [disabled]="busy()"
+          [attr.aria-expanded]="draft() !== null"
+          (click)="startRenaming(s.name)"
+        >
+          Rinomina
+        </button>
+        <button
+          type="button"
+          class="rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm text-red-800 hover:bg-red-50 disabled:opacity-50"
+          [disabled]="busy()"
+          (click)="remove()"
+        >
+          Elimina
+        </button>
+      }
     }
   </app-page-header>
 
@@ -30,6 +32,21 @@
   @if (loading()) {
     <p class="text-slate-500">Caricamento…</p>
   } @else if (segment(); as s) {
+    @if (s.status === 'proposed') {
+      <section
+        aria-label="Proposta"
+        class="flex flex-col gap-3 rounded-md border border-indigo-200 bg-indigo-50 p-3"
+      >
+        <p class="text-sm">
+          Zonedose ti propone questo tratto perché lo ripeti. Vuoi farne un segmento?
+        </p>
+        <app-proposal-answer
+          [proposal]="s"
+          (confirmed)="confirmed($event)"
+          (dismissed)="dismissed()"
+        />
+      </section>
+    }
     @if (draft() !== null) {
       <form class="flex flex-wrap items-end gap-2" (submit)="rename($event)">
         <label class="flex min-w-0 grow flex-col gap-1 text-sm">

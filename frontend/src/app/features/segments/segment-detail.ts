@@ -13,6 +13,7 @@ import {
 } from '../activities/format';
 import { TrackMap } from '../activities/track-map';
 import { GarminTrack } from '../garmin/garmin.service';
+import { ProposalAnswer } from './proposal-answer';
 import {
   describeSegmentError,
   formatGap,
@@ -21,14 +22,23 @@ import {
   MAX_SEGMENT_NAME,
   SEGMENT_SPORT_BADGES,
   SEGMENT_SPORT_LABELS,
+  suggestedName,
 } from './segments.format';
-import { SegmentDetail, SegmentsService } from './segments.service';
+import { Segment, SegmentDetail, SegmentsService } from './segments.service';
 import { SegmentTimes } from './segment-times';
 
 /** One segment: where it is, how it climbs, and every pass ranked by time. */
 @Component({
   selector: 'app-segment-detail',
-  imports: [DatePipe, ElevationProfileView, PageHeader, RouterLink, SegmentTimes, TrackMap],
+  imports: [
+    DatePipe,
+    ElevationProfileView,
+    PageHeader,
+    ProposalAnswer,
+    RouterLink,
+    SegmentTimes,
+    TrackMap,
+  ],
   templateUrl: './segment-detail.html',
 })
 export class SegmentDetailPage {
@@ -61,7 +71,7 @@ export class SegmentDetailPage {
   protected readonly heading = computed(() => {
     const s = this.segment();
     if (s) {
-      return s.name;
+      return s.name || suggestedName(s.length_m, s.average_grade, s.kind);
     }
     return this.loading() || this.loadError() ? 'Segmento' : 'Segmento non trovato';
   });
@@ -125,6 +135,16 @@ export class SegmentDetailPage {
     return this.lapped().has(activityId);
   }
 
+  protected confirmed(segment: Segment): void {
+    this.segment.update((s) =>
+      s?.id === segment.id ? { ...s, name: segment.name, status: segment.status } : s,
+    );
+  }
+
+  protected async dismissed(): Promise<void> {
+    await this.router.navigate(['/segments']);
+  }
+
   protected startRenaming(name: string): void {
     this.actionError.set(null);
     this.draft.set(name);
@@ -152,7 +172,9 @@ export class SegmentDetailPage {
       !segment ||
       this.busy() ||
       !this.confirm.ask(
-        `Eliminare il segmento «${segment.name}» e i suoi passaggi? Le attività non vengono toccate.`,
+        `Eliminare il segmento «${segment.name}» e i suoi passaggi? Le attività non vengono toccate.${
+          segment.kind === 'custom' ? '' : ' Zonedose non lo proporrà più.'
+        }`,
       )
     ) {
       return;

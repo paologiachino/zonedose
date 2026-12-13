@@ -46,6 +46,7 @@ describe('ActivitySegments', () => {
     expect(second).toContain('3,20 km');
     expect(second).toContain('11:58');
     expect(second).toContain('+0:16 dal primo');
+    expect(second).toContain('7 passaggi');
     expect(best).toContain('Miglior tempo');
     expect(best).not.toContain('dal primo');
     expect(only).toContain('Unico passaggio');
