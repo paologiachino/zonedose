@@ -204,6 +204,31 @@ public sealed class GarminSegmentsTests(OrchardFixture orchard)
     }
 
     [Fact]
+    public async Task The_list_has_each_line_without_the_points_that_do_not_bend_it()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var ride = Ride();
+        // A corner in the middle of an otherwise straight road
+        var corner = ride.Track[25];
+        ride = ride with
+        {
+            Track = [.. ride.Track.Select((p, i) => i <= 25 ? p : p with { Latitude = corner.Latitude - ((i - 25) * 0.0001) })],
+        };
+        var (user, _, _) = await RiderAsync(ride);
+        var created = await CreatedAsync(user, ride.Id);
+
+        var listed = Assert.Single((await user.GetFromJsonAsync<SegmentOut[]>(Path, Token))!);
+
+        Assert.Equal(31, created.Coordinates!.Length);
+        Assert.Equal(3, listed.Coordinates!.Length);
+        foreach (var (full, simple) in new[] { (0, 0), (15, 1), (30, 2) })
+        {
+            Assert.Equal(created.Coordinates[full][0], listed.Coordinates[simple][0], 0.00002);
+            Assert.Equal(created.Coordinates[full][1], listed.Coordinates[simple][1], 0.00002);
+        }
+    }
+
+    [Fact]
     public async Task Signed_out_and_pending_people_are_refused()
     {
         Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);

@@ -52,7 +52,7 @@ src/testing/  test helpers: synthetic users and a fake session
 - Sign-in and onboarding (Google login, "pending approval" state).
 - Private dashboard (HRV, training readiness, VO2max, training status, FTP, endurance score, sleep, heart rate).
 - Activity list and search by sport type, with a detail view per sport.
-- Map with contour lines and different styles per sport (MapLibre GL). The track map already uses MapLibre GL with OpenStreetMap raster tiles (`features/activities/track-map.ts`), loaded only when a map is shown and behind a service so the provider can change in one place. The tile server sees which area is displayed.
+- Map with contour lines and different styles per sport (MapLibre GL). The track map already uses MapLibre GL with OpenStreetMap raster tiles (`features/activities/track-map.ts`, and `features/segments/segments-map.ts` for all the segments at once; the shared part is in `shared/map/`), loaded only when a map is shown and behind a service so the provider can change in one place. The tile server sees which area is displayed.
 - Awards, achievements, badges and goals.
 - Profile and settings (Garmin key, Instagram and Komoot accounts, token for Claude).
 - Administration: approval of registrations.

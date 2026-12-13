@@ -7,6 +7,8 @@ import {
   formatGrade,
   formatPassSpeed,
   segmentSport,
+  segmentTerrain,
+  sortSegments,
   suggestedName,
 } from './segments.format';
 
@@ -21,6 +23,7 @@ describe('segment formatting', () => {
     ['walking', 'hiking', 'hiking'],
     ['cycling', 'e_bike_fitness', null],
     ['cycling', 'e_bike_mountain', null],
+    ['cycling', 'e_enduro_mtb', null],
     ['cycling', 'virtual_ride', null],
     ['cycling', 'indoor_cycling', null],
     ['walking', 'walking', null],
@@ -30,6 +33,36 @@ describe('segment formatting', () => {
     ['other', null, null],
   ] as [Sport, string | null, string | null][])('%s %s has segments of %s', (sport, type, of) => {
     expect(segmentSport({ sport, type })).toBe(of);
+  });
+
+  it.each([
+    // Proposals are what they were found as, whatever the rounding of their grade
+    ['climb', 2.96, 'climb'],
+    ['flat', 0.2, 'flat'],
+    // One made by hand goes by its grade, with the limit its suggested name has
+    ['custom', 3, 'climb'],
+    ['custom', 2.9, 'flat'],
+    ['custom', -2.9, 'flat'],
+    ['custom', -3, 'descent'],
+    ['custom', null, null],
+  ] as const)('a %s segment at %s%% is of type %s', (kind, average_grade, terrain) => {
+    expect(segmentTerrain({ kind, average_grade })).toBe(terrain);
+  });
+
+  it('sorts by passes and by length, both ways, and leaves the order it finds otherwise', () => {
+    const all = [
+      { id: 1, passes: 2, length_m: 900 },
+      { id: 2, passes: 9, length_m: 400 },
+      { id: 3, passes: 2, length_m: 5000 },
+    ];
+    const ids = (sort: Parameters<typeof sortSegments>[1]) =>
+      sortSegments(all, sort).map((s) => s.id);
+    expect(ids(null)).toEqual([1, 2, 3]);
+    // Equal passes: as they were
+    expect(ids('passes')).toEqual([2, 1, 3]);
+    expect(ids('passes-asc')).toEqual([1, 3, 2]);
+    expect(ids('length')).toEqual([3, 1, 2]);
+    expect(ids('length-asc')).toEqual([2, 1, 3]);
   });
 
   it('writes grades and gaps', () => {

@@ -11,7 +11,7 @@ namespace Zonedose.Web.Tests;
 [Collection(OrchardCollection.Name)]
 public sealed class GarminProposalTests(OrchardFixture orchard)
 {
-    private sealed record SegmentOut(long Id, string Sport, string Kind, string Status, string Name, double Length_m, double? Average_grade, int Passes);
+    private sealed record SegmentOut(long Id, string Sport, string Kind, string Status, string Name, double Length_m, double? Average_grade, int Passes, double[][]? Coordinates);
 
     private sealed record PassOut(long Segment_id);
 
@@ -81,6 +81,7 @@ public sealed class GarminProposalTests(OrchardFixture orchard)
         var climb = Assert.Single(await ListAsync(user));
         Assert.Equal(("cycling", "climb", "proposed", "", 2), (climb.Sport, climb.Kind, climb.Status, climb.Name, climb.Passes));
         Assert.Equal(800, climb.Length_m, 40.0);
+        Assert.InRange(climb.Coordinates!.Length, 2, 59);
         Assert.Equal(7.35, climb.Average_grade!.Value, 0.3);
         // Until it is confirmed it is nowhere else, but it can be opened
         Assert.Empty(await ListAsync(user, Path));
@@ -145,7 +146,8 @@ public sealed class GarminProposalTests(OrchardFixture orchard)
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var confirmed = (await response.Content.ReadFromJsonAsync<SegmentOut>(Token))!;
         Assert.Equal(("confirmed", "Synthetic climb", 2), (confirmed.Status, confirmed.Name, confirmed.Passes));
-        Assert.Equal(confirmed, Assert.Single(await ListAsync(user, Path)));
+        // The answer has no line: the page already has the proposal's
+        Assert.Equal(confirmed, Assert.Single(await ListAsync(user, Path)) with { Coordinates = null });
         Assert.Empty(await ListAsync(user));
         Assert.Equal(id, Assert.Single((await user.GetFromJsonAsync<PassOut[]>($"/api/garmin/activities/{ride.Id}/segments", Token))!).Segment_id);
     }
