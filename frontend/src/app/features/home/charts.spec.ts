@@ -4,7 +4,15 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { ChartRenderer } from '../../shared/charts/chart-renderer';
 import { FakeChartRenderer } from '../../shared/charts/fake-chart-renderer';
-import { CORAL, NAVY } from '../../shared/charts/palette';
+import {
+  CORAL,
+  CORAL_SOFT,
+  MUTED_ON_NAVY,
+  NAVY_TRACK,
+  SLEEP_AWAKE,
+  SLEEP_REM,
+  withAlpha,
+} from '../../shared/charts/palette';
 import { HrvTrend, hrvOption } from './hrv-trend';
 import { SleepBars, sleepOption } from './sleep-bars';
 import { Sparkline } from './sparkline';
@@ -93,6 +101,19 @@ interface SleepShape {
 
 const DATES = ['2026-12-01', '2026-12-02', '2026-12-03'];
 
+/** Axis label colours, shared by both charts. */
+interface AxisShape {
+  xAxis: { axisLabel: { color: string } };
+  yAxis: { axisLabel: { color: string } };
+}
+
+/** The HRV series' colours on the band. */
+interface NavyHrvSeries {
+  areaStyle: { color: string };
+  markArea: { itemStyle: { color: string } };
+  markLine: { lineStyle: { color: string } };
+}
+
 describe('hrvOption', () => {
   const option = (
     values: (number | null)[],
@@ -112,6 +133,17 @@ describe('hrvOption', () => {
     // an isolated day is still visible as a dot, however many days are shown
     expect(line.showSymbol).not.toBe(false);
     expect(line.showAllSymbol).toBe(true);
+  });
+
+  it('draws on the navy band: coral area, range in navy-track, average in white', () => {
+    const o = option([58, 62, 60], { low: 52, high: 68 }, 60);
+    const line = o.series[0] as unknown as NavyHrvSeries;
+    expect(line.areaStyle.color).toBe(withAlpha(CORAL, 0.14));
+    expect(line.markArea.itemStyle.color).toBe(NAVY_TRACK);
+    expect(line.markLine.lineStyle.color).toBe(withAlpha('#ffffff', 0.5));
+    const axes = o as unknown as AxisShape;
+    expect(axes.xAxis.axisLabel.color).toBe(MUTED_ON_NAVY);
+    expect(axes.yAxis.axisLabel.color).toBe(MUTED_ON_NAVY);
   });
 
   it('shades the personal range as a band', () => {
@@ -161,16 +193,22 @@ describe('sleepOption', () => {
   ];
   const option = () => sleepOption(nights) as unknown as SleepShape;
 
-  it('stacks deep, light, REM and awake in the theme colours', () => {
+  it('stacks deep, light, REM and awake in the band colours', () => {
     const series = option().series;
     expect(series.map((s) => s.name)).toEqual(['profondo', 'leggero', 'REM', 'sveglio']);
     expect(series.every((s) => s.type === 'bar' && s.stack === series[0].stack)).toBe(true);
     expect(series.map((s) => s.itemStyle.color)).toEqual([
-      NAVY,
-      'rgba(21, 27, 44, 0.35)',
-      'rgba(21, 27, 44, 0.7)',
       CORAL,
+      CORAL_SOFT,
+      SLEEP_REM,
+      SLEEP_AWAKE,
     ]);
+  });
+
+  it('writes the axis labels for the navy band', () => {
+    const o = option() as unknown as AxisShape;
+    expect(o.xAxis.axisLabel.color).toBe(MUTED_ON_NAVY);
+    expect(o.yAxis.axisLabel.color).toBe(MUTED_ON_NAVY);
   });
 
   it('keeps one slot per night, empty nights included', () => {
@@ -244,6 +282,14 @@ describe('home charts on ECharts', () => {
     expect(el.querySelectorAll('li')).toHaveLength(4);
     expect(el.textContent).toContain('profondo');
     expect(label(el)).toBe('Sonno per notte, 2 notti');
+  });
+
+  it('sleep bars put the legend above the chart', () => {
+    const el = render(SleepBars, { nights: [] });
+    const legend = el.querySelector('ul') as HTMLElement;
+    const chart = el.querySelector('app-chart') as HTMLElement;
+    expect(legend.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(legend.classList).toContain('text-muted-on-navy');
   });
 
   it('sleep bars say one night in the singular', () => {

@@ -2,11 +2,11 @@ import { Component, computed, input } from '@angular/core';
 
 import { Chart } from '../../shared/charts/chart';
 import { ChartOption } from '../../shared/charts/chart-renderer';
-import { CORAL, NAVY, withAlpha } from '../../shared/charts/palette';
+import { CORAL, MUTED_ON_NAVY, NAVY_TRACK, WHITE, withAlpha } from '../../shared/charts/palette';
 import { shortDate } from './daily-summary';
 
 /**
- * Overnight HRV along the period: a coral line over a light area (a missing
+ * Overnight HRV along the period, for the navy band: a coral line over a soft area (a missing
  * night stays a gap), the personal range as a soft band and the weekly
  * average dashed. The y range always includes the band and the average, so
  * neither is clipped.
@@ -43,16 +43,16 @@ export function hrvOption(
       type: 'category',
       data: [...dates],
       boundaryGap: false,
-      axisLabel: { formatter: (date: string) => shortDate(date), color: withAlpha(NAVY, 0.6) },
-      axisLine: { lineStyle: { color: withAlpha(NAVY, 0.2) } },
+      axisLabel: { formatter: (date: string) => shortDate(date), color: MUTED_ON_NAVY },
+      axisLine: { lineStyle: { color: withAlpha(WHITE, 0.15) } },
       axisTick: { show: false },
     },
     yAxis: {
       type: 'value',
       min,
       max,
-      axisLabel: { color: withAlpha(NAVY, 0.6) },
-      splitLine: { lineStyle: { color: withAlpha(NAVY, 0.06) } },
+      axisLabel: { color: MUTED_ON_NAVY },
+      splitLine: { lineStyle: { color: withAlpha(WHITE, 0.08) } },
     },
     series: [
       {
@@ -65,12 +65,12 @@ export function hrvOption(
         symbolSize: 4,
         lineStyle: { color: CORAL, width: 2.5 },
         itemStyle: { color: CORAL },
-        areaStyle: { color: withAlpha(CORAL, 0.1) },
+        areaStyle: { color: withAlpha(CORAL, 0.14) },
         ...(range
           ? {
               markArea: {
                 silent: true,
-                itemStyle: { color: withAlpha(NAVY, 0.05) },
+                itemStyle: { color: NAVY_TRACK },
                 data: [[{ yAxis: range[0] }, { yAxis: range[1] }]],
               },
             }
@@ -81,7 +81,7 @@ export function hrvOption(
                 silent: true,
                 symbol: 'none',
                 label: { show: false },
-                lineStyle: { type: 'dashed', color: withAlpha(NAVY, 0.5), width: 1 },
+                lineStyle: { type: 'dashed', color: withAlpha(WHITE, 0.5), width: 1 },
                 data: [{ yAxis: weeklyAvg }],
               },
             }
