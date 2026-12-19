@@ -14,7 +14,7 @@ export class LogoutButton {
   protected readonly busy = signal(false);
 
   protected readonly classes =
-    'rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-semibold text-navy hover:bg-pearl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy disabled:opacity-50';
+    'rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-semibold text-navy hover:bg-pearl-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy disabled:opacity-50';
 
   protected async logout(): Promise<void> {
     this.busy.set(true);

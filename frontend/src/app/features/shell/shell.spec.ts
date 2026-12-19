@@ -76,6 +76,8 @@ describe('Shell', () => {
     expect(aside.classList).not.toContain('bg-navy');
     expect(aside.querySelectorAll('nav .bg-coral').length).toBe(0);
     expect(el.querySelector('aside + div')?.classList).toContain('bg-paper');
+    // On phones the wrapper is not a flex row, so the paper must fill the screen itself.
+    expect(el.querySelector('aside + div')?.classList).toContain('min-h-screen');
   });
 
   it('shows the training and account groups to a user, without administration', () => {
@@ -216,7 +218,14 @@ describe('Shell', () => {
     const menu = el.querySelector('button[aria-controls=mobile-nav]') as HTMLElement;
     const bar = menu.closest('div.md\\:hidden') as HTMLElement;
     expect(bar.classList).toContain('bg-pearl');
-    for (const c of ['bg-white', 'border-line', 'rounded-lg', 'min-h-11', 'text-navy']) {
+    for (const c of [
+      'bg-white',
+      'border-line',
+      'rounded-lg',
+      'min-h-11',
+      'text-navy',
+      'hover:bg-pearl-deep',
+    ]) {
       expect(menu.classList).toContain(c);
     }
   });

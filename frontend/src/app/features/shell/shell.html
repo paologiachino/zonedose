@@ -60,7 +60,7 @@
     <ng-container [ngTemplateOutlet]="sidebarBody" />
   </aside>
 
-  <div class="min-w-0 flex-1 bg-paper">
+  <div class="min-h-screen min-w-0 flex-1 bg-paper">
     <div class="border-b border-line bg-pearl text-navy md:hidden">
       <div class="flex items-center justify-between px-4 py-3">
         <a
@@ -72,7 +72,7 @@
         </a>
         <button
           type="button"
-          class="min-h-11 rounded-lg border border-line bg-white px-4 text-sm font-semibold text-navy hover:bg-pearl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
+          class="min-h-11 rounded-lg border border-line bg-white px-4 text-sm font-semibold text-navy hover:bg-pearl-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
           #menuButton
           aria-controls="mobile-nav"
           [attr.aria-expanded]="menuOpen()"

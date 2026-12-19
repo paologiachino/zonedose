@@ -24,7 +24,7 @@ describe('LogoutButton', () => {
     await fixture.whenStable();
 
     const button = (fixture.nativeElement as HTMLElement).querySelector('button')!;
-    for (const c of ['rounded-lg', 'border-line', 'bg-white', 'text-navy']) {
+    for (const c of ['rounded-lg', 'border-line', 'bg-white', 'text-navy', 'hover:bg-pearl-deep']) {
       expect(button.classList).toContain(c);
     }
   });
