@@ -7,8 +7,9 @@ import { provideFakeSession, USERS } from '../../../testing/fake-session';
 import { ChartRenderer } from '../../shared/charts/chart-renderer';
 import { FakeChartRenderer } from '../../shared/charts/fake-chart-renderer';
 import { GarminState, GarminStatusStore } from '../garmin/garmin-status.store';
-import { GarminActivity, GarminDaily, GarminService } from '../garmin/garmin.service';
+import { GarminActivity, GarminDaily, GarminService, Sport } from '../garmin/garmin.service';
 import { greeting, Home } from './home';
+import { TrainingSummary } from './training-summary';
 
 /** A day with nothing measured; tests fill in what they need. */
 function day(date: string, values: Partial<GarminDaily> = {}): GarminDaily {
@@ -97,6 +98,19 @@ function activity(id: number, values: Partial<GarminActivity> = {}): GarminActiv
 
 const ACTIVITIES = [1, 2, 3, 4, 5].map((id) => activity(id));
 
+const SPORTS = [
+  { sport: 'cycling', count: 12, types: [] },
+  { sport: 'running', count: 5, types: [] },
+];
+
+/** What the tests read of the dashboard's training state. */
+interface TrainingState {
+  sport: { set(sport: Sport | null): void };
+  training(): TrainingSummary | null;
+  trainingFailed(): boolean;
+  latest(): GarminActivity[] | null;
+}
+
 /** A promise the test resolves when it chooses. */
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve!: (value: T) => void;
@@ -118,7 +132,11 @@ describe('greeting', () => {
 });
 
 describe('Home', () => {
-  let api: { daily: ReturnType<typeof vi.fn>; activities: ReturnType<typeof vi.fn> };
+  let api: {
+    daily: ReturnType<typeof vi.fn>;
+    activities: ReturnType<typeof vi.fn>;
+    sports: ReturnType<typeof vi.fn>;
+  };
   let state: ReturnType<typeof signal<GarminState>>;
   let fixture: ComponentFixture<Home>;
 
@@ -128,6 +146,7 @@ describe('Home', () => {
     api = {
       daily: vi.fn().mockResolvedValue(WEEK),
       activities: vi.fn().mockResolvedValue(ACTIVITIES),
+      sports: vi.fn().mockResolvedValue(SPORTS),
     };
     state = signal<GarminState>('synced');
     const [session] = provideFakeSession(USERS.active);
@@ -188,7 +207,12 @@ describe('Home', () => {
     expect(button(page, '30 giorni').getAttribute('aria-pressed')).toBe('true');
     expect(button(page, '7 giorni').getAttribute('aria-pressed')).toBe('false');
     expect(page.textContent).toContain('Recupero e allenamento degli ultimi 30 giorni');
-    expect(api.activities).toHaveBeenCalledTimes(1);
+    // the latest five are asked once; the training block again for 30 days
+    expect(api.activities.mock.calls.filter(([limit]) => limit === 5)).toHaveLength(1);
+    expect(api.activities).toHaveBeenLastCalledWith(200, undefined, {
+      from: '2026-11-08',
+      to: '2026-12-07',
+    });
   });
 
   it('ignores a stale period response', async () => {
@@ -286,47 +310,58 @@ describe('Home', () => {
     expect(page.textContent).toContain('Uscita 1');
   });
 
-  it('lists the last five activities with links', async () => {
+  it('lists the last five activities as rows that open them', async () => {
     const page = await render();
 
-    expect(api.activities).toHaveBeenCalledWith(5);
-    const links = [...page.querySelectorAll<HTMLAnchorElement>('tbody a')];
-    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+    expect(api.activities).toHaveBeenCalledWith(5, undefined, {});
+    const latest = page.querySelector('[data-testid=latest]') as HTMLElement;
+    const rows = [...latest.querySelectorAll<HTMLAnchorElement>('a[href^="/activities/"]')];
+    expect(rows.map((a) => a.getAttribute('href'))).toEqual([
       '/activities/1',
       '/activities/2',
       '/activities/3',
       '/activities/4',
       '/activities/5',
     ]);
-    expect(page.querySelector('thead')?.textContent).toContain('Dislivello');
-    const row = page.querySelector('tbody tr')!.textContent!;
+    const row = rows[0].textContent!;
+    expect(row).toContain('Uscita 1');
     expect(row).toContain('ieri');
     expect(row).toContain('10,00 km');
     expect(row).toContain('145 bpm');
     expect(row).toContain('120 m');
-    expect(page.querySelector('a[href="/activities"]')?.textContent).toContain(
-      'Tutte le attività →',
-    );
+    expect(span(page, 'Corsa').classList).toContain('bg-pearl');
+    const all = page.querySelector('a[href="/activities"]') as HTMLElement;
+    expect(all.textContent).toContain('Tutte le attività →');
+    expect(all.classList).toContain('text-coral-deep');
+    expect(page.querySelector('table')).toBeNull();
   });
 
   it('names an untitled activity by its type and dashes missing figures', async () => {
-    api.activities.mockResolvedValue([
-      activity(9, { name: '', distance_m: null, average_hr: null, elevation_gain_m: null }),
-    ]);
+    api.activities.mockImplementation((limit: number) =>
+      Promise.resolve(
+        limit === 5
+          ? [activity(9, { name: '', distance_m: null, average_hr: null, elevation_gain_m: null })]
+          : ACTIVITIES,
+      ),
+    );
     const page = await render();
 
-    const row = page.querySelector('tbody tr')!.textContent!;
+    const row = page.querySelector('[data-testid=latest] a[href="/activities/9"]')!.textContent!;
     expect(row).toContain('Corsa');
     expect(row.match(/—/g)).toHaveLength(3);
   });
 
   it('says when there are no activities, or they cannot be read', async () => {
-    api.activities.mockResolvedValueOnce([]);
+    api.activities.mockImplementation((limit: number) =>
+      Promise.resolve(limit === 5 ? [] : ACTIVITIES),
+    );
     let page = await render();
     expect(page.textContent).toContain('Nessuna attività ancora');
 
     fixture.destroy();
-    api.activities.mockRejectedValueOnce(new Error('offline'));
+    api.activities.mockImplementation((limit: number) =>
+      limit === 5 ? Promise.reject(new Error('offline')) : Promise.resolve(ACTIVITIES),
+    );
     page = await render();
     expect(page.textContent).toContain('Non riesco a leggere le attività.');
     expect(page.textContent).toContain('62');
@@ -350,7 +385,7 @@ describe('Home', () => {
     expect(page.textContent).not.toContain('Collega il tuo Garmin');
     expect(page.querySelector('[role=alert]')).toBeNull();
     expect(api.daily).toHaveBeenCalledTimes(1);
-    expect(api.activities).toHaveBeenCalledTimes(1);
+    expect(api.activities).toHaveBeenCalledTimes(2);
     expect(cards(page)[0].textContent).toContain('62');
   });
 
@@ -375,7 +410,7 @@ describe('Home', () => {
     state.set('synced');
     await settle();
     expect(api.daily).toHaveBeenCalledTimes(1);
-    expect(api.activities).toHaveBeenCalledTimes(1);
+    expect(api.activities).toHaveBeenCalledTimes(2);
     expect(cards(page)[0].textContent).toContain('62');
   });
 
@@ -438,5 +473,203 @@ describe('Home', () => {
       p.textContent?.includes('Non riesco a leggere i dati di salute'),
     );
     expect(failed?.classList).toContain('text-white');
+  });
+
+  const WEEK_RANGE = { from: '2026-12-01', to: '2026-12-07' };
+  /** One millisecond after a start_time: the next page then also holds its ties. */
+  const after = (time: string) => new Date(Date.parse(time) + 1).toISOString();
+  const home = () => fixture.componentInstance as unknown as TrainingState;
+
+  it("asks the period's activities for the training block and the user's sports", async () => {
+    await render();
+    expect(api.activities).toHaveBeenCalledWith(200, undefined, WEEK_RANGE);
+    expect(api.sports).toHaveBeenCalledTimes(1);
+    expect(home().training()?.count).toBe(5);
+  });
+
+  it('pages through a busy period with before', async () => {
+    const full = Array.from({ length: 200 }, (_, i) =>
+      activity(100 + i, { start_time: `2026-12-06T${String(i % 24).padStart(2, '0')}:00:00Z` }),
+    );
+    const rest = [activity(400), activity(401), activity(402)];
+    api.activities.mockImplementation((limit: number, before?: string) =>
+      Promise.resolve(limit === 200 ? (before ? [full[199], ...rest] : full) : ACTIVITIES),
+    );
+    await render();
+    await settle();
+    expect(api.activities).toHaveBeenCalledWith(200, after(full[199].start_time), WEEK_RANGE);
+    expect(home().training()?.count).toBe(203);
+  });
+
+  it('asks again by sport, for the totals and for the latest five', async () => {
+    await render();
+    home().sport.set('cycling');
+    await settle();
+    expect(api.activities).toHaveBeenCalledWith(200, undefined, {
+      ...WEEK_RANGE,
+      sport: 'cycling',
+    });
+    expect(api.activities).toHaveBeenCalledWith(5, undefined, { sport: 'cycling' });
+  });
+
+  it('ignores a slow answer for a sport no longer chosen', async () => {
+    const slow = deferred<GarminActivity[]>();
+    api.activities.mockImplementation(
+      (limit: number, _before?: string, filter?: { sport?: Sport }) => {
+        if (limit === 200 && !filter?.sport) {
+          return slow.promise;
+        }
+        return Promise.resolve(limit === 200 ? [activity(7, { sport: 'cycling' })] : ACTIVITIES);
+      },
+    );
+    await render();
+    home().sport.set('cycling');
+    await settle();
+    expect(home().training()?.count).toBe(1);
+    slow.resolve(ACTIVITIES);
+    await settle();
+    expect(home().training()?.count).toBe(1);
+  });
+
+  it('keeps the recovery cards when the training activities cannot be read', async () => {
+    api.activities.mockImplementation((limit: number) =>
+      limit === 200 ? Promise.reject(new Error('offline')) : Promise.resolve(ACTIVITIES),
+    );
+    const page = await render();
+    expect(home().trainingFailed()).toBe(true);
+    expect(cards(page)[0].textContent).toContain('62');
+  });
+
+  function training(page: HTMLElement): HTMLElement {
+    return page.querySelector('[data-testid=training]') as HTMLElement;
+  }
+
+  it('shows the training block below the band: heading, sport filter and totals', async () => {
+    const page = await render();
+    const t = training(page);
+    expect(band(page).contains(t)).toBe(false);
+    expect(t.querySelector('h2')?.textContent).toContain('Allenamento');
+    const filter = t.querySelector('[role=group][aria-label=Sport]') as HTMLElement;
+    const buttons = [...filter.querySelectorAll('button')];
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual([
+      'Tutti gli sport',
+      'Ciclismo',
+      'Corsa',
+    ]);
+    expect(buttons[0].getAttribute('aria-pressed')).toBe('true');
+    expect(buttons[0].classList).toContain('bg-navy');
+    expect(buttons[1].classList).toContain('border-line');
+    const totals = t.querySelector('[data-testid=training-totals]')!.textContent!;
+    for (const text of [
+      '50 km',
+      'in 5 uscite',
+      '600 m',
+      'positivo',
+      '4h 10m',
+      'in 1 giorno su 7',
+    ]) {
+      expect(totals).toContain(text);
+    }
+  });
+
+  it('draws the distance per day, today in coral, with a summary for screen readers', async () => {
+    const page = await render();
+    const chart = page.querySelector('[data-testid=distance-bars]') as HTMLElement;
+    expect(chart.getAttribute('role')).toBe('img');
+    expect(chart.getAttribute('aria-label')).toContain('50 km');
+    const bars = [...chart.querySelectorAll('[data-testid=bar]')];
+    expect(bars).toHaveLength(7);
+    expect(bars.at(-1)?.classList).toContain('bg-coral');
+    expect(bars.slice(0, -1).every((b) => b.classList.contains('bg-navy'))).toBe(true);
+  });
+
+  it('draws one bar per week at 30 days and says so', async () => {
+    const page = await render();
+    button(page, '30 giorni').click();
+    await settle();
+    const t = training(page);
+    expect(t.textContent).toContain('per settimana');
+    expect(t.querySelectorAll('[data-testid=distance-bars] [data-testid=bar]')).toHaveLength(6);
+  });
+
+  it('lists the time per sport', async () => {
+    const page = await render();
+    const times = page.querySelector('[data-testid=sport-times]')!.textContent!;
+    expect(times).toContain('Corsa');
+    expect(times).toContain('4h 10m');
+  });
+
+  it('filters the block by the sport pressed', async () => {
+    const page = await render();
+    button(page, 'Corsa').click();
+    await settle();
+    expect(button(page, 'Corsa').getAttribute('aria-pressed')).toBe('true');
+    expect(api.activities).toHaveBeenCalledWith(200, undefined, {
+      ...WEEK_RANGE,
+      sport: 'running',
+    });
+  });
+
+  it('says when the period has no activities, with zero totals', async () => {
+    api.activities.mockImplementation((limit: number) =>
+      Promise.resolve(limit === 200 ? [] : ACTIVITIES),
+    );
+    const page = await render();
+    const t = training(page);
+    expect(t.textContent).toContain('Nessuna attività nel periodo');
+    expect(t.querySelector('[data-testid=training-totals]')?.textContent).toContain('0 km');
+    expect(t.textContent).not.toContain('NaN');
+  });
+
+  it('says when the training activities cannot be read', async () => {
+    api.activities.mockImplementation((limit: number) =>
+      limit === 200 ? Promise.reject(new Error('offline')) : Promise.resolve(ACTIVITIES),
+    );
+    const page = await render();
+    expect(training(page).textContent).toContain('Non riesco a leggere le attività del periodo.');
+  });
+
+  it('keeps an activity that ties with the last of a full page', async () => {
+    const last = '2026-12-06T10:00:00Z';
+    const full = Array.from({ length: 200 }, (_, i) =>
+      activity(100 + i, { start_time: i === 199 ? last : '2026-12-06T12:00:00Z' }),
+    );
+    const tied = activity(999, { start_time: last });
+    api.activities.mockImplementation((limit: number, before?: string) => {
+      if (limit !== 200) {
+        return Promise.resolve(ACTIVITIES);
+      }
+      if (!before) {
+        return Promise.resolve(full);
+      }
+      // The API answers strictly before `before`
+      const page = [full[199], tied, activity(400, { start_time: '2026-12-05T10:00:00Z' })];
+      return Promise.resolve(page.filter((a) => Date.parse(a.start_time) < Date.parse(before)));
+    });
+    await render();
+    await settle();
+    expect(home().training()?.count).toBe(202);
+  });
+
+  it('fades the training figures while another sport loads', async () => {
+    const page = await render();
+    const slow = deferred<GarminActivity[]>();
+    api.activities.mockImplementation((limit: number) =>
+      limit === 200 ? slow.promise : Promise.resolve(ACTIVITIES),
+    );
+    button(page, 'Corsa').click();
+    await settle();
+    const figures = page.querySelector('[data-testid=training-figures]') as HTMLElement;
+    expect(figures.classList).toContain('opacity-60');
+    slow.resolve(ACTIVITIES);
+    await settle();
+    expect(figures.classList).not.toContain('opacity-60');
+  });
+
+  it('leaves room above the sport row for the focus ring on phones', async () => {
+    const page = await render();
+    expect(page.querySelector('[role=group][aria-label=Sport]')?.classList).toContain(
+      'max-sm:pt-1',
+    );
   });
 });
