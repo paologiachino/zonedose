@@ -211,6 +211,16 @@ describe('Shell', () => {
     expect(el.querySelector('#mobile-nav')).toBeNull();
   });
 
+  it('shows a pearl top bar with a white Menu button on phones', () => {
+    const { el } = setup(USERS.active);
+    const menu = el.querySelector('button[aria-controls=mobile-nav]') as HTMLElement;
+    const bar = menu.closest('div.md\\:hidden') as HTMLElement;
+    expect(bar.classList).toContain('bg-pearl');
+    for (const c of ['bg-white', 'border-line', 'rounded-lg', 'min-h-11', 'text-navy']) {
+      expect(menu.classList).toContain(c);
+    }
+  });
+
   it('opens the profile from the name and the photo', () => {
     const { el } = setup(USERS.active);
     const link = el.querySelector('aside app-user-avatar')?.closest('a');

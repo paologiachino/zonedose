@@ -14,7 +14,7 @@
                 [routerLinkActiveOptions]="{ exact: item.exact }"
                 #rla="routerLinkActive"
                 [class]="rla.isActive ? activeClasses : idleClasses"
-                class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
+                class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
               >
                 <span class="flex-1">{{ item.label }}</span>
                 @if (item.link === '/admin/users' && (pending.count() ?? 0) > 0) {
@@ -36,7 +36,7 @@
     <div class="flex items-center gap-2.5 px-1">
       <a
         routerLink="/profile"
-        class="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg hover:bg-pearl-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
+        class="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg hover:bg-pearl-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
       >
         <app-user-avatar class="h-8 w-8 text-sm" />
         <span class="min-w-0 flex-1 truncate text-sm font-medium text-navy">{{ name() }}</span>
@@ -52,7 +52,7 @@
   >
     <a
       routerLink="/"
-      class="px-5 py-5 text-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
+      class="px-5 py-5 text-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
       aria-label="Zonedose, vai alla dashboard"
     >
       <app-logo />
@@ -61,18 +61,18 @@
   </aside>
 
   <div class="min-w-0 flex-1 bg-paper">
-    <div class="bg-navy text-white md:hidden">
+    <div class="border-b border-line bg-pearl text-navy md:hidden">
       <div class="flex items-center justify-between px-4 py-3">
         <a
           routerLink="/"
-          class="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
+          class="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
           aria-label="Zonedose, vai alla dashboard"
         >
           <app-logo />
         </a>
         <button
           type="button"
-          class="rounded-md border border-white/30 px-3 py-1.5 text-sm text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
+          class="min-h-11 rounded-lg border border-line bg-white px-4 text-sm font-semibold text-navy hover:bg-pearl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
           #menuButton
           aria-controls="mobile-nav"
           [attr.aria-expanded]="menuOpen()"
@@ -82,7 +82,7 @@
         </button>
       </div>
       @if (menuOpen()) {
-        <div id="mobile-nav" class="flex flex-col border-t border-white/10">
+        <div id="mobile-nav" class="flex flex-col border-t border-line">
           <ng-container [ngTemplateOutlet]="sidebarBody" />
         </div>
       }
