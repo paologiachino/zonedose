@@ -16,4 +16,16 @@ describe('LogoutButton', () => {
     expect(fake.logoutCalls).toBe(1);
     expect(fake.user()).toBeNull();
   });
+
+  it('is a white 8 px button with a thin border, readable on light surfaces', async () => {
+    const [session] = provideFakeSession(USERS.active);
+    TestBed.configureTestingModule({ providers: [session] });
+    const fixture = TestBed.createComponent(LogoutButton);
+    await fixture.whenStable();
+
+    const button = (fixture.nativeElement as HTMLElement).querySelector('button')!;
+    for (const c of ['rounded-lg', 'border-line', 'bg-white', 'text-navy']) {
+      expect(button.classList).toContain(c);
+    }
+  });
 });

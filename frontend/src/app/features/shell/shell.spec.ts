@@ -129,6 +129,9 @@ describe('Shell', () => {
     fixture.detectChanges();
     const box = el.querySelector('aside app-garmin-status-box') as HTMLElement;
     expect(box.textContent).toContain(text);
+    const card = box.firstElementChild as HTMLElement;
+    expect(card.classList).toContain('bg-white');
+    expect(card.classList).not.toContain('text-white');
     if (state === 'synced') {
       expect(box.textContent).toContain('ultimo aggiornamento');
     } else {
