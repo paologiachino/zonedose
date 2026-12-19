@@ -378,4 +378,63 @@ describe('Home', () => {
     expect(api.activities).toHaveBeenCalledTimes(1);
     expect(cards(page)[0].textContent).toContain('62');
   });
+
+  function band(page: HTMLElement): HTMLElement {
+    return page.querySelector('[data-testid=recovery-band]') as HTMLElement;
+  }
+
+  function span(page: HTMLElement, text: string): HTMLElement {
+    const found = [...page.querySelectorAll('span')].find((e) => e.textContent?.trim() === text);
+    if (!found) {
+      throw new Error(`No "${text}" span`);
+    }
+    return found;
+  }
+
+  it('puts the recovery block in a navy band, the activities outside it', async () => {
+    const page = await render();
+    const b = band(page);
+    expect(b.classList).toContain('bg-navy');
+    expect(b.classList).toContain('rounded-band-sm');
+    expect(b.querySelector('app-page-header h1')?.classList).toContain('text-white');
+    expect(b.querySelector('h2')?.textContent).toContain('Recupero');
+    expect(b.querySelectorAll('app-metric-card')).toHaveLength(4);
+    expect(b.textContent).toContain('Stress medio');
+    expect(b.textContent).toContain('HRV notturno');
+    expect(b.textContent).toContain('Sonno per notte');
+    expect(b.textContent).toContain('fascia normale 52–68 ms');
+    expect(b.contains(page.querySelector('a[href="/activities"]'))).toBe(false);
+  });
+
+  it('marks the chosen period in coral with navy text', async () => {
+    const page = await render();
+    expect(button(page, '7 giorni').classList).toContain('bg-coral');
+    expect(button(page, '7 giorni').classList).toContain('text-navy');
+    expect(button(page, '30 giorni').classList).toContain('text-white');
+    expect(button(page, '30 giorni').classList).not.toContain('bg-coral');
+  });
+
+  it('colours the badges for the navy band', async () => {
+    const page = await render();
+    expect(span(page, 'Bilanciato').classList).toContain('text-ok-on-navy');
+    expect(span(page, 'Buono').classList).toContain('bg-white/10');
+    expect(span(page, '+62 notte').classList).toContain('bg-white/10');
+    expect(span(page, '↓ 2').classList).toContain('text-ok-on-navy');
+  });
+
+  it('keeps the connect card and the error message inside the band, in white', async () => {
+    state.set('disconnected');
+    let page = await render();
+    const connect = band(page).querySelector('section') as HTMLElement;
+    expect(connect.textContent).toContain('Collega il tuo Garmin');
+    expect(connect.classList).toContain('text-white');
+
+    state.set('synced');
+    api.daily.mockRejectedValue(new Error('down'));
+    page = await render();
+    const failed = [...band(page).querySelectorAll('p')].find((p) =>
+      p.textContent?.includes('Non riesco a leggere i dati di salute'),
+    );
+    expect(failed?.classList).toContain('text-white');
+  });
 });

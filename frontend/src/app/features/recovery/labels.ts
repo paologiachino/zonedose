@@ -4,6 +4,8 @@ import type { HrvStatus, SleepQuality } from '../garmin/garmin.service';
 export interface Badge {
   label: string;
   classes: string;
+  /** What the badge says, for surfaces with their own colours (the dashboard's navy band). */
+  tone: 'ok' | 'neutral' | 'alert';
 }
 
 const NAVY_TINT = 'bg-navy/10 text-navy';
@@ -12,10 +14,10 @@ const OK_TINT = 'bg-ok/15 text-ok';
 const CORAL_TINT = 'bg-coral/20 text-navy';
 
 export const HRV_BADGES: Record<HrvStatus, Badge | null> = {
-  BALANCED: { label: 'Bilanciato', classes: OK_TINT },
-  UNBALANCED: { label: 'Sbilanciato', classes: NAVY_TINT },
-  LOW: { label: 'Basso', classes: NAVY_TINT },
-  POOR: { label: 'Scarso', classes: CORAL_TINT },
+  BALANCED: { label: 'Bilanciato', classes: OK_TINT, tone: 'ok' },
+  UNBALANCED: { label: 'Sbilanciato', classes: NAVY_TINT, tone: 'neutral' },
+  LOW: { label: 'Basso', classes: NAVY_TINT, tone: 'neutral' },
+  POOR: { label: 'Scarso', classes: CORAL_TINT, tone: 'alert' },
   NONE: null,
 };
 
