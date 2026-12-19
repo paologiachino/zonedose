@@ -11,17 +11,17 @@ import { GarminStatusStore } from '../garmin/garmin-status.store';
   template: `
     @switch (store.state()) {
       @case ('synced') {
-        <div class="flex items-start gap-2.5 rounded-lg bg-white/5 px-3 py-2.5 text-sm">
-          <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-ok ring-2 ring-white/40"></span>
+        <div class="flex items-start gap-2.5 rounded-lg bg-white px-3 py-2.5 text-sm text-navy">
+          <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-ok"></span>
           <div>
             @if (lastSync(); as last) {
-              <p class="font-medium text-white">Garmin sincronizzato</p>
-              <p class="text-xs text-white/60">
+              <p class="font-semibold">Garmin sincronizzato</p>
+              <p class="text-xs text-muted">
                 ultimo aggiornamento {{ last | date: (isToday() ? 'HH:mm' : 'd MMM HH:mm') }}
               </p>
             } @else {
-              <p class="font-medium text-white">Garmin collegato</p>
-              <p class="text-xs text-white/60">in attesa della prima sincronizzazione</p>
+              <p class="font-semibold">Garmin collegato</p>
+              <p class="text-xs text-muted">in attesa della prima sincronizzazione</p>
             }
           </div>
         </div>
@@ -29,7 +29,7 @@ import { GarminStatusStore } from '../garmin/garmin-status.store';
       @case ('error') {
         <a
           routerLink="/profile"
-          class="flex items-start gap-2.5 rounded-lg bg-white/5 px-3 py-2.5 text-sm text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
+          class="flex items-start gap-2.5 rounded-lg bg-white px-3 py-2.5 text-sm text-navy hover:bg-pearl-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
         >
           <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-coral"></span>
           <span class="font-medium">Sincronizzazione non riuscita</span>
@@ -38,9 +38,9 @@ import { GarminStatusStore } from '../garmin/garmin-status.store';
       @case ('disconnected') {
         <a
           routerLink="/profile"
-          class="flex items-start gap-2.5 rounded-lg bg-white/5 px-3 py-2.5 text-sm text-white/80 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
+          class="flex items-start gap-2.5 rounded-lg bg-white px-3 py-2.5 text-sm text-navy hover:bg-pearl-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
         >
-          <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-white/40"></span>
+          <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-navy/30"></span>
           <span class="font-medium">Collega Garmin</span>
         </a>
       }
