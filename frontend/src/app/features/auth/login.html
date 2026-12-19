@@ -1,4 +1,4 @@
-<div class="flex min-h-screen flex-col bg-pearl text-navy">
+<div class="flex min-h-screen flex-col bg-paper text-navy">
   <!-- HERO: navy (the 30%), with a drawn track instead of a photo -->
   <header class="relative isolate overflow-hidden bg-navy text-white">
     <app-landing-track />
@@ -97,80 +97,73 @@
     </div>
   </header>
 
-  <main class="mx-auto w-full max-w-6xl flex-1 px-6 sm:px-8">
-    <!-- SPORTS: examples, not a closed list -->
-    <section class="pt-10">
-      <div class="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 class="font-display text-xl font-semibold tracking-tight">Qualunque sport pratichi</h2>
-        <p class="text-xs text-navy/60">e tutti gli altri che registri</p>
-      </div>
-      <ul class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        @for (sport of sports; track sport.name) {
-          <li class="relative h-32 overflow-hidden rounded-xl">
-            @if (sport.image; as image) {
-              <img
-                [src]="image"
-                [alt]="sport.name"
-                loading="lazy"
-                class="h-full w-full object-cover"
-              />
-              <div
-                class="absolute inset-x-0 bottom-0 h-12 bg-linear-to-t from-navy/70 to-transparent"
-              ></div>
-              <span class="absolute bottom-2 left-3 text-sm font-medium text-white">{{
-                sport.name
-              }}</span>
-            } @else {
-              <div
-                class="grid h-full place-items-center rounded-xl border-2 border-dashed border-navy/25 bg-pearl-deep text-center text-sm text-navy/70"
-              >
-                <span>{{ sport.name }}<br /><span class="text-xs">foto in arrivo</span></span>
-              </div>
-            }
-          </li>
-        }
-      </ul>
-    </section>
-
-    <!-- FEATURES and the exploded illustration -->
+  <main class="flex-1">
+    <!-- FEATURES, numbered like the badges on the sample activity next to them -->
     <section
       #featuresSection
       id="features"
-      class="grid scroll-mt-6 items-center gap-10 py-14 lg:grid-cols-[1fr_1.1fr]"
+      class="mx-auto grid max-w-6xl scroll-mt-6 items-start gap-10 px-6 py-16 sm:px-8 lg:grid-cols-[1fr_1.2fr]"
     >
       <div>
-        <p class="text-xs font-semibold tracking-widest uppercase">Cosa fa Zonedose</p>
-        <h2 class="mt-2 font-display text-2xl font-semibold tracking-tight sm:text-3xl">
+        <p class="text-sm font-extrabold tracking-widest text-coral-deep uppercase">
+          Cosa fa Zonedose
+        </p>
+        <h2 class="mt-2 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
           Dentro ogni attività
         </h2>
-        <ul class="mt-6 space-y-5">
-          @for (feature of features; track feature.title) {
+        <ol class="mt-8 space-y-5">
+          @for (feature of features; track feature.title; let i = $index) {
             <li class="flex gap-4">
               <span
-                class="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-navy text-white"
+                class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-navy font-extrabold text-white"
                 aria-hidden="true"
+                >{{ i + 1 }}</span
               >
-                <svg
-                  viewBox="0 0 24 24"
-                  class="h-5 w-5"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path [attr.d]="feature.icon" />
-                </svg>
-              </span>
               <div>
-                <h3 class="font-semibold">{{ feature.title }}</h3>
-                <p class="text-sm text-navy/70">{{ feature.text }}</p>
+                <h3 class="text-lg font-extrabold">{{ feature.title }}</h3>
+                <p class="font-semibold text-muted">{{ feature.text }}</p>
+              </div>
+            </li>
+          }
+        </ol>
+      </div>
+      <app-activity-preview />
+    </section>
+
+    <!-- SPORTS: examples, not a closed list -->
+    <section id="sports" class="bg-pearl">
+      <div class="mx-auto max-w-6xl px-6 py-16 sm:px-8">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="font-display text-3xl font-extrabold tracking-tight">
+            Qualunque sport pratichi
+          </h2>
+          <p class="font-bold text-muted">e tutti gli altri che registri</p>
+        </div>
+        <ul class="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+          @for (sport of sports; track sport.name) {
+            <li class="flex flex-col gap-2.5">
+              @if (sport.image; as image) {
+                <img
+                  [src]="image"
+                  [alt]="sport.name"
+                  loading="lazy"
+                  class="h-52 w-full rounded-[22px] object-cover"
+                />
+              } @else {
+                <div
+                  class="grid h-52 place-items-center rounded-[22px] border-2 border-dashed border-navy/25 bg-pearl-deep text-center text-sm font-semibold text-navy/70"
+                >
+                  foto in arrivo
+                </div>
+              }
+              <div>
+                <h3 class="font-extrabold">{{ sport.name }}</h3>
+                <p class="text-sm font-semibold text-muted">{{ sport.caption }}</p>
               </div>
             </li>
           }
         </ul>
       </div>
-      <app-activity-layers class="mx-auto w-full max-w-lg" />
     </section>
   </main>
 
