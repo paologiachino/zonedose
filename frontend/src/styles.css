@@ -41,6 +41,11 @@
   --color-coral-deep: #b42e25;
   /* The second sleep stage on navy, next to coral */
   --color-coral-soft: #ffa79f;
+  /* Sleep stages and positive badges on the navy band */
+  --color-sleep-rem: #7f8aa8;
+  --color-sleep-awake: #e6e3dc;
+  --color-ok-glow: #4ade80;
+  --color-ok-on-navy: #86efac;
   /* Positive states only. Text on its own 15% tint (bg-ok/15 text-ok) is 4.7:1 or better on white, pearl and pearl-deep. */
   --color-ok: #146040;
 
@@ -50,4 +55,8 @@
 
   /* Cards and panels: 14 px. Buttons and menu items stay rounded-lg (8 px), badges rounded-md (6 px). */
   --radius-2xl: 0.875rem;
+  /* The dashboard's navy band: 22 px, 20 px on phones */
+  --radius-band: 1.375rem;
+  --radius-band-sm: 1.25rem;
+  --shadow-band: 0 24px 48px -28px rgb(21 27 44 / 70%);
 }

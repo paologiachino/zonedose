@@ -2,8 +2,9 @@ import { Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 /**
- * One dashboard card: label with a badge on the right (`[badge]` slot), the
- * big value with its unit, a small chart (default slot) and one detail line.
+ * One recovery card on the navy band: a badge (`[badge]` slot) on its own
+ * line, a coral dot and the label, the big value with its unit, one detail
+ * line and a small chart (default slot) at the bottom.
  * The whole card opens its page: the link of the title covers it.
  */
 @Component({
@@ -12,26 +13,25 @@ import { RouterLink } from '@angular/router';
   host: { class: 'block' },
   template: `
     <article
-      class="relative flex h-full flex-col rounded-2xl bg-white p-4 shadow-sm ring-1 ring-navy/5 hover:ring-navy/25"
+      class="relative flex h-full min-h-44 flex-col gap-1.5 rounded-2xl bg-navy-raised p-4 text-white sm:p-5 shadow-[inset_0_1px_0_rgb(255_255_255/6%)] hover:ring-1 hover:ring-white/20"
     >
-      <div class="flex items-center justify-between gap-2 text-xs text-navy/70">
-        <h2 class="font-medium">
-          <a
-            [routerLink]="link()"
-            class="after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-coral"
-            >{{ label() }}</a
-          >
-        </h2>
-        <ng-content select="[badge]" />
-      </div>
-      <p class="mt-2 font-display text-3xl text-navy">
-        {{ value() }}
+      <div class="flex min-h-5 items-start"><ng-content select="[badge]" /></div>
+      <h3 class="flex min-w-0 items-center gap-2 text-[15px] font-bold">
+        <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-coral" aria-hidden="true"></span>
+        <a
+          [routerLink]="link()"
+          class="after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-white"
+          >{{ label() }}</a
+        >
+      </h3>
+      <p class="flex flex-wrap items-baseline gap-x-1.5">
+        <span class="text-4xl font-bold tracking-tight">{{ value() }}</span>
         @if (unit()) {
-          <span class="ml-1 font-sans text-sm text-navy/60">{{ unit() }}</span>
+          <span class="text-[15px] font-semibold text-muted-on-navy">{{ unit() }}</span>
         }
       </p>
-      <div class="mt-2 min-h-8"><ng-content /></div>
-      <p class="mt-2 text-xs text-navy/70">{{ detail() }}</p>
+      <p class="text-[13px] font-medium text-muted-on-navy">{{ detail() }}</p>
+      <div class="mt-auto pt-1"><ng-content /></div>
     </article>
   `,
 })

@@ -11,7 +11,7 @@ import {
 } from '../activities/format';
 import { GarminStatusStore } from '../garmin/garmin-status.store';
 import { GarminActivity, GarminDaily, GarminService } from '../garmin/garmin.service';
-import { HRV_BADGES, num, SLEEP_LABELS } from '../recovery/labels';
+import { Badge, HRV_BADGES, num, SLEEP_LABELS } from '../recovery/labels';
 import type { RecoveryMetric } from '../recovery/metrics';
 import {
   Dated,
@@ -39,11 +39,18 @@ export function greeting(hour: number): 'Buongiorno' | 'Buon pomeriggio' | 'Buon
 
 /** Sleep stages of the card's bar, deepest first, in the trend chart's colours. */
 const STAGES = [
-  { key: 'deep_s', label: 'profondo', classes: 'bg-navy' },
-  { key: 'light_s', label: 'leggero', classes: 'bg-navy/35' },
-  { key: 'rem_s', label: 'REM', classes: 'bg-navy/70' },
-  { key: 'awake_s', label: 'sveglio', classes: 'bg-coral' },
+  { key: 'deep_s', label: 'profondo', classes: 'bg-coral' },
+  { key: 'light_s', label: 'leggero', classes: 'bg-coral-soft' },
+  { key: 'rem_s', label: 'REM', classes: 'bg-sleep-rem' },
+  { key: 'awake_s', label: 'sveglio', classes: 'bg-sleep-awake' },
 ] as const;
+
+/** Badge colours on the navy band, by what the badge says (text on coral is navy, never white). */
+export const BAND_BADGE: Record<Badge['tone'], string> = {
+  ok: 'bg-ok-glow/16 text-ok-on-navy',
+  neutral: 'bg-white/10 text-white',
+  alert: 'bg-coral text-navy',
+};
 
 /** One answer of GET /api/garmin/daily and the period it was asked for. */
 interface DailyData {
@@ -181,7 +188,18 @@ export class Home {
 
   protected readonly hrvBadge = computed(() => {
     const status = this.summary()?.hrv.status;
-    return status ? HRV_BADGES[status] : null;
+    const badge = status ? HRV_BADGES[status] : null;
+    return badge ? { label: badge.label, classes: BAND_BADGE[badge.tone] } : null;
+  });
+
+  /** "fascia normale 52–68 ms" over the HRV chart, when the range is known. */
+  protected readonly hrvRange = computed(() => {
+    const hrv = this.summary()?.hrv;
+    if (hrv?.low === null || hrv?.low === undefined || hrv.high === null) {
+      return null;
+    }
+    const [low, high] = [Math.min(hrv.low, hrv.high), Math.max(hrv.low, hrv.high)];
+    return `fascia normale ${low}–${high} ms`;
   });
 
   protected readonly sleepBadge = computed(() => {
@@ -242,16 +260,16 @@ export class Home {
     return `media ${data.period}g ${num(resting.periodAvg)} · ${this.dayOf(resting.value)}`;
   });
 
-  /** Lower resting HR than usual reads as good (ok colour); higher stays neutral. */
+  /** Lower resting HR than usual reads as good (ok tone); higher stays neutral. */
   protected readonly restingDelta = computed(() => {
     const delta = this.summary()?.restingHr.delta;
     if (delta === null || delta === undefined) {
       return null;
     }
     if (delta < 0) {
-      return { text: `↓ ${-delta}`, classes: 'text-ok' };
+      return { text: `↓ ${-delta}`, classes: BAND_BADGE.ok };
     }
-    return { text: delta > 0 ? `↑ ${delta}` : '= 0', classes: 'text-navy/70' };
+    return { text: delta > 0 ? `↑ ${delta}` : '= 0', classes: BAND_BADGE.neutral };
   });
 
   protected readonly chips = computed(() => {
@@ -264,6 +282,7 @@ export class Home {
   });
 
   protected readonly num = num;
+  protected readonly neutralBadge = BAND_BADGE.neutral;
   protected readonly duration = formatDuration;
   protected readonly distance = formatDistance;
 
