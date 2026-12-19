@@ -34,7 +34,13 @@ import { HrvTrend } from './hrv-trend';
 import { MetricCard } from './metric-card';
 import { SleepBars, SleepNight } from './sleep-bars';
 import { Sparkline } from './sparkline';
-import { summarizeTraining } from './training-summary';
+import {
+  formatKm,
+  formatMeters,
+  summarizeTraining,
+  TrainingBar,
+  TrainingSummary,
+} from './training-summary';
 
 /** The greeting for a local hour: morning 5–11, afternoon 12–17, evening otherwise. */
 export function greeting(hour: number): 'Buongiorno' | 'Buon pomeriggio' | 'Buonasera' {
@@ -75,6 +81,9 @@ interface TrainingData {
   today: string;
   activities: GarminActivity[];
 }
+
+/** Height of the tallest distance bar, in px; an empty day keeps a 4 px stub. */
+const BAR_MAX_PX = 140;
 
 /** The most the API gives in one page: a full page means there may be more. */
 const PAGE = 200;
@@ -170,6 +179,36 @@ export class Home {
 
   protected choose(period: Period): void {
     this.period.set(period);
+  }
+
+  protected chooseSport(sport: Sport | null): void {
+    this.sport.set(sport);
+  }
+
+  protected readonly sportLabels = SPORT_LABELS;
+  protected readonly km = formatKm;
+  protected readonly metres = formatMeters;
+  protected readonly hoursMinutes = hoursMinutes;
+
+  /** "in 1 uscita", "in 5 uscite". */
+  protected outings(count: number): string {
+    return `in ${count} ${count === 1 ? 'uscita' : 'uscite'}`;
+  }
+
+  /** "in 1 giorno su 7", "in 5 giorni su 7". */
+  protected activeDays(t: TrainingSummary): string {
+    return `in ${t.activeDays} ${t.activeDays === 1 ? 'giorno' : 'giorni'} su ${t.days}`;
+  }
+
+  protected barHeight(bar: TrainingBar, t: TrainingSummary): number {
+    const longest = Math.max(...t.bars.map((b) => b.meters));
+    return longest > 0 ? Math.max(4, Math.round((bar.meters / longest) * BAR_MAX_PX)) : 4;
+  }
+
+  /** What the bar chart says to a screen reader. */
+  protected barsLabel(t: TrainingSummary): string {
+    const unit = t.weekly ? 'settimana' : 'giorno';
+    return `Distanza per ${unit} negli ultimi ${t.days} giorni: ${formatKm(t.distanceM)} in totale`;
   }
 
   private async loadDaily(period: Period): Promise<void> {

@@ -310,36 +310,43 @@ describe('Home', () => {
     expect(page.textContent).toContain('Uscita 1');
   });
 
-  it('lists the last five activities with links', async () => {
+  it('lists the last five activities as rows that open them', async () => {
     const page = await render();
 
     expect(api.activities).toHaveBeenCalledWith(5, undefined, {});
-    const links = [...page.querySelectorAll<HTMLAnchorElement>('tbody a')];
-    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+    const latest = page.querySelector('[data-testid=latest]') as HTMLElement;
+    const rows = [...latest.querySelectorAll<HTMLAnchorElement>('a[href^="/activities/"]')];
+    expect(rows.map((a) => a.getAttribute('href'))).toEqual([
       '/activities/1',
       '/activities/2',
       '/activities/3',
       '/activities/4',
       '/activities/5',
     ]);
-    expect(page.querySelector('thead')?.textContent).toContain('Dislivello');
-    const row = page.querySelector('tbody tr')!.textContent!;
+    const row = rows[0].textContent!;
+    expect(row).toContain('Uscita 1');
     expect(row).toContain('ieri');
     expect(row).toContain('10,00 km');
     expect(row).toContain('145 bpm');
     expect(row).toContain('120 m');
-    expect(page.querySelector('a[href="/activities"]')?.textContent).toContain(
-      'Tutte le attività →',
-    );
+    expect(span(page, 'Corsa').classList).toContain('bg-pearl');
+    const all = page.querySelector('a[href="/activities"]') as HTMLElement;
+    expect(all.textContent).toContain('Tutte le attività →');
+    expect(all.classList).toContain('text-coral-deep');
+    expect(page.querySelector('table')).toBeNull();
   });
 
   it('names an untitled activity by its type and dashes missing figures', async () => {
-    api.activities.mockResolvedValue([
-      activity(9, { name: '', distance_m: null, average_hr: null, elevation_gain_m: null }),
-    ]);
+    api.activities.mockImplementation((limit: number) =>
+      Promise.resolve(
+        limit === 5
+          ? [activity(9, { name: '', distance_m: null, average_hr: null, elevation_gain_m: null })]
+          : ACTIVITIES,
+      ),
+    );
     const page = await render();
 
-    const row = page.querySelector('tbody tr')!.textContent!;
+    const row = page.querySelector('[data-testid=latest] a[href="/activities/9"]')!.textContent!;
     expect(row).toContain('Corsa');
     expect(row.match(/—/g)).toHaveLength(3);
   });
@@ -529,5 +536,94 @@ describe('Home', () => {
     const page = await render();
     expect(home().trainingFailed()).toBe(true);
     expect(cards(page)[0].textContent).toContain('62');
+  });
+
+  function training(page: HTMLElement): HTMLElement {
+    return page.querySelector('[data-testid=training]') as HTMLElement;
+  }
+
+  it('shows the training block below the band: heading, sport filter and totals', async () => {
+    const page = await render();
+    const t = training(page);
+    expect(band(page).contains(t)).toBe(false);
+    expect(t.querySelector('h2')?.textContent).toContain('Allenamento');
+    const filter = t.querySelector('[role=group][aria-label=Sport]') as HTMLElement;
+    const buttons = [...filter.querySelectorAll('button')];
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual([
+      'Tutti gli sport',
+      'Ciclismo',
+      'Corsa',
+    ]);
+    expect(buttons[0].getAttribute('aria-pressed')).toBe('true');
+    expect(buttons[0].classList).toContain('bg-navy');
+    expect(buttons[1].classList).toContain('border-line');
+    const totals = t.querySelector('[data-testid=training-totals]')!.textContent!;
+    for (const text of [
+      '50 km',
+      'in 5 uscite',
+      '600 m',
+      'positivo',
+      '4h 10m',
+      'in 1 giorno su 7',
+    ]) {
+      expect(totals).toContain(text);
+    }
+  });
+
+  it('draws the distance per day, today in coral, with a summary for screen readers', async () => {
+    const page = await render();
+    const chart = page.querySelector('[data-testid=distance-bars]') as HTMLElement;
+    expect(chart.getAttribute('role')).toBe('img');
+    expect(chart.getAttribute('aria-label')).toContain('50 km');
+    const bars = [...chart.querySelectorAll('[data-testid=bar]')];
+    expect(bars).toHaveLength(7);
+    expect(bars.at(-1)?.classList).toContain('bg-coral');
+    expect(bars.slice(0, -1).every((b) => b.classList.contains('bg-navy'))).toBe(true);
+  });
+
+  it('draws one bar per week at 30 days and says so', async () => {
+    const page = await render();
+    button(page, '30 giorni').click();
+    await settle();
+    const t = training(page);
+    expect(t.textContent).toContain('per settimana');
+    expect(t.querySelectorAll('[data-testid=distance-bars] [data-testid=bar]')).toHaveLength(6);
+  });
+
+  it('lists the time per sport', async () => {
+    const page = await render();
+    const times = page.querySelector('[data-testid=sport-times]')!.textContent!;
+    expect(times).toContain('Corsa');
+    expect(times).toContain('4h 10m');
+  });
+
+  it('filters the block by the sport pressed', async () => {
+    const page = await render();
+    button(page, 'Corsa').click();
+    await settle();
+    expect(button(page, 'Corsa').getAttribute('aria-pressed')).toBe('true');
+    expect(api.activities).toHaveBeenCalledWith(200, undefined, {
+      ...WEEK_RANGE,
+      sport: 'running',
+    });
+  });
+
+  it('says when the period has no activities, with zero totals', async () => {
+    api.activities.mockImplementation((limit: number) =>
+      Promise.resolve(limit === 200 ? [] : ACTIVITIES),
+    );
+    const page = await render();
+    const t = training(page);
+    expect(t.textContent).toContain('Nessuna attività nel periodo');
+    expect(t.querySelector('[data-testid=training-totals]')?.textContent).toContain('0 km');
+    expect(t.textContent).not.toContain('NaN');
+  });
+
+  it('says when the training activities cannot be read', async () => {
+    api.activities.mockImplementation((limit: number) =>
+      limit === 200 ? Promise.reject(new Error('offline')) : Promise.resolve(ACTIVITIES),
+    );
+    const page = await render();
+    expect(training(page).textContent).toContain('Non riesco a leggere le attività del periodo.');
   });
 });
