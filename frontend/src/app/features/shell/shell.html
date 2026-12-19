@@ -2,7 +2,7 @@
   <nav aria-label="Principale" class="flex-1 space-y-5 overflow-y-auto px-3 py-4">
     @for (group of groups(); track group.label) {
       <div>
-        <p class="px-3 pb-1 text-xs font-medium tracking-wide text-white/50 uppercase">
+        <p class="px-3 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">
           {{ group.label }}
         </p>
         <ul class="space-y-0.5">
@@ -16,10 +16,6 @@
                 [class]="rla.isActive ? activeClasses : idleClasses"
                 class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
               >
-                <span
-                  class="h-1.5 w-1.5 shrink-0 rounded-full"
-                  [class.bg-coral]="rla.isActive"
-                ></span>
                 <span class="flex-1">{{ item.label }}</span>
                 @if (item.link === '/admin/users' && (pending.count() ?? 0) > 0) {
                   <span
@@ -35,15 +31,15 @@
       </div>
     }
   </nav>
-  <div class="space-y-3 border-t border-white/10 p-3">
+  <div class="space-y-3 border-t border-line p-3">
     <app-garmin-status-box />
     <div class="flex items-center gap-2.5 px-1">
       <a
         routerLink="/profile"
-        class="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
+        class="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg hover:bg-pearl-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
       >
         <app-user-avatar class="h-8 w-8 text-sm" />
-        <span class="min-w-0 flex-1 truncate text-sm text-white">{{ name() }}</span>
+        <span class="min-w-0 flex-1 truncate text-sm font-medium text-navy">{{ name() }}</span>
       </a>
       <app-logout-button tone="dark" />
     </div>
@@ -52,11 +48,11 @@
 
 <div class="min-h-screen md:flex">
   <aside
-    class="hidden h-screen w-60 shrink-0 flex-col bg-navy text-white md:sticky md:top-0 md:flex"
+    class="hidden h-screen w-60 shrink-0 flex-col border-r border-line bg-pearl text-navy md:sticky md:top-0 md:flex"
   >
     <a
       routerLink="/"
-      class="px-5 py-5 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
+      class="px-5 py-5 text-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
       aria-label="Zonedose, vai alla dashboard"
     >
       <app-logo />
@@ -64,7 +60,7 @@
     <ng-container [ngTemplateOutlet]="sidebarBody" />
   </aside>
 
-  <div class="min-w-0 flex-1">
+  <div class="min-w-0 flex-1 bg-paper">
     <div class="bg-navy text-white md:hidden">
       <div class="flex items-center justify-between px-4 py-3">
         <a

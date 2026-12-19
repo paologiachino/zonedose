@@ -61,13 +61,21 @@ describe('Shell', () => {
         a.textContent?.includes(label),
       ) as HTMLElement;
     const on = link(active);
-    expect(on.classList).toContain('bg-pearl');
-    expect(on.classList).toContain('text-navy');
-    expect(on.classList).not.toContain('text-white/80');
-    expect(on.classList).not.toContain('hover:bg-white/10');
+    expect(on.classList).toContain('bg-navy');
+    expect(on.classList).toContain('text-white');
+    expect(on.classList).not.toContain('hover:bg-pearl-deep');
     const off = link(idle);
-    expect(off.classList).not.toContain('bg-pearl');
-    expect(off.classList).toContain('text-white/80');
+    expect(off.classList).not.toContain('bg-navy');
+    expect(off.classList).toContain('text-navy');
+  });
+
+  it('draws the side menu on pearl, without the coral dot, next to paper content', () => {
+    const { el } = setup(USERS.active);
+    const aside = el.querySelector('aside') as HTMLElement;
+    expect(aside.classList).toContain('bg-pearl');
+    expect(aside.classList).not.toContain('bg-navy');
+    expect(aside.querySelectorAll('nav .bg-coral').length).toBe(0);
+    expect(el.querySelector('aside + div')?.classList).toContain('bg-paper');
   });
 
   it('shows the training and account groups to a user, without administration', () => {
