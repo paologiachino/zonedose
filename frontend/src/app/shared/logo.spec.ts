@@ -16,4 +16,10 @@ describe('Logo', () => {
     expect(svg?.classList).toContain('text-coral');
     expect(el.textContent?.trim()).toBe('Zonedose');
   });
+
+  it('draws the wordmark in the logo font', async () => {
+    const word = (await render()).querySelector('span');
+    expect(word?.textContent).toBe('Zonedose');
+    expect(word?.classList).toContain('font-logo');
+  });
 });
