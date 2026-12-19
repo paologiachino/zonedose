@@ -15,7 +15,7 @@ import {
 } from '../../shared/charts/palette';
 import { HrvTrend, hrvOption } from './hrv-trend';
 import { SleepBars, sleepOption } from './sleep-bars';
-import { Sparkline } from './sparkline';
+import { areaPath, Sparkline } from './sparkline';
 
 function render<T>(component: Type<T>, inputs: Record<string, unknown>): HTMLElement {
   const fixture = TestBed.createComponent(component);
@@ -27,10 +27,13 @@ function render<T>(component: Type<T>, inputs: Record<string, unknown>): HTMLEle
 }
 
 describe('charts', () => {
-  it('sparkline draws a line and marks the last point', () => {
-    const el = render(Sparkline, { values: [1, null, 3], label: 'HRV' });
-    expect(el.querySelectorAll('path, polyline')).toHaveLength(1);
-    expect(el.querySelectorAll('circle')).toHaveLength(1);
+  it('sparkline draws a coral line over a coral area, without an end dot', () => {
+    const el = render(Sparkline, { values: [1, 5, 3], label: 'HRV' });
+    const line = el.querySelector('path[fill="none"]');
+    const area = el.querySelector('path.fill-coral');
+    expect(line?.classList).toContain('stroke-coral');
+    expect(area?.getAttribute('fill-opacity')).toBe('0.16');
+    expect(el.querySelectorAll('circle')).toHaveLength(0);
     expect(el.querySelector('svg')?.getAttribute('aria-label')).toBe('HRV');
   });
 
@@ -40,16 +43,20 @@ describe('charts', () => {
     expect(el.querySelectorAll('path, polyline, circle')).toHaveLength(0);
   });
 
-  it('sparkline keeps the last-point dot, with its radius, inside the viewBox', () => {
-    const el = render(Sparkline, { values: [1, 5, 3, 9], label: 'x' });
-    const dot = el.querySelector('circle');
-    const cx = Number(dot?.getAttribute('cx'));
-    const cy = Number(dot?.getAttribute('cy'));
-    const r = Number(dot?.getAttribute('r'));
-    expect(cx - r).toBeGreaterThanOrEqual(0);
-    expect(cx + r).toBeLessThanOrEqual(120);
-    expect(cy - r).toBeGreaterThanOrEqual(0);
-    expect(cy + r).toBeLessThanOrEqual(30);
+  it('closes one area per run of days down to the baseline, none for a lone day', () => {
+    const points = [
+      { x: 0, y: 1 },
+      { x: 1, y: 2 },
+      null,
+      { x: 3, y: 1 },
+      { x: 4, y: 0 },
+      null,
+      { x: 6, y: 5 },
+    ];
+    expect(areaPath(points, 10)).toBe(
+      'M0.0 10.0L0.0 1.0L1.0 2.0L1.0 10.0Z' + 'M3.0 10.0L3.0 1.0L4.0 0.0L4.0 10.0Z',
+    );
+    expect(areaPath([{ x: 2, y: 3 }], 10)).toBe('');
   });
 
   it('a null breaks the line into two segments', () => {
