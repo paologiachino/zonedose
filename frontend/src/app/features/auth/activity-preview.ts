@@ -44,11 +44,11 @@ const ZONE_SHARES = [12, 38, 30, 15, 5];
         </p>
         <svg viewBox="0 0 480 130" class="h-auto w-full" aria-hidden="true">
           <path
-            d="M0 124 L0 104 C40 102 60 90 100 86 S160 60 200 56 260 34 300 24 360 16 380 28 420 52 440 78 480 94 L480 124 Z"
+            d="M0 124 L0 104 C40 102 60 90 100 86 S160 60 200 56 260 34 300 24 360 16 380 28 420 52 440 78 L480 94 L480 124 Z"
             class="fill-coral/15"
           />
           <path
-            d="M0 104 C40 102 60 90 100 86 S160 60 200 56 260 34 300 24 360 16 380 28 420 52 440 78 480 94"
+            d="M0 104 C40 102 60 90 100 86 S160 60 200 56 260 34 300 24 360 16 380 28 420 52 440 78 L480 94"
             fill="none"
             class="stroke-coral"
             stroke-width="3"
@@ -59,9 +59,11 @@ const ZONE_SHARES = [12, 38, 30, 15, 5];
 
         <dl class="grid grid-cols-3 gap-3">
           @for (metric of metrics; track metric.label) {
-            <div class="rounded-2xl bg-pearl px-3.5 py-3">
+            <div class="rounded-2xl bg-pearl px-3 py-3 sm:px-3.5">
               <dt class="text-[13px] font-bold text-muted">{{ metric.label }}</dt>
-              <dd class="text-xl font-extrabold sm:text-2xl">{{ metric.value }}</dd>
+              <dd class="text-lg font-extrabold whitespace-nowrap sm:text-2xl">
+                {{ metric.value }}
+              </dd>
             </div>
           }
         </dl>

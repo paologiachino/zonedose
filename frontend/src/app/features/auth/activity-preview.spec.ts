@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 
 import { HR_ZONE_COLOURS } from '../activities/format';
+import { isWellFormedPath } from '../../../testing/svg-path';
 import { ActivityPreview } from './activity-preview';
 
 /** jsdom reports inline colours as rgb(...). */
@@ -30,6 +31,12 @@ describe('ActivityPreview', () => {
     const badges = [...(await render()).querySelectorAll('[data-badge]')];
     expect(badges.map((b) => b.textContent?.trim()).sort()).toEqual(['1', '2', '3', '4']);
     badges.forEach((b) => expect(b.getAttribute('aria-hidden')).toBe('true'));
+  });
+
+  it('draws a well-formed elevation profile', async () => {
+    const paths = [...(await render()).querySelectorAll('svg path')];
+    expect(paths.length).toBe(2);
+    paths.forEach((path) => expect(isWellFormedPath(path.getAttribute('d') ?? '')).toBe(true));
   });
 
   it('shows the sample metrics', async () => {
