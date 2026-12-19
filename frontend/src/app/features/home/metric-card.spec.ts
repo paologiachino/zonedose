@@ -39,4 +39,10 @@ describe('MetricCard', () => {
     const chart = card.querySelector('[data-testid=chart]') as HTMLElement;
     expect(detail!.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
+
+  it('lets the unit drop under a wide value on a narrow phone card', () => {
+    const el = render();
+    const value = [...el.querySelectorAll('p')].find((p) => p.textContent?.includes('62'));
+    expect(value?.classList).toContain('flex-wrap');
+  });
 });

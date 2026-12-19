@@ -24,7 +24,7 @@ import { RouterLink } from '@angular/router';
           >{{ label() }}</a
         >
       </h3>
-      <p class="flex items-baseline gap-1.5">
+      <p class="flex flex-wrap items-baseline gap-x-1.5">
         <span class="text-4xl font-bold tracking-tight">{{ value() }}</span>
         @if (unit()) {
           <span class="text-[15px] font-semibold text-muted-on-navy">{{ unit() }}</span>

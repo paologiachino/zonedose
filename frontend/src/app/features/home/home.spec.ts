@@ -412,6 +412,8 @@ describe('Home', () => {
     expect(button(page, '7 giorni').classList).toContain('text-navy');
     expect(button(page, '30 giorni').classList).toContain('text-white');
     expect(button(page, '30 giorni').classList).not.toContain('bg-coral');
+    // On a 360 px phone the three buttons must not break "giorni" onto a second line
+    expect(button(page, '90 giorni').classList).toContain('whitespace-nowrap');
   });
 
   it('colours the badges for the navy band', async () => {
