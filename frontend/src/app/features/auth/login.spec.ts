@@ -21,6 +21,16 @@ describe('Login', () => {
     expect(links.some((a) => a.textContent?.includes('Accedi con Google'))).toBe(true);
   });
 
+  it('draws the hero instead of showing a photo', async () => {
+    const header = (await render()).querySelector('header');
+    expect(header?.querySelector('img')).toBeNull();
+    expect(header?.querySelector('app-landing-track')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('shows a sign-in error inside the hero', async () => {
+    expect((await render('failed')).querySelector('header [role=alert]')).not.toBeNull();
+  });
+
   it('lists the four features', async () => {
     const text = (await render()).querySelector('#features')?.textContent ?? '';
     for (const title of [

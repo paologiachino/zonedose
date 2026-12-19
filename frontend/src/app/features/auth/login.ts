@@ -3,6 +3,7 @@ import { Component, ElementRef, computed, input, viewChild } from '@angular/core
 import { Logo } from '../../shared/logo';
 import { SiteFooter } from '../../shared/site-footer';
 import { ActivityLayers } from './activity-layers';
+import { LandingTrack } from './landing-track';
 
 /** Messages for the error codes the backend puts in /login?error=... */
 const ERROR_MESSAGES: Record<string, string> = {
@@ -17,7 +18,7 @@ const ERROR_MESSAGES: Record<string, string> = {
 /** Sign-in page, also a small landing page for visitors who do not know Zonedose yet. */
 @Component({
   selector: 'app-login',
-  imports: [Logo, SiteFooter, ActivityLayers],
+  imports: [Logo, SiteFooter, ActivityLayers, LandingTrack],
   templateUrl: './login.html',
 })
 export class Login {
