@@ -218,7 +218,7 @@
         <div
           role="group"
           aria-label="Sport"
-          class="-mx-3.5 flex max-w-[calc(100%+1.75rem)] gap-2 overflow-x-auto px-3.5 pb-1 sm:mx-0 sm:max-w-full sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
+          class="-mx-3.5 flex max-w-[calc(100%+1.75rem)] gap-2 overflow-x-auto px-3.5 pb-1 max-sm:pt-1 sm:mx-0 sm:max-w-full sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
         >
           <button
             type="button"
@@ -256,84 +256,94 @@
           Non riesco a leggere le attività del periodo.
         </p>
       } @else if (training(); as t) {
-        <div data-testid="training-totals" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-          @for (
-            total of [
-              { label: 'Distanza', value: km(t.distanceM), detail: outings(t.count) },
-              { label: 'Dislivello', value: metres(t.elevationM), detail: 'positivo' },
-              { label: 'Tempo', value: hoursMinutes(t.durationS), detail: 'totale' },
-              { label: 'Uscite', value: '' + t.count, detail: activeDays(t) },
-            ];
-            track total.label
-          ) {
-            <div class="rounded-2xl bg-white p-4 shadow-raised sm:p-5">
-              <p class="text-[15px] font-bold">{{ total.label }}</p>
-              <p class="mt-0.5 text-3xl font-bold tracking-tight sm:text-[34px]">
-                {{ total.value }}
-              </p>
-              <p class="text-[13px] font-medium text-muted">{{ total.detail }}</p>
+        <div
+          data-testid="training-figures"
+          class="flex flex-col gap-4 transition-opacity"
+          [class.opacity-60]="trainingLoading()"
+        >
+          <div data-testid="training-totals" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+            @for (
+              total of [
+                { label: 'Distanza', value: km(t.distanceM), detail: outings(t.count) },
+                { label: 'Dislivello', value: metres(t.elevationM), detail: 'positivo' },
+                { label: 'Tempo', value: hoursMinutes(t.durationS), detail: 'totale' },
+                { label: 'Uscite', value: '' + t.count, detail: activeDays(t) },
+              ];
+              track total.label
+            ) {
+              <div class="rounded-2xl bg-white p-4 shadow-raised sm:p-5">
+                <p class="text-[15px] font-bold">{{ total.label }}</p>
+                <p class="mt-0.5 text-3xl font-bold tracking-tight sm:text-[34px]">
+                  {{ total.value }}
+                </p>
+                <p class="text-[13px] font-medium text-muted">{{ total.detail }}</p>
+              </div>
+            }
+          </div>
+
+          @if (t.count === 0) {
+            <p class="text-sm text-muted">Nessuna attività nel periodo</p>
+          } @else {
+            <div class="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+              <div class="min-w-0 rounded-2xl bg-white p-5 shadow-raised">
+                <div class="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 class="text-lg font-bold">Distanza per giorno</h3>
+                  @if (t.weekly) {
+                    <span class="text-[13px] font-semibold text-muted"
+                      >per settimana, da lunedì</span
+                    >
+                  }
+                </div>
+                <div
+                  data-testid="distance-bars"
+                  role="img"
+                  [attr.aria-label]="barsLabel(t)"
+                  class="mt-4 flex h-52 items-end gap-1 sm:gap-3"
+                >
+                  @for (bar of t.bars; track bar.key; let odd = $odd) {
+                    <div
+                      class="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5"
+                    >
+                      <span
+                        class="text-[11px] font-bold whitespace-nowrap sm:text-[13px]"
+                        [class.max-sm:hidden]="t.bars.length > 7"
+                        >{{ bar.meters > 0 ? km(bar.meters) : '—' }}</span
+                      >
+                      <div
+                        data-testid="bar"
+                        class="w-full max-w-12 rounded-t-[5px] rounded-b-[2px]"
+                        [class]="bar.current ? 'bg-coral' : 'bg-navy'"
+                        [style.height.px]="barHeight(bar, t)"
+                      ></div>
+                      <span
+                        class="text-[11px] font-semibold whitespace-nowrap text-muted sm:text-[13px]"
+                        [class.max-sm:invisible]="t.bars.length > 7 && odd"
+                        >{{ bar.label }}</span
+                      >
+                    </div>
+                  }
+                </div>
+              </div>
+
+              <div data-testid="sport-times" class="min-w-0 rounded-2xl bg-white p-5 shadow-raised">
+                <h3 class="text-lg font-bold">Tempo per sport</h3>
+                <ul class="mt-4 flex flex-col gap-3.5">
+                  @for (s of t.bySport; track s.sport) {
+                    <li class="flex flex-col gap-1.5">
+                      <div class="flex justify-between gap-3 text-sm font-semibold">
+                        <p>{{ sportLabels[s.sport] }}</p>
+                        <p class="shrink-0 text-muted">{{ hoursMinutes(s.seconds) }}</p>
+                      </div>
+                      <div class="h-2.5 overflow-hidden rounded-lg bg-pearl" aria-hidden="true">
+                        <div class="h-full rounded-lg bg-navy" [style.width.%]="s.percent"></div>
+                      </div>
+                    </li>
+                  }
+                </ul>
+              </div>
             </div>
           }
         </div>
-
-        @if (t.count === 0) {
-          <p class="text-sm text-muted">Nessuna attività nel periodo</p>
-        } @else {
-          <div class="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-            <div class="min-w-0 rounded-2xl bg-white p-5 shadow-raised">
-              <div class="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 class="text-lg font-bold">Distanza per giorno</h3>
-                @if (t.weekly) {
-                  <span class="text-[13px] font-semibold text-muted">per settimana, da lunedì</span>
-                }
-              </div>
-              <div
-                data-testid="distance-bars"
-                role="img"
-                [attr.aria-label]="barsLabel(t)"
-                class="mt-4 flex h-52 items-end gap-1 sm:gap-3"
-              >
-                @for (bar of t.bars; track bar.key; let odd = $odd) {
-                  <div class="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5">
-                    <span
-                      class="text-[11px] font-bold whitespace-nowrap sm:text-[13px]"
-                      [class.max-sm:hidden]="t.bars.length > 7"
-                      >{{ bar.meters > 0 ? km(bar.meters) : '—' }}</span
-                    >
-                    <div
-                      data-testid="bar"
-                      class="w-full max-w-12 rounded-t-[5px] rounded-b-[2px]"
-                      [class]="bar.current ? 'bg-coral' : 'bg-navy'"
-                      [style.height.px]="barHeight(bar, t)"
-                    ></div>
-                    <span
-                      class="text-[11px] font-semibold whitespace-nowrap text-muted sm:text-[13px]"
-                      [class.max-sm:invisible]="t.bars.length > 7 && odd"
-                      >{{ bar.label }}</span
-                    >
-                  </div>
-                }
-              </div>
-            </div>
-
-            <div data-testid="sport-times" class="min-w-0 rounded-2xl bg-white p-5 shadow-raised">
-              <h3 class="text-lg font-bold">Tempo per sport</h3>
-              <ul class="mt-4 flex flex-col gap-3.5">
-                @for (s of t.bySport; track s.sport) {
-                  <li class="flex flex-col gap-1.5">
-                    <div class="flex justify-between gap-3 text-sm font-semibold">
-                      <p>{{ sportLabels[s.sport] }}</p>
-                      <p class="shrink-0 text-muted">{{ hoursMinutes(s.seconds) }}</p>
-                    </div>
-                    <div class="h-2.5 overflow-hidden rounded-lg bg-pearl" aria-hidden="true">
-                      <div class="h-full rounded-lg bg-navy" [style.width.%]="s.percent"></div>
-                    </div>
-                  </li>
-                }
-              </ul>
-            </div>
-          </div>
-        }
       } @else {
         <div
           aria-busy="true"

@@ -476,6 +476,8 @@ describe('Home', () => {
   });
 
   const WEEK_RANGE = { from: '2026-12-01', to: '2026-12-07' };
+  /** One millisecond after a start_time: the next page then also holds its ties. */
+  const after = (time: string) => new Date(Date.parse(time) + 1).toISOString();
   const home = () => fixture.componentInstance as unknown as TrainingState;
 
   it("asks the period's activities for the training block and the user's sports", async () => {
@@ -491,11 +493,11 @@ describe('Home', () => {
     );
     const rest = [activity(400), activity(401), activity(402)];
     api.activities.mockImplementation((limit: number, before?: string) =>
-      Promise.resolve(limit === 200 ? (before ? rest : full) : ACTIVITIES),
+      Promise.resolve(limit === 200 ? (before ? [full[199], ...rest] : full) : ACTIVITIES),
     );
     await render();
     await settle();
-    expect(api.activities).toHaveBeenCalledWith(200, full[199].start_time, WEEK_RANGE);
+    expect(api.activities).toHaveBeenCalledWith(200, after(full[199].start_time), WEEK_RANGE);
     expect(home().training()?.count).toBe(203);
   });
 
@@ -625,5 +627,49 @@ describe('Home', () => {
     );
     const page = await render();
     expect(training(page).textContent).toContain('Non riesco a leggere le attività del periodo.');
+  });
+
+  it('keeps an activity that ties with the last of a full page', async () => {
+    const last = '2026-12-06T10:00:00Z';
+    const full = Array.from({ length: 200 }, (_, i) =>
+      activity(100 + i, { start_time: i === 199 ? last : '2026-12-06T12:00:00Z' }),
+    );
+    const tied = activity(999, { start_time: last });
+    api.activities.mockImplementation((limit: number, before?: string) => {
+      if (limit !== 200) {
+        return Promise.resolve(ACTIVITIES);
+      }
+      if (!before) {
+        return Promise.resolve(full);
+      }
+      // The API answers strictly before `before`
+      const page = [full[199], tied, activity(400, { start_time: '2026-12-05T10:00:00Z' })];
+      return Promise.resolve(page.filter((a) => Date.parse(a.start_time) < Date.parse(before)));
+    });
+    await render();
+    await settle();
+    expect(home().training()?.count).toBe(202);
+  });
+
+  it('fades the training figures while another sport loads', async () => {
+    const page = await render();
+    const slow = deferred<GarminActivity[]>();
+    api.activities.mockImplementation((limit: number) =>
+      limit === 200 ? slow.promise : Promise.resolve(ACTIVITIES),
+    );
+    button(page, 'Corsa').click();
+    await settle();
+    const figures = page.querySelector('[data-testid=training-figures]') as HTMLElement;
+    expect(figures.classList).toContain('opacity-60');
+    slow.resolve(ACTIVITIES);
+    await settle();
+    expect(figures.classList).not.toContain('opacity-60');
+  });
+
+  it('leaves room above the sport row for the focus ring on phones', async () => {
+    const page = await render();
+    expect(page.querySelector('[role=group][aria-label=Sport]')?.classList).toContain(
+      'max-sm:pt-1',
+    );
   });
 });

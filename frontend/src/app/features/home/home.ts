@@ -128,6 +128,7 @@ export class Home {
 
   private readonly trainingData = signal<TrainingData | null>(null);
   protected readonly trainingFailed = signal(false);
+  protected readonly trainingLoading = signal(false);
   private trainingRequest = 0;
 
   /** The five latest activities of the chosen sport, whatever the period. */
@@ -242,31 +243,47 @@ export class Home {
     }
   }
 
-  /** All the period's activities: pages of 200, each asked before the last one seen. */
+  /**
+   * All the period's activities, in pages of 200. The API answers strictly
+   * before `before`, so each page is asked 1 ms after the last start_time
+   * seen: activities sharing that time come back too, and the ids already
+   * kept are skipped. A page that adds nothing ends the loop.
+   */
   private async loadTraining(period: Period, sport: Sport | null): Promise<void> {
     const request = ++this.trainingRequest;
     const now = new Date();
     const { from, to } = periodRange(period, now);
     const filter = sport ? { from, to, sport } : { from, to };
+    this.trainingLoading.set(true);
     try {
       const activities: GarminActivity[] = [];
+      const seen = new Set<number>();
       let before: string | undefined;
       for (;;) {
         const page = await this.api.activities(PAGE, before, filter);
         if (request !== this.trainingRequest) {
           return;
         }
-        activities.push(...page);
-        if (page.length < PAGE) {
+        const fresh = page.filter((a) => !seen.has(a.id));
+        for (const a of fresh) {
+          seen.add(a.id);
+          activities.push(a);
+        }
+        if (page.length < PAGE || fresh.length === 0) {
           break;
         }
-        before = page[page.length - 1].start_time;
+        const last = page[page.length - 1].start_time;
+        before = new Date(Date.parse(last) + 1).toISOString();
       }
       this.trainingData.set({ from, to, today: localDate(now), activities });
       this.trainingFailed.set(false);
     } catch {
       if (request === this.trainingRequest) {
         this.trainingFailed.set(true);
+      }
+    } finally {
+      if (request === this.trainingRequest) {
+        this.trainingLoading.set(false);
       }
     }
   }
