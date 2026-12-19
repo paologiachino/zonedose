@@ -21,6 +21,7 @@ import {
   zonesLabel,
 } from './format';
 import { elevationProfile } from './elevation';
+import { NAVY } from '../../shared/charts/palette';
 
 /** A synthetic track of four points, one every 10 s, about 33 m apart. */
 const TRACK: GarminTrack = {
@@ -191,6 +192,14 @@ describe('zone bars', () => {
     expect(bars.map((d) => d.value)).toEqual([20, 80]);
     expect(bars.map((d) => d.itemStyle.color)).toEqual(['#C0C0C0', '#66B2FF']);
     expect(bars.map((d) => d.label.formatter)).toEqual(['10:00 · 20%', '40:00 · 80%']);
+  });
+
+  it('writes the zone labels in the theme navy', () => {
+    const o = zoneBarsOption(
+      [{ zone: 1, seconds: 600, percent: 100 }],
+      HR_ZONE_COLOURS,
+    ) as unknown as { series: { data: { label: { color: string } }[] }[] };
+    expect(o.series[0].data[0].label.color).toBe(NAVY);
   });
 
   it('has the agreed colours', () => {

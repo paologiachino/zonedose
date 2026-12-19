@@ -310,7 +310,7 @@ export function zoneBarsOption(zones: readonly Zone[], colours: readonly string[
             show: true,
             position: 'right',
             formatter: zoneText(z),
-            color: '#0f172a',
+            color: NAVY,
           },
         })),
       },
