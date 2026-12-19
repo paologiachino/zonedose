@@ -236,11 +236,11 @@ describe('trackCharts indexes', () => {
 
 describe('effectColours', () => {
   it('colours each benefit, with readable text', () => {
-    expect(effectColours('TEMPO')).toEqual({ background: '#E0A030', text: '#141b2d' });
-    expect(effectColours('BASE')).toEqual({ background: '#66B2FF', text: '#141b2d' });
+    expect(effectColours('TEMPO')).toEqual({ background: '#E0A030', text: '#151b2c' });
+    expect(effectColours('BASE')).toEqual({ background: '#66B2FF', text: '#151b2c' });
     expect(effectColours('VO2MAX')).toEqual({ background: '#CC0000', text: '#ffffff' });
     // White on this violet is about 3:1: too faint, so navy text
-    expect(effectColours('SPEED')).toEqual({ background: '#B266FF', text: '#141b2d' });
+    expect(effectColours('SPEED')).toEqual({ background: '#B266FF', text: '#151b2c' });
     expect(effectColours('ANAEROBIC_CAPACITY').background).toBe('#B266FF');
   });
 

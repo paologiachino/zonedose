@@ -16,7 +16,7 @@ const ZONE_SHARES = [12, 38, 30, 15, 5];
   template: `
     <article
       aria-label="Esempio di attività con dati di esempio"
-      class="overflow-hidden rounded-[28px] bg-paper text-navy shadow-[0_30px_70px_rgba(20,27,45,0.18)]"
+      class="overflow-hidden rounded-[28px] bg-paper text-navy shadow-[0_30px_70px_rgba(21,27,44,0.18)]"
     >
       <header
         class="flex flex-wrap items-start justify-between gap-3 border-b border-line px-6 py-5"

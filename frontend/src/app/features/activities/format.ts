@@ -1,6 +1,7 @@
 /** Formatting and simple measures for activities and tracks, kept pure for the tests. */
 
 import type { ChartOption } from '../../shared/charts/chart-renderer';
+import { NAVY } from '../../shared/charts/palette';
 import type { GarminTrack, Sport } from '../garmin/garmin.service';
 
 /** 10512 m -> "10,51 km"; short distances in metres. */
@@ -211,13 +212,13 @@ const EFFECT_LABELS: Record<string, string> = {
 
 /** Colours of the main benefit, keyed by Garmin's label: light pills take dark text. */
 const EFFECT_COLOURS: Record<string, { background: string; text: string }> = {
-  RECOVERY: { background: '#C0C0C0', text: '#141b2d' },
-  BASE: { background: '#66B2FF', text: '#141b2d' },
-  TEMPO: { background: '#E0A030', text: '#141b2d' },
-  LACTATE_THRESHOLD: { background: '#FF9933', text: '#141b2d' },
+  RECOVERY: { background: '#C0C0C0', text: NAVY },
+  BASE: { background: '#66B2FF', text: NAVY },
+  TEMPO: { background: '#E0A030', text: NAVY },
+  LACTATE_THRESHOLD: { background: '#FF9933', text: NAVY },
   VO2MAX: { background: '#CC0000', text: '#ffffff' },
-  ANAEROBIC_CAPACITY: { background: '#B266FF', text: '#141b2d' },
-  SPEED: { background: '#B266FF', text: '#141b2d' },
+  ANAEROBIC_CAPACITY: { background: '#B266FF', text: NAVY },
+  SPEED: { background: '#B266FF', text: NAVY },
 };
 const NEUTRAL_EFFECT = { background: '#475569', text: '#ffffff' };
 
