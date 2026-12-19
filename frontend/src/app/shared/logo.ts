@@ -2,7 +2,7 @@ import { Component } from '@angular/core';
 
 /**
  * Zonedose logo: the coral profile mark and the wordmark.
- * The mark is always coral; the wordmark takes the parent's text colour
+ * The mark is always coral; the wordmark (Sora, the only use of that font) takes the parent's text colour
  * (white on navy, navy on pearl).
  */
 @Component({
@@ -19,7 +19,7 @@ import { Component } from '@angular/core';
         stroke-linejoin="round"
       />
     </svg>
-    <span class="font-display text-lg font-semibold tracking-tight">Zonedose</span>
+    <span class="font-logo text-lg font-semibold tracking-tight">Zonedose</span>
   `,
 })
 export class Logo {}
