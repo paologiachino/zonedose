@@ -215,9 +215,9 @@
           >Tutte le attività →</a
         >
       </div>
-      @if (activitiesFailed()) {
+      @if (latestFailed()) {
         <p class="mt-3 text-sm text-navy">Non riesco a leggere le attività.</p>
-      } @else if (activities(); as list) {
+      } @else if (latest(); as list) {
         @if (list.length === 0) {
           <p class="mt-3 text-sm text-navy/70">Nessuna attività ancora</p>
         } @else {

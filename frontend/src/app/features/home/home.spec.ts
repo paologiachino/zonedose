@@ -7,8 +7,9 @@ import { provideFakeSession, USERS } from '../../../testing/fake-session';
 import { ChartRenderer } from '../../shared/charts/chart-renderer';
 import { FakeChartRenderer } from '../../shared/charts/fake-chart-renderer';
 import { GarminState, GarminStatusStore } from '../garmin/garmin-status.store';
-import { GarminActivity, GarminDaily, GarminService } from '../garmin/garmin.service';
+import { GarminActivity, GarminDaily, GarminService, Sport } from '../garmin/garmin.service';
 import { greeting, Home } from './home';
+import { TrainingSummary } from './training-summary';
 
 /** A day with nothing measured; tests fill in what they need. */
 function day(date: string, values: Partial<GarminDaily> = {}): GarminDaily {
@@ -97,6 +98,19 @@ function activity(id: number, values: Partial<GarminActivity> = {}): GarminActiv
 
 const ACTIVITIES = [1, 2, 3, 4, 5].map((id) => activity(id));
 
+const SPORTS = [
+  { sport: 'cycling', count: 12, types: [] },
+  { sport: 'running', count: 5, types: [] },
+];
+
+/** What the tests read of the dashboard's training state. */
+interface TrainingState {
+  sport: { set(sport: Sport | null): void };
+  training(): TrainingSummary | null;
+  trainingFailed(): boolean;
+  latest(): GarminActivity[] | null;
+}
+
 /** A promise the test resolves when it chooses. */
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve!: (value: T) => void;
@@ -118,7 +132,11 @@ describe('greeting', () => {
 });
 
 describe('Home', () => {
-  let api: { daily: ReturnType<typeof vi.fn>; activities: ReturnType<typeof vi.fn> };
+  let api: {
+    daily: ReturnType<typeof vi.fn>;
+    activities: ReturnType<typeof vi.fn>;
+    sports: ReturnType<typeof vi.fn>;
+  };
   let state: ReturnType<typeof signal<GarminState>>;
   let fixture: ComponentFixture<Home>;
 
@@ -128,6 +146,7 @@ describe('Home', () => {
     api = {
       daily: vi.fn().mockResolvedValue(WEEK),
       activities: vi.fn().mockResolvedValue(ACTIVITIES),
+      sports: vi.fn().mockResolvedValue(SPORTS),
     };
     state = signal<GarminState>('synced');
     const [session] = provideFakeSession(USERS.active);
@@ -188,7 +207,12 @@ describe('Home', () => {
     expect(button(page, '30 giorni').getAttribute('aria-pressed')).toBe('true');
     expect(button(page, '7 giorni').getAttribute('aria-pressed')).toBe('false');
     expect(page.textContent).toContain('Recupero e allenamento degli ultimi 30 giorni');
-    expect(api.activities).toHaveBeenCalledTimes(1);
+    // the latest five are asked once; the training block again for 30 days
+    expect(api.activities.mock.calls.filter(([limit]) => limit === 5)).toHaveLength(1);
+    expect(api.activities).toHaveBeenLastCalledWith(200, undefined, {
+      from: '2026-11-08',
+      to: '2026-12-07',
+    });
   });
 
   it('ignores a stale period response', async () => {
@@ -289,7 +313,7 @@ describe('Home', () => {
   it('lists the last five activities with links', async () => {
     const page = await render();
 
-    expect(api.activities).toHaveBeenCalledWith(5);
+    expect(api.activities).toHaveBeenCalledWith(5, undefined, {});
     const links = [...page.querySelectorAll<HTMLAnchorElement>('tbody a')];
     expect(links.map((a) => a.getAttribute('href'))).toEqual([
       '/activities/1',
@@ -321,12 +345,16 @@ describe('Home', () => {
   });
 
   it('says when there are no activities, or they cannot be read', async () => {
-    api.activities.mockResolvedValueOnce([]);
+    api.activities.mockImplementation((limit: number) =>
+      Promise.resolve(limit === 5 ? [] : ACTIVITIES),
+    );
     let page = await render();
     expect(page.textContent).toContain('Nessuna attività ancora');
 
     fixture.destroy();
-    api.activities.mockRejectedValueOnce(new Error('offline'));
+    api.activities.mockImplementation((limit: number) =>
+      limit === 5 ? Promise.reject(new Error('offline')) : Promise.resolve(ACTIVITIES),
+    );
     page = await render();
     expect(page.textContent).toContain('Non riesco a leggere le attività.');
     expect(page.textContent).toContain('62');
@@ -350,7 +378,7 @@ describe('Home', () => {
     expect(page.textContent).not.toContain('Collega il tuo Garmin');
     expect(page.querySelector('[role=alert]')).toBeNull();
     expect(api.daily).toHaveBeenCalledTimes(1);
-    expect(api.activities).toHaveBeenCalledTimes(1);
+    expect(api.activities).toHaveBeenCalledTimes(2);
     expect(cards(page)[0].textContent).toContain('62');
   });
 
@@ -375,7 +403,7 @@ describe('Home', () => {
     state.set('synced');
     await settle();
     expect(api.daily).toHaveBeenCalledTimes(1);
-    expect(api.activities).toHaveBeenCalledTimes(1);
+    expect(api.activities).toHaveBeenCalledTimes(2);
     expect(cards(page)[0].textContent).toContain('62');
   });
 
@@ -438,5 +466,68 @@ describe('Home', () => {
       p.textContent?.includes('Non riesco a leggere i dati di salute'),
     );
     expect(failed?.classList).toContain('text-white');
+  });
+
+  const WEEK_RANGE = { from: '2026-12-01', to: '2026-12-07' };
+  const home = () => fixture.componentInstance as unknown as TrainingState;
+
+  it("asks the period's activities for the training block and the user's sports", async () => {
+    await render();
+    expect(api.activities).toHaveBeenCalledWith(200, undefined, WEEK_RANGE);
+    expect(api.sports).toHaveBeenCalledTimes(1);
+    expect(home().training()?.count).toBe(5);
+  });
+
+  it('pages through a busy period with before', async () => {
+    const full = Array.from({ length: 200 }, (_, i) =>
+      activity(100 + i, { start_time: `2026-12-06T${String(i % 24).padStart(2, '0')}:00:00Z` }),
+    );
+    const rest = [activity(400), activity(401), activity(402)];
+    api.activities.mockImplementation((limit: number, before?: string) =>
+      Promise.resolve(limit === 200 ? (before ? rest : full) : ACTIVITIES),
+    );
+    await render();
+    await settle();
+    expect(api.activities).toHaveBeenCalledWith(200, full[199].start_time, WEEK_RANGE);
+    expect(home().training()?.count).toBe(203);
+  });
+
+  it('asks again by sport, for the totals and for the latest five', async () => {
+    await render();
+    home().sport.set('cycling');
+    await settle();
+    expect(api.activities).toHaveBeenCalledWith(200, undefined, {
+      ...WEEK_RANGE,
+      sport: 'cycling',
+    });
+    expect(api.activities).toHaveBeenCalledWith(5, undefined, { sport: 'cycling' });
+  });
+
+  it('ignores a slow answer for a sport no longer chosen', async () => {
+    const slow = deferred<GarminActivity[]>();
+    api.activities.mockImplementation(
+      (limit: number, _before?: string, filter?: { sport?: Sport }) => {
+        if (limit === 200 && !filter?.sport) {
+          return slow.promise;
+        }
+        return Promise.resolve(limit === 200 ? [activity(7, { sport: 'cycling' })] : ACTIVITIES);
+      },
+    );
+    await render();
+    home().sport.set('cycling');
+    await settle();
+    expect(home().training()?.count).toBe(1);
+    slow.resolve(ACTIVITIES);
+    await settle();
+    expect(home().training()?.count).toBe(1);
+  });
+
+  it('keeps the recovery cards when the training activities cannot be read', async () => {
+    api.activities.mockImplementation((limit: number) =>
+      limit === 200 ? Promise.reject(new Error('offline')) : Promise.resolve(ACTIVITIES),
+    );
+    const page = await render();
+    expect(home().trainingFailed()).toBe(true);
+    expect(cards(page)[0].textContent).toContain('62');
   });
 });

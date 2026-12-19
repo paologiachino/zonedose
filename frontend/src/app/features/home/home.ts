@@ -10,7 +10,13 @@ import {
   SPORT_LABELS,
 } from '../activities/format';
 import { GarminStatusStore } from '../garmin/garmin-status.store';
-import { GarminActivity, GarminDaily, GarminService } from '../garmin/garmin.service';
+import {
+  GarminActivity,
+  GarminDaily,
+  GarminService,
+  GarminSport,
+  Sport,
+} from '../garmin/garmin.service';
 import { Badge, HRV_BADGES, num, SLEEP_LABELS } from '../recovery/labels';
 import type { RecoveryMetric } from '../recovery/metrics';
 import {
@@ -28,6 +34,7 @@ import { HrvTrend } from './hrv-trend';
 import { MetricCard } from './metric-card';
 import { SleepBars, SleepNight } from './sleep-bars';
 import { Sparkline } from './sparkline';
+import { summarizeTraining } from './training-summary';
 
 /** The greeting for a local hour: morning 5–11, afternoon 12–17, evening otherwise. */
 export function greeting(hour: number): 'Buongiorno' | 'Buon pomeriggio' | 'Buonasera' {
@@ -61,10 +68,22 @@ interface DailyData {
   days: GarminDaily[];
 }
 
+/** The period's activities for the training block, and what they were asked for. */
+interface TrainingData {
+  from: string;
+  to: string;
+  today: string;
+  activities: GarminActivity[];
+}
+
+/** The most the API gives in one page: a full page means there may be more. */
+const PAGE = 200;
+
 /**
- * The dashboard: recovery cards (HRV, sleep, Body Battery, resting HR) over a
- * chosen period, two trend charts and the last activities. Nothing is asked
- * before the Garmin status says there is a connection.
+ * The dashboard: recovery cards (HRV, sleep, Body Battery, resting HR) and two
+ * trend charts over a chosen period, then the training block for that period
+ * and a chosen sport. Nothing is asked before the Garmin status says there is
+ * a connection.
  */
 @Component({
   selector: 'app-home',
@@ -92,9 +111,20 @@ export class Home {
   /** Each daily request gets a number: only the answer to the latest one is shown. */
   private dailyRequest = 0;
 
-  protected readonly activities = signal<GarminActivity[] | null>(null);
-  protected readonly activitiesFailed = signal(false);
-  private activitiesAsked = false;
+  /** The sport of the training block; null is every sport. */
+  readonly sport = signal<Sport | null>(null);
+  /** The user's sports for the filter; empty until known, or when they cannot be read. */
+  protected readonly sports = signal<GarminSport[]>([]);
+  private sportsAsked = false;
+
+  private readonly trainingData = signal<TrainingData | null>(null);
+  protected readonly trainingFailed = signal(false);
+  private trainingRequest = 0;
+
+  /** The five latest activities of the chosen sport, whatever the period. */
+  protected readonly latest = signal<GarminActivity[] | null>(null);
+  protected readonly latestFailed = signal(false);
+  private latestRequest = 0;
 
   /**
    * Data is asked with a connection (also when its last sync failed) and when
@@ -116,11 +146,25 @@ export class Home {
       }
       untracked(() => {
         void this.loadDaily(period);
-        if (!this.activitiesAsked) {
-          this.activitiesAsked = true;
-          void this.loadActivities();
+        if (!this.sportsAsked) {
+          this.sportsAsked = true;
+          void this.loadSports();
         }
       });
+    });
+    // The training block follows both the period and the sport
+    effect(() => {
+      const period = this.period();
+      const sport = this.sport();
+      if (this.ready()) {
+        untracked(() => void this.loadTraining(period, sport));
+      }
+    });
+    effect(() => {
+      const sport = this.sport();
+      if (this.ready()) {
+        untracked(() => void this.loadLatest(sport));
+      }
     });
   }
 
@@ -150,13 +194,64 @@ export class Home {
     }
   }
 
-  private async loadActivities(): Promise<void> {
+  private async loadSports(): Promise<void> {
     try {
-      this.activities.set(await this.api.activities(5));
+      this.sports.set(await this.api.sports());
     } catch {
-      this.activitiesFailed.set(true);
+      // Without the list the filter offers only "Tutti gli sport"
+      this.sports.set([]);
     }
   }
+
+  /** All the period's activities: pages of 200, each asked before the last one seen. */
+  private async loadTraining(period: Period, sport: Sport | null): Promise<void> {
+    const request = ++this.trainingRequest;
+    const now = new Date();
+    const { from, to } = periodRange(period, now);
+    const filter = sport ? { from, to, sport } : { from, to };
+    try {
+      const activities: GarminActivity[] = [];
+      let before: string | undefined;
+      for (;;) {
+        const page = await this.api.activities(PAGE, before, filter);
+        if (request !== this.trainingRequest) {
+          return;
+        }
+        activities.push(...page);
+        if (page.length < PAGE) {
+          break;
+        }
+        before = page[page.length - 1].start_time;
+      }
+      this.trainingData.set({ from, to, today: localDate(now), activities });
+      this.trainingFailed.set(false);
+    } catch {
+      if (request === this.trainingRequest) {
+        this.trainingFailed.set(true);
+      }
+    }
+  }
+
+  private async loadLatest(sport: Sport | null): Promise<void> {
+    const request = ++this.latestRequest;
+    try {
+      const latest = await this.api.activities(5, undefined, sport ? { sport } : {});
+      if (request === this.latestRequest) {
+        this.latest.set(latest);
+        this.latestFailed.set(false);
+      }
+    } catch {
+      if (request === this.latestRequest) {
+        this.latestFailed.set(true);
+      }
+    }
+  }
+
+  /** The training block's figures; null until the first answer. */
+  protected readonly training = computed(() => {
+    const data = this.trainingData();
+    return data ? summarizeTraining(data.activities, data.from, data.to, data.today) : null;
+  });
 
   protected readonly summary = computed(() => {
     const data = this.daily();
