@@ -15,6 +15,12 @@ describe('ActivityPreview', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
+  it('uses no weight above bold and no ad hoc radius', async () => {
+    const el = await render();
+    expect(el.querySelectorAll('.font-extrabold').length).toBe(0);
+    expect(el.querySelectorAll('[class*="rounded-["]').length).toBe(0);
+  });
+
   it('says the activity is an example', async () => {
     const el = await render();
     expect(el.querySelector('article')?.getAttribute('aria-label')).toContain('dati di esempio');
