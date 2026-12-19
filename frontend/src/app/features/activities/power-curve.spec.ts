@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { settle } from '../../../testing/settle';
 import { ChartRenderer } from '../../shared/charts/chart-renderer';
 import { FakeChartRenderer } from '../../shared/charts/fake-chart-renderer';
+import { NAVY } from '../../shared/charts/palette';
 import { PowerCurve, powerCurveOption, powerZone, powerZoneStarts } from './power-curve';
 
 /** Synthetic: 230 W normalized at 0.92 of the FTP, which is 250 W. */
@@ -54,6 +55,13 @@ describe('powerCurveOption', () => {
     expect(bars.map((b) => b.value)).toEqual([600, 280, 220]);
     expect(bars.map((b) => b.itemStyle.color)).toEqual(['#B266FF', '#FF9933', '#00CC00']);
     expect(bars.map((b) => b.label.formatter)).toEqual(['600 W · Z7', '280 W · Z5', '220 W · Z3']);
+  });
+
+  it('writes the labels in the theme navy', () => {
+    const o = powerCurveOption(CURVE, starts) as unknown as {
+      series: { data: { label: { color: string } }[] }[];
+    };
+    expect(o.series[0].data.map((b) => b.label.color)).toEqual([NAVY, NAVY, NAVY]);
   });
 
   it('uses one colour and only the watts when the zones are unknown', () => {

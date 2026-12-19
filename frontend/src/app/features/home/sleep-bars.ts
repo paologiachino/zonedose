@@ -2,7 +2,15 @@ import { Component, computed, input } from '@angular/core';
 
 import { Chart } from '../../shared/charts/chart';
 import { ChartOption } from '../../shared/charts/chart-renderer';
-import { CORAL, NAVY, withAlpha } from '../../shared/charts/palette';
+import {
+  CORAL,
+  CORAL_SOFT,
+  MUTED_ON_NAVY,
+  SLEEP_AWAKE,
+  SLEEP_REM,
+  WHITE,
+  withAlpha,
+} from '../../shared/charts/palette';
 import { hoursMinutes, shortDate } from './daily-summary';
 
 export interface SleepNight {
@@ -13,12 +21,12 @@ export interface SleepNight {
   awake_s: number | null;
 }
 
-/** Stage order from the bottom of the bar up, with its colour and legend swatch. */
+/** Stage order from the bottom of the bar up, with its colour on the navy band and legend swatch. */
 const STAGES = [
-  { key: 'deep_s', colour: NAVY, swatch: 'bg-navy', label: 'profondo' },
-  { key: 'light_s', colour: withAlpha(NAVY, 0.35), swatch: 'bg-navy/35', label: 'leggero' },
-  { key: 'rem_s', colour: withAlpha(NAVY, 0.7), swatch: 'bg-navy/70', label: 'REM' },
-  { key: 'awake_s', colour: CORAL, swatch: 'bg-coral', label: 'sveglio' },
+  { key: 'deep_s', colour: CORAL, swatch: 'bg-coral', label: 'profondo' },
+  { key: 'light_s', colour: CORAL_SOFT, swatch: 'bg-coral-soft', label: 'leggero' },
+  { key: 'rem_s', colour: SLEEP_REM, swatch: 'bg-sleep-rem', label: 'REM' },
+  { key: 'awake_s', colour: SLEEP_AWAKE, swatch: 'bg-sleep-awake', label: 'sveglio' },
 ] as const;
 
 /**
@@ -49,8 +57,8 @@ export function sleepOption(nights: readonly SleepNight[]): ChartOption {
     xAxis: {
       type: 'category',
       data: nights.map((n) => n.date),
-      axisLabel: { formatter: (date: string) => shortDate(date), color: withAlpha(NAVY, 0.6) },
-      axisLine: { lineStyle: { color: withAlpha(NAVY, 0.2) } },
+      axisLabel: { formatter: (date: string) => shortDate(date), color: MUTED_ON_NAVY },
+      axisLine: { lineStyle: { color: withAlpha(WHITE, 0.15) } },
       axisTick: { show: false },
     },
     yAxis: {
@@ -59,9 +67,9 @@ export function sleepOption(nights: readonly SleepNight[]): ChartOption {
       interval: 7200,
       axisLabel: {
         formatter: (s: number) => `${Math.round(s / 3600)} h`,
-        color: withAlpha(NAVY, 0.6),
+        color: MUTED_ON_NAVY,
       },
-      splitLine: { lineStyle: { color: withAlpha(NAVY, 0.06) } },
+      splitLine: { lineStyle: { color: withAlpha(WHITE, 0.08) } },
     },
     series: STAGES.map((stage) => ({
       type: 'bar',
@@ -79,14 +87,14 @@ export function sleepOption(nights: readonly SleepNight[]): ChartOption {
   selector: 'app-sleep-bars',
   imports: [Chart],
   template: `
-    <app-chart [option]="option()" [label]="ariaLabel()" height="12rem" />
-    <ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-navy/60">
+    <ul class="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold text-muted-on-navy">
       @for (stage of stages; track stage.label) {
         <li class="flex items-center gap-1.5">
-          <span class="h-2 w-2 rounded-sm" [class]="stage.swatch"></span>{{ stage.label }}
+          <span class="h-2.5 w-2.5 rounded-[3px]" [class]="stage.swatch"></span>{{ stage.label }}
         </li>
       }
     </ul>
+    <app-chart [option]="option()" [label]="ariaLabel()" height="12rem" />
   `,
 })
 export class SleepBars {

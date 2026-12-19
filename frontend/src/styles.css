@@ -3,39 +3,60 @@
 
 /*
  * Fonts are bundled with the app (no request to Google Fonts): only the weights we use.
- * Nunito is the text and display font; Sora stays only for the logo's wordmark.
+ * Inter is the text and display font (400 to 700, no heavier weight); Sora stays only for the logo's wordmark.
  */
-@import '@fontsource/nunito/500.css';
-@import '@fontsource/nunito/600.css';
-@import '@fontsource/nunito/700.css';
-@import '@fontsource/nunito/800.css';
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/inter/700.css';
 @import '@fontsource/sora/600.css';
 
 /*
  * Zonedose theme, "Corallo" palette. Each token becomes Tailwind classes (bg-navy, text-coral, font-display...).
  * 60-30-10 by role:
  * - 60: paper is the page, pearl the surfaces (cards, alternating sections, side menu), line the thin borders;
- * - 30: navy is the structure (text, hero, footer, active menu item);
- * - 10: coral only for the main action of a screen and the logo mark.
+ * - 30: navy is the structure (text, hero, footer, the dashboard's recovery band, active states);
+ * - 10: coral for the main action of a screen and the logo mark.
+ * Coral is also the data colour inside the dashboard's navy band (sparklines, HRV, deepest sleep stage), and
+ * only there; in the training charts it marks today. It never appears in zone charts or legends: zones keep
+ * their own colours (activities/format.ts).
  * Text on coral is navy, never white (white on coral is about 3.1:1, below WCAG AA).
  * Links and accent text on light backgrounds use coral-deep (5.5:1 on pearl).
- * Coral stays out of zone charts and legends: zones keep their own colours (activities/format.ts).
  */
 @theme {
   --color-paper: #fbfaf7;
   --color-pearl: #f4f1ea;
   --color-pearl-deep: #e9e4d8;
   --color-line: #e6e0d3;
-  --color-navy: #141b2d;
+  --color-navy: #151b2c;
+  /* Inside the dashboard's navy band: raised cards, chart panels and chips, their borders, the HRV normal range */
+  --color-navy-raised: #1f2840;
+  --color-navy-panel: #1a2236;
+  --color-navy-line: #2c3550;
+  --color-navy-track: #232c45;
   /* Secondary text: on paper and pearl (5.1:1 or better), and on navy */
   --color-muted: #6b6558;
   --color-muted-on-navy: #b3b8c6;
   --color-coral: #ff5a4e;
   --color-coral-deep: #b42e25;
+  /* The second sleep stage on navy, next to coral */
+  --color-coral-soft: #ffa79f;
+  /* Sleep stages and positive badges on the navy band */
+  --color-sleep-rem: #7f8aa8;
+  --color-sleep-awake: #e6e3dc;
+  --color-ok-glow: #4ade80;
+  --color-ok-on-navy: #86efac;
   /* Positive states only. Text on its own 15% tint (bg-ok/15 text-ok) is 4.7:1 or better on white, pearl and pearl-deep. */
   --color-ok: #146040;
 
-  --font-sans: 'Nunito', ui-sans-serif, system-ui, sans-serif;
-  --font-display: 'Nunito', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Inter', ui-sans-serif, system-ui, sans-serif;
   --font-logo: 'Sora', ui-sans-serif, sans-serif;
+
+  /* Cards and panels: 14 px. Buttons and menu items stay rounded-lg (8 px), badges rounded-md (6 px). */
+  --radius-2xl: 0.875rem;
+  /* The dashboard's navy band: 22 px, 20 px on phones */
+  --radius-band: 1.375rem;
+  --radius-band-sm: 1.25rem;
+  --shadow-band: 0 24px 48px -28px rgb(21 27 44 / 70%);
 }

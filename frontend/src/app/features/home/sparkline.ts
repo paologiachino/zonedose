@@ -1,10 +1,10 @@
 import { Component, computed, input } from '@angular/core';
 
 /** Drawing area of the sparkline, in its own units (it scales to the width). */
-const WIDTH = 120;
-const HEIGHT = 30;
-/** Keeps the 2px line and the r=2.5 end dot inside the viewBox. */
-const MARGIN = 3;
+const WIDTH = 200;
+const HEIGHT = 36;
+/** Keeps the 2.5px line, with its round caps, inside the viewBox. */
+const MARGIN = 2;
 
 /** One point of a series on a drawing area. */
 interface Point {
@@ -58,29 +58,56 @@ export function pointsPath(points: readonly (Point | null)[]): string {
 }
 
 /**
- * A tiny trend line for a dashboard card, in plain SVG. Gaps where the day has
- * no value; a coral dot marks the last present point. With fewer than two
- * points there is nothing to draw, so only the empty frame stays.
+ * The soft area under the line: one closed shape per run of present points,
+ * down to `baseline`. A gap ends the shape, so the area never bridges a
+ * missing day; a lone point has no width, so it gets no area.
+ */
+export function areaPath(points: readonly (Point | null)[], baseline: number): string {
+  const runs: Point[][] = [[]];
+  for (const p of points) {
+    if (p === null) {
+      runs.push([]);
+    } else {
+      runs[runs.length - 1].push(p);
+    }
+  }
+  const at = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+  return runs
+    .filter((run) => run.length > 1)
+    .map(
+      (run) =>
+        `M${at(run[0].x, baseline)}` +
+        run.map((p) => `L${at(p.x, p.y)}`).join('') +
+        `L${at(run[run.length - 1].x, baseline)}Z`,
+    )
+    .join('');
+}
+
+/**
+ * A tiny trend line for a recovery card on the navy band, in plain SVG: a
+ * coral line over a coral area. Gaps where the day has no value. With fewer
+ * than two points there is nothing to draw, so only the empty frame stays.
  */
 @Component({
   selector: 'app-sparkline',
   template: `
     <svg
       [attr.viewBox]="'0 0 ' + width + ' ' + height"
-      class="h-auto w-full"
+      preserveAspectRatio="none"
+      class="h-9 w-full"
       role="img"
       [attr.aria-label]="label()"
     >
       @if (drawn(); as d) {
+        <path [attr.d]="d.area" class="fill-coral" fill-opacity="0.16" stroke="none" />
         <path
           [attr.d]="d.path"
           fill="none"
-          class="stroke-navy"
-          stroke-width="2"
+          class="stroke-coral"
+          stroke-width="2.5"
           stroke-linejoin="round"
           stroke-linecap="round"
         />
-        <circle [attr.cx]="d.last.x" [attr.cy]="d.last.y" r="2.5" class="fill-coral" />
       }
     </svg>
   `,
@@ -106,7 +133,6 @@ export class Sparkline {
       Math.min(...present),
       Math.max(...present),
     );
-    const last = points.filter((p) => p !== null).at(-1);
-    return last ? { path: pointsPath(points), last } : null;
+    return { path: pointsPath(points), area: areaPath(points, HEIGHT) };
   });
 }

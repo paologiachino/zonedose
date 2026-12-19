@@ -16,13 +16,13 @@ const ZONE_SHARES = [12, 38, 30, 15, 5];
   template: `
     <article
       aria-label="Esempio di attività con dati di esempio"
-      class="overflow-hidden rounded-[28px] bg-paper text-navy shadow-[0_30px_70px_rgba(20,27,45,0.18)]"
+      class="overflow-hidden rounded-2xl bg-paper text-navy shadow-[0_30px_70px_rgba(21,27,44,0.18)]"
     >
       <header
         class="flex flex-wrap items-start justify-between gap-3 border-b border-line px-6 py-5"
       >
         <div>
-          <h3 class="text-lg font-extrabold">Colle del Gran San Bernardo</h3>
+          <h3 class="text-lg font-bold">Colle del Gran San Bernardo</h3>
           <p class="text-sm font-semibold text-muted">Sabato · Ciclismo · dati di esempio</p>
           <p class="mt-1.5 flex items-center gap-1.5 text-[13px] font-bold text-muted">
             <span data-badge aria-hidden="true" [class]="badge">1</span>
@@ -31,14 +31,14 @@ const ZONE_SHARES = [12, 38, 30, 15, 5];
         </div>
         <p class="flex items-center gap-2">
           <span data-badge aria-hidden="true" [class]="badge">3</span>
-          <span class="rounded-xl bg-coral px-2.5 py-1 text-[13px] font-extrabold text-navy">
+          <span class="rounded-xl bg-coral px-2.5 py-1 text-[13px] font-bold text-navy">
             Training Effect 3,8
           </span>
         </p>
       </header>
 
       <div class="flex flex-col gap-4 px-6 pt-5 pb-6">
-        <p class="flex items-center gap-2 text-[15px] font-extrabold">
+        <p class="flex items-center gap-2 text-[15px] font-bold">
           <span data-badge aria-hidden="true" [class]="badge">4</span>
           Traccia e profilo
         </p>
@@ -61,7 +61,7 @@ const ZONE_SHARES = [12, 38, 30, 15, 5];
           @for (metric of metrics; track metric.label) {
             <div class="rounded-2xl bg-pearl px-3 py-3 sm:px-3.5">
               <dt class="text-[13px] font-bold text-muted">{{ metric.label }}</dt>
-              <dd class="text-lg font-extrabold whitespace-nowrap sm:text-2xl">
+              <dd class="text-lg font-bold whitespace-nowrap sm:text-2xl">
                 {{ metric.value }}
               </dd>
             </div>
@@ -69,7 +69,7 @@ const ZONE_SHARES = [12, 38, 30, 15, 5];
         </dl>
 
         <div class="flex flex-col gap-2">
-          <p class="flex items-center gap-2 text-[15px] font-extrabold">
+          <p class="flex items-center gap-2 text-[15px] font-bold">
             <span data-badge aria-hidden="true" [class]="badge">2</span>
             Tempo nelle zone cardio
           </p>
@@ -95,7 +95,7 @@ const ZONE_SHARES = [12, 38, 30, 15, 5];
 export class ActivityPreview {
   /** Navy number circle, matching the numbered feature list. */
   protected readonly badge =
-    'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-navy text-[13px] font-extrabold text-white';
+    'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-navy text-[13px] font-bold text-white';
 
   protected readonly metrics = [
     { label: 'Distanza', value: '64 km' },

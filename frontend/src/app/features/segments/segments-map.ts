@@ -16,6 +16,7 @@ import { RouterLink } from '@angular/router';
 // Types only: MapLibre itself is loaded on demand
 import type { GeoJSONSource, Marker } from 'maplibre-gl';
 
+import { NAVY } from '../../shared/charts/palette';
 import { baseSource, loadMapLibre } from '../../shared/map/maplibre';
 import { trackView } from '../activities/track-map';
 import { SEGMENT_SPORT_COLORS, SEGMENT_SPORT_LABELS, SEGMENT_SPORTS } from './segments.format';
@@ -95,7 +96,7 @@ export class SegmentsMapRenderer {
               source: 'lines',
               filter: ['==', ['get', 'id'], -1],
               layout: round,
-              paint: { 'line-color': '#141b2d', 'line-width': 12, 'line-opacity': 0.45 },
+              paint: { 'line-color': NAVY, 'line-width': 12, 'line-opacity': 0.45 },
             },
             {
               // White under the colours: they stay readable over roads and woods

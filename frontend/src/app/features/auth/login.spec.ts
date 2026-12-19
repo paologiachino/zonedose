@@ -101,6 +101,12 @@ describe('Login', () => {
     );
   });
 
+  it('uses no weight above bold and no ad hoc radius', async () => {
+    const el = await render();
+    expect(el.querySelectorAll('.font-extrabold').length).toBe(0);
+    expect(el.querySelectorAll('[class*="rounded-["]').length).toBe(0);
+  });
+
   it('shows no message without an error', async () => {
     expect((await render()).querySelector('[role=alert]')).toBeNull();
   });

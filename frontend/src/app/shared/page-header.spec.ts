@@ -34,4 +34,17 @@ describe('PageHeader', () => {
     const el = await render();
     expect(el.querySelector('app-page-header .act')?.textContent).toBe('Azione');
   });
+
+  it('writes in white on the navy band', async () => {
+    const fixture = TestBed.createComponent(PageHeader);
+    fixture.componentRef.setInput('trail', ['Allenamento', 'Dashboard']);
+    fixture.componentRef.setInput('heading', 'Buongiorno');
+    fixture.componentRef.setInput('subtitle', 'Sotto');
+    fixture.componentRef.setInput('tone', 'dark');
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('h1')?.classList).toContain('text-white');
+    expect(el.querySelector('nav')?.classList).toContain('text-muted-on-navy');
+    expect(el.querySelector('[aria-current=page]')?.classList).toContain('text-white');
+  });
 });

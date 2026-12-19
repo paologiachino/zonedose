@@ -15,6 +15,7 @@ import {
 // Types only: MapLibre itself is loaded on demand
 import type { GeoJSONSource, MapMouseEvent } from 'maplibre-gl';
 
+import { NAVY } from '../../shared/charts/palette';
 import { baseSource, loadMapLibre } from '../../shared/map/maplibre';
 import type { TrackRange } from './elevation';
 
@@ -211,7 +212,7 @@ export class TrackMapRenderer {
               paint: {
                 'circle-radius': 5,
                 'circle-color': '#ffffff',
-                'circle-stroke-color': '#0f172a',
+                'circle-stroke-color': NAVY,
                 'circle-stroke-width': 2,
               },
             },

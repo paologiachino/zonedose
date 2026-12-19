@@ -1,8 +1,9 @@
-import { Component, input } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 
 /**
  * Page title block: breadcrumb trail (last item is the current page), heading,
  * optional subtitle. Projected content goes on the right (page actions).
+ * `dark` is for the dashboard's navy band.
  */
 @Component({
   selector: 'app-page-header',
@@ -11,19 +12,23 @@ import { Component, input } from '@angular/core';
     <div class="flex flex-wrap items-end justify-between gap-4">
       <!-- A long name without spaces wraps instead of widening the page -->
       <div class="max-w-full min-w-0 wrap-anywhere">
-        <nav aria-label="Percorso" class="text-sm text-navy/70">
+        <nav aria-label="Percorso" class="text-sm" [class]="tones().soft">
           @for (item of trail(); track $index; let last = $last) {
             @if (last) {
-              <span aria-current="page" class="font-medium text-navy">{{ item }}</span>
+              <span aria-current="page" class="font-medium" [class]="tones().strong">{{
+                item
+              }}</span>
             } @else {
               <span>{{ item }}</span>
               <span aria-hidden="true" class="px-1.5">/</span>
             }
           }
         </nav>
-        <h1 class="mt-1 font-display text-3xl font-semibold text-navy">{{ heading() }}</h1>
+        <h1 class="mt-1 font-display text-3xl font-semibold" [class]="tones().strong">
+          {{ heading() }}
+        </h1>
         @if (subtitle(); as text) {
-          <p class="mt-1 text-navy/70">{{ text }}</p>
+          <p class="mt-1" [class]="tones().soft">{{ text }}</p>
         }
       </div>
       <div class="flex items-center gap-2"><ng-content /></div>
@@ -34,4 +39,11 @@ export class PageHeader {
   readonly trail = input.required<readonly string[]>();
   readonly heading = input.required<string>();
   readonly subtitle = input<string>();
+  readonly tone = input<'light' | 'dark'>('light');
+
+  protected readonly tones = computed(() =>
+    this.tone() === 'dark'
+      ? { strong: 'text-white', soft: 'text-muted-on-navy' }
+      : { strong: 'text-navy', soft: 'text-navy/70' },
+  );
 }

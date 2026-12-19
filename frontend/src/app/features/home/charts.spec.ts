@@ -4,10 +4,18 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { ChartRenderer } from '../../shared/charts/chart-renderer';
 import { FakeChartRenderer } from '../../shared/charts/fake-chart-renderer';
-import { CORAL, NAVY } from '../../shared/charts/palette';
+import {
+  CORAL,
+  CORAL_SOFT,
+  MUTED_ON_NAVY,
+  NAVY_TRACK,
+  SLEEP_AWAKE,
+  SLEEP_REM,
+  withAlpha,
+} from '../../shared/charts/palette';
 import { HrvTrend, hrvOption } from './hrv-trend';
 import { SleepBars, sleepOption } from './sleep-bars';
-import { Sparkline } from './sparkline';
+import { areaPath, Sparkline } from './sparkline';
 
 function render<T>(component: Type<T>, inputs: Record<string, unknown>): HTMLElement {
   const fixture = TestBed.createComponent(component);
@@ -19,10 +27,13 @@ function render<T>(component: Type<T>, inputs: Record<string, unknown>): HTMLEle
 }
 
 describe('charts', () => {
-  it('sparkline draws a line and marks the last point', () => {
-    const el = render(Sparkline, { values: [1, null, 3], label: 'HRV' });
-    expect(el.querySelectorAll('path, polyline')).toHaveLength(1);
-    expect(el.querySelectorAll('circle')).toHaveLength(1);
+  it('sparkline draws a coral line over a coral area, without an end dot', () => {
+    const el = render(Sparkline, { values: [1, 5, 3], label: 'HRV' });
+    const line = el.querySelector('path[fill="none"]');
+    const area = el.querySelector('path.fill-coral');
+    expect(line?.classList).toContain('stroke-coral');
+    expect(area?.getAttribute('fill-opacity')).toBe('0.16');
+    expect(el.querySelectorAll('circle')).toHaveLength(0);
     expect(el.querySelector('svg')?.getAttribute('aria-label')).toBe('HRV');
   });
 
@@ -32,16 +43,20 @@ describe('charts', () => {
     expect(el.querySelectorAll('path, polyline, circle')).toHaveLength(0);
   });
 
-  it('sparkline keeps the last-point dot, with its radius, inside the viewBox', () => {
-    const el = render(Sparkline, { values: [1, 5, 3, 9], label: 'x' });
-    const dot = el.querySelector('circle');
-    const cx = Number(dot?.getAttribute('cx'));
-    const cy = Number(dot?.getAttribute('cy'));
-    const r = Number(dot?.getAttribute('r'));
-    expect(cx - r).toBeGreaterThanOrEqual(0);
-    expect(cx + r).toBeLessThanOrEqual(120);
-    expect(cy - r).toBeGreaterThanOrEqual(0);
-    expect(cy + r).toBeLessThanOrEqual(30);
+  it('closes one area per run of days down to the baseline, none for a lone day', () => {
+    const points = [
+      { x: 0, y: 1 },
+      { x: 1, y: 2 },
+      null,
+      { x: 3, y: 1 },
+      { x: 4, y: 0 },
+      null,
+      { x: 6, y: 5 },
+    ];
+    expect(areaPath(points, 10)).toBe(
+      'M0.0 10.0L0.0 1.0L1.0 2.0L1.0 10.0Z' + 'M3.0 10.0L3.0 1.0L4.0 0.0L4.0 10.0Z',
+    );
+    expect(areaPath([{ x: 2, y: 3 }], 10)).toBe('');
   });
 
   it('a null breaks the line into two segments', () => {
@@ -93,6 +108,19 @@ interface SleepShape {
 
 const DATES = ['2026-12-01', '2026-12-02', '2026-12-03'];
 
+/** Axis label colours, shared by both charts. */
+interface AxisShape {
+  xAxis: { axisLabel: { color: string } };
+  yAxis: { axisLabel: { color: string } };
+}
+
+/** The HRV series' colours on the band. */
+interface NavyHrvSeries {
+  areaStyle: { color: string };
+  markArea: { itemStyle: { color: string } };
+  markLine: { lineStyle: { color: string } };
+}
+
 describe('hrvOption', () => {
   const option = (
     values: (number | null)[],
@@ -112,6 +140,17 @@ describe('hrvOption', () => {
     // an isolated day is still visible as a dot, however many days are shown
     expect(line.showSymbol).not.toBe(false);
     expect(line.showAllSymbol).toBe(true);
+  });
+
+  it('draws on the navy band: coral area, range in navy-track, average in white', () => {
+    const o = option([58, 62, 60], { low: 52, high: 68 }, 60);
+    const line = o.series[0] as unknown as NavyHrvSeries;
+    expect(line.areaStyle.color).toBe(withAlpha(CORAL, 0.14));
+    expect(line.markArea.itemStyle.color).toBe(NAVY_TRACK);
+    expect(line.markLine.lineStyle.color).toBe(withAlpha('#ffffff', 0.5));
+    const axes = o as unknown as AxisShape;
+    expect(axes.xAxis.axisLabel.color).toBe(MUTED_ON_NAVY);
+    expect(axes.yAxis.axisLabel.color).toBe(MUTED_ON_NAVY);
   });
 
   it('shades the personal range as a band', () => {
@@ -161,16 +200,22 @@ describe('sleepOption', () => {
   ];
   const option = () => sleepOption(nights) as unknown as SleepShape;
 
-  it('stacks deep, light, REM and awake in the theme colours', () => {
+  it('stacks deep, light, REM and awake in the band colours', () => {
     const series = option().series;
     expect(series.map((s) => s.name)).toEqual(['profondo', 'leggero', 'REM', 'sveglio']);
     expect(series.every((s) => s.type === 'bar' && s.stack === series[0].stack)).toBe(true);
     expect(series.map((s) => s.itemStyle.color)).toEqual([
-      NAVY,
-      'rgba(20, 27, 45, 0.35)',
-      'rgba(20, 27, 45, 0.7)',
       CORAL,
+      CORAL_SOFT,
+      SLEEP_REM,
+      SLEEP_AWAKE,
     ]);
+  });
+
+  it('writes the axis labels for the navy band', () => {
+    const o = option() as unknown as AxisShape;
+    expect(o.xAxis.axisLabel.color).toBe(MUTED_ON_NAVY);
+    expect(o.yAxis.axisLabel.color).toBe(MUTED_ON_NAVY);
   });
 
   it('keeps one slot per night, empty nights included', () => {
@@ -244,6 +289,14 @@ describe('home charts on ECharts', () => {
     expect(el.querySelectorAll('li')).toHaveLength(4);
     expect(el.textContent).toContain('profondo');
     expect(label(el)).toBe('Sonno per notte, 2 notti');
+  });
+
+  it('sleep bars put the legend above the chart', () => {
+    const el = render(SleepBars, { nights: [] });
+    const legend = el.querySelector('ul') as HTMLElement;
+    const chart = el.querySelector('app-chart') as HTMLElement;
+    expect(legend.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(legend.classList).toContain('text-muted-on-navy');
   });
 
   it('sleep bars say one night in the singular', () => {

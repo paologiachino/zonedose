@@ -44,7 +44,7 @@ const NAV: readonly { label: string; items: readonly NavItem[] }[] = [
 ];
 
 /**
- * Frame of the signed-in site: a navy sidebar on desktop, a top bar with a
+ * Frame of the signed-in site: a pearl sidebar on desktop, a top bar with a
  * drawer below the md breakpoint. The same template (`sidebarBody`) fills both.
  */
 @Component({
@@ -69,9 +69,9 @@ export class Shell {
 
   protected readonly isAdmin = this.session.isAdmin;
   // Colours are chosen per state, never stacked: two utilities for the same property
-  // would be decided by Tailwind's CSS order, and a hover variant would beat bg-pearl.
-  protected readonly activeClasses = 'bg-pearl text-navy';
-  protected readonly idleClasses = 'text-white/80 hover:bg-white/10';
+  // would be decided by Tailwind's CSS order, and a hover variant would beat bg-navy.
+  protected readonly activeClasses = 'bg-navy text-white';
+  protected readonly idleClasses = 'text-navy hover:bg-pearl-deep';
   protected readonly menuOpen = signal(false);
   private readonly menuButton = viewChild<ElementRef<HTMLButtonElement>>('menuButton');
   protected readonly name = computed(() => {
