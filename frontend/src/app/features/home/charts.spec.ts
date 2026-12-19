@@ -167,8 +167,8 @@ describe('sleepOption', () => {
     expect(series.every((s) => s.type === 'bar' && s.stack === series[0].stack)).toBe(true);
     expect(series.map((s) => s.itemStyle.color)).toEqual([
       NAVY,
-      'rgba(20, 27, 45, 0.35)',
-      'rgba(20, 27, 45, 0.7)',
+      'rgba(21, 27, 44, 0.35)',
+      'rgba(21, 27, 44, 0.7)',
       CORAL,
     ]);
   });

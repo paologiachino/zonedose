@@ -21,6 +21,7 @@ import {
   zonesLabel,
 } from './format';
 import { elevationProfile } from './elevation';
+import { NAVY } from '../../shared/charts/palette';
 
 /** A synthetic track of four points, one every 10 s, about 33 m apart. */
 const TRACK: GarminTrack = {
@@ -193,6 +194,14 @@ describe('zone bars', () => {
     expect(bars.map((d) => d.label.formatter)).toEqual(['10:00 · 20%', '40:00 · 80%']);
   });
 
+  it('writes the zone labels in the theme navy', () => {
+    const o = zoneBarsOption(
+      [{ zone: 1, seconds: 600, percent: 100 }],
+      HR_ZONE_COLOURS,
+    ) as unknown as { series: { data: { label: { color: string } }[] }[] };
+    expect(o.series[0].data[0].label.color).toBe(NAVY);
+  });
+
   it('has the agreed colours', () => {
     expect(HR_ZONE_COLOURS).toEqual(['#C0C0C0', '#66B2FF', '#00CC00', '#FF9933', '#CC0000']);
     expect(POWER_ZONE_COLOURS).toEqual([
@@ -236,11 +245,11 @@ describe('trackCharts indexes', () => {
 
 describe('effectColours', () => {
   it('colours each benefit, with readable text', () => {
-    expect(effectColours('TEMPO')).toEqual({ background: '#E0A030', text: '#141b2d' });
-    expect(effectColours('BASE')).toEqual({ background: '#66B2FF', text: '#141b2d' });
+    expect(effectColours('TEMPO')).toEqual({ background: '#E0A030', text: '#151b2c' });
+    expect(effectColours('BASE')).toEqual({ background: '#66B2FF', text: '#151b2c' });
     expect(effectColours('VO2MAX')).toEqual({ background: '#CC0000', text: '#ffffff' });
     // White on this violet is about 3:1: too faint, so navy text
-    expect(effectColours('SPEED')).toEqual({ background: '#B266FF', text: '#141b2d' });
+    expect(effectColours('SPEED')).toEqual({ background: '#B266FF', text: '#151b2c' });
     expect(effectColours('ANAEROBIC_CAPACITY').background).toBe('#B266FF');
   });
 

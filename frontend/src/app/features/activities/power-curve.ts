@@ -81,7 +81,7 @@ export function powerCurveOption(
             show: true,
             position: 'right',
             formatter: pointText(p, starts),
-            color: '#0f172a',
+            color: NAVY,
           },
         })),
       },

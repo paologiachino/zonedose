@@ -3,6 +3,11 @@
 Date: 2026-12-19 · Status: approved by Paolo in conversation; supersedes the first
 draft of the same day (mockups with the rotated photo mosaic).
 
+> **Partly superseded** by `2026-12-19-ui-restyle-dashboard-design.md`: its
+> Typography (Inter replaces Nunito), Shape (sharper radii) and colour rule (coral as
+> the data colour inside the dashboard's navy band) replace the ones below, and the
+> navy token becomes `#151b2c`.
+
 Mockups (Claude design canvas, private to Paolo):
 https://claude.ai/artifact/ShwZdSo6E4wKquz9qAnVh3, page "Palette e landing".
 The reference artboards are **"Palette 60·30·10 · tre proposte"** (column *Corallo*),
