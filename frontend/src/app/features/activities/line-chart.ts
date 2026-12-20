@@ -8,6 +8,8 @@ import { indexFromAxis, TrackRange } from './elevation';
 import { Axis, Series } from './format';
 
 /** The first activity's line, and the second one's in a comparison. */
+/** One activity alone is coral; in a comparison the first is navy and the second coral. */
+const ALONE_COLOUR = CORAL;
 const FIRST_COLOUR = SERIES.first;
 const SECOND_COLOUR = SERIES.second;
 
@@ -84,7 +86,7 @@ export class LineChart {
     const second = this.second();
     const indexes = this.indexes();
     return lineOption(this.axis(), this.series(), {
-      colour: FIRST_COLOUR,
+      colour: second ? FIRST_COLOUR : ALONE_COLOUR,
       firstLabel: this.firstLabel(),
       second: second ? { ...second, colour: SECOND_COLOUR } : null,
       selection: indexes ? selectionOnAxis(indexes, this.axis(), this.selection()) : null,
@@ -132,8 +134,8 @@ export interface LineOptions {
   xRange?: { min: number; max: number } | null;
 }
 
-/** The selected stretch, shaded as on the elevation profile. */
-const SELECTION_FILL = withAlpha(CORAL, 0.1);
+/** The selected stretch, shaded in navy as on the elevation profile. */
+const SELECTION_FILL = withAlpha(NAVY, 0.08);
 
 /** What ECharts gives the tooltip formatter, with trigger 'axis': the pointer's x is what is used. */
 interface TooltipPoint {
