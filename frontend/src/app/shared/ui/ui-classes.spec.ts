@@ -1,9 +1,26 @@
-import { ALERT, badge, button, chip, INPUT, LINK, NAME_LINK, segment } from './ui-classes';
+import {
+  ALERT,
+  badge,
+  button,
+  chip,
+  INPUT,
+  LINK,
+  NAME_LINK,
+  NOTICE,
+  segment,
+  WARNING,
+} from './ui-classes';
 
 const has = (classes: string, ...want: string[]) =>
   want.forEach((c) => expect(classes.split(/\s+/)).toContain(c));
 
 describe('ui classes', () => {
+  it('styles a success line and a warning box', () => {
+    has(NOTICE, 'rounded-2xl', 'border-hairline', 'bg-white', 'text-ok');
+    has(WARNING, 'rounded-2xl', 'bg-pearl', 'text-navy');
+    for (const c of [NOTICE, WARNING]) expect(c).not.toMatch(/green-|amber-/);
+  });
+
   it('gives buttons three roles on paper and one on navy, all 8 px', () => {
     has(button('primary'), 'rounded-lg', 'bg-navy', 'text-white', 'focus-visible:outline-navy');
     has(button('secondary'), 'rounded-lg', 'border', 'border-line', 'bg-white', 'text-navy');

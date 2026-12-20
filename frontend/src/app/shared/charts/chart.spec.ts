@@ -72,6 +72,14 @@ describe('Chart', () => {
     expect(el.textContent).toContain('Zone');
   });
 
+  it('says in words what a chart shows when it cannot be drawn, in muted text', async () => {
+    fake.render = () => Promise.reject(new Error('chunk 404'));
+    const { el } = await render();
+    const words = el.querySelector('p')!;
+    expect(words.classList).toContain('text-muted');
+    expect(words.className).not.toMatch(/slate-/);
+  });
+
   it('tells once when the chart is drawn, so actions can be sent to it', async () => {
     const { fixture, host } = await render();
     await fixture.whenStable();

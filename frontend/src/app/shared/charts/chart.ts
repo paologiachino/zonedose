@@ -24,7 +24,7 @@ import { ChartHandle, ChartOption, ChartRenderer } from './chart-renderer';
   template: `
     @if (failed()) {
       <!-- ECharts could not be loaded: say in words what the chart shows -->
-      <p class="text-sm text-slate-600">{{ label() }}</p>
+      <p class="text-sm text-muted">{{ label() }}</p>
     }
     <div
       #chart

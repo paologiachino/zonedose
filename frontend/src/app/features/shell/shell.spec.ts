@@ -107,6 +107,9 @@ describe('Shell', () => {
     expect(aside.querySelector('[data-testid=pending-badge]')?.textContent?.trim()).toBe(
       '2 in attesa',
     );
+    // Coral with navy text, never white on coral
+    expect(aside.querySelector('[data-testid=pending-badge]')?.classList).toContain('bg-coral');
+    expect(aside.querySelector('[data-testid=pending-badge]')?.classList).toContain('text-navy');
 
     pending.count.set(0);
     fixture.detectChanges();
@@ -170,6 +173,15 @@ describe('Shell', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     fixture.detectChanges();
     expect(el.querySelector('#mobile-nav')).toBeNull();
+  });
+
+  it('wraps a long name in the side menu instead of cutting it', () => {
+    const { el } = setup(USERS.admin);
+    const name = [...el.querySelectorAll('aside span')].find(
+      (s) => s.textContent?.trim() === 'Admin Example',
+    )!;
+    expect(name.classList).toContain('wrap-anywhere');
+    expect(name.classList).not.toContain('truncate');
   });
 
   it('shows a pearl top bar with a white Menu button on phones', () => {

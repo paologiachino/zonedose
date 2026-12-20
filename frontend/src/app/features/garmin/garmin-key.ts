@@ -4,6 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
 import { Confirm } from '../../core/confirm';
+import { Card } from '../../shared/ui/card';
+import { ALERT, button, INPUT, LINK, NOTICE, WARNING } from '../../shared/ui/ui-classes';
 import { GarminSharing } from './garmin-sharing';
 import { GarminStatusStore } from './garmin-status.store';
 import { describeGarminError, GarminKeyStatus, GarminService } from './garmin.service';
@@ -17,7 +19,7 @@ export const GARMIN_KEY_PAGE = 'https://connect.garmin.com/app/settings/personal
  */
 @Component({
   selector: 'app-garmin-key',
-  imports: [DatePipe, FormsModule, GarminSharing, RouterLink],
+  imports: [Card, DatePipe, FormsModule, GarminSharing, RouterLink],
   templateUrl: './garmin-key.html',
 })
 export class GarminKey {
@@ -26,6 +28,16 @@ export class GarminKey {
   private readonly store = inject(GarminStatusStore);
 
   protected readonly keyPage = GARMIN_KEY_PAGE;
+  protected readonly ui = {
+    alert: ALERT,
+    notice: NOTICE,
+    warning: WARNING,
+    input: INPUT,
+    link: LINK,
+    primary: button('primary'),
+    secondary: button('secondary'),
+    danger: button('danger'),
+  };
   protected readonly status = signal<GarminKeyStatus | null>(null);
   protected readonly loading = signal(true);
   protected readonly busy = signal(false);

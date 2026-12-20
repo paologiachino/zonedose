@@ -3,6 +3,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 
 import { Confirm } from '../../core/confirm';
+import { Card } from '../../shared/ui/card';
+import { ALERT, button, NOTICE } from '../../shared/ui/ui-classes';
 import { GarminService, GarminSharing as SharingChoice, Visibility } from './garmin.service';
 
 /**
@@ -12,13 +14,21 @@ import { GarminService, GarminSharing as SharingChoice, Visibility } from './gar
  */
 @Component({
   selector: 'app-garmin-sharing',
-  imports: [DatePipe],
+  imports: [Card, DatePipe],
   templateUrl: './garmin-sharing.html',
 })
 export class GarminSharing {
   private readonly api = inject(GarminService);
   private readonly confirm = inject(Confirm);
 
+  protected readonly ui = {
+    alert: ALERT,
+    notice: NOTICE,
+    primary: button('primary'),
+    // A long label: it may wrap on a phone instead of widening the page
+    secondaryLong: `${button('secondary')} whitespace-normal! text-left`,
+    danger: button('danger'),
+  };
   protected readonly choice = signal<SharingChoice | null>(null);
   protected readonly ticked = signal(false);
   protected readonly busy = signal(false);

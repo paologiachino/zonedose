@@ -96,6 +96,70 @@ describe('GarminKey', () => {
     expect(page.querySelector('app-garmin-key h2')?.textContent).toContain('Garmin');
   });
 
+  /** The section's own markup, without the sharing card (restyled on its own). */
+  function own(page: HTMLElement): HTMLElement {
+    const copy = page.querySelector('app-garmin-key')!.cloneNode(true) as HTMLElement;
+    copy.querySelector('app-garmin-sharing')?.remove();
+    return copy;
+  }
+
+  it('shows the connection in a card with a green status and the three buttons in their roles', async () => {
+    const page = await open(CONNECTED);
+    const title = page.querySelector('app-garmin-key h2')!;
+    expect(title.classList).toContain('text-[22px]');
+    expect(title.classList).toContain('font-bold');
+    const status = [...page.querySelectorAll('app-garmin-key p')].find(
+      (p) => p.textContent?.trim() === 'Collegato',
+    )!;
+    expect(status.closest('app-card')).not.toBeNull();
+    expect(status.classList).toContain('text-ok');
+    expect(status.querySelector('[aria-hidden="true"]')?.classList).toContain('bg-ok');
+    expect(button(page, 'Sincronizza ora').classList).toContain('bg-navy');
+    expect(button(page, 'Sostituisci chiave').classList).toContain('border-line');
+    expect(button(page, 'Scollega').classList).toContain('text-danger');
+    const link = [...page.querySelectorAll('a')].find((a) =>
+      a.textContent?.includes('Vai alle attività'),
+    )!;
+    expect(link.classList).toContain('text-coral-deep');
+  });
+
+  it('shows only the rejection when the key was refused and the last sync failed', async () => {
+    const page = await open({ ...CONNECTED, key_rejected: true, last_sync_error: 'refused' });
+    const boxes = own(page).querySelectorAll('.bg-pearl');
+    expect(boxes).toHaveLength(1);
+    expect(boxes[0].textContent).toContain('Garmin ha rifiutato la chiave');
+    expect(own(page).textContent).not.toContain('Garmin non rispondeva');
+  });
+
+  it('opens the key form in a card with the shared input', async () => {
+    const page = await open(NOT_CONNECTED);
+    const form = page.querySelector('app-garmin-key form')!;
+    expect(form.closest('app-card')).not.toBeNull();
+    const heading = form.closest('app-card')!.querySelector('h3')!;
+    expect(heading.classList).toContain('text-lg');
+    expect(heading.classList).toContain('font-bold');
+    expect(page.querySelector('#garmin-api-key')?.classList).toContain('border-line');
+    expect(button(page, 'Salva chiave').classList).toContain('bg-navy');
+    const garmin = [...page.querySelectorAll('a')].find((a) =>
+      a.textContent?.includes('Garmin Connect'),
+    )!;
+    expect(garmin.classList).toContain('text-coral-deep');
+    expect(own(page).innerHTML).not.toMatch(/slate-|indigo-|red-|green-|amber-|font-display/);
+  });
+
+  it('replaces the key with a secondary cancel, hiding the replace button', async () => {
+    const page = await open(CONNECTED);
+    button(page, 'Sostituisci chiave').click();
+    await settle(harness);
+    expect(button(page, 'Annulla').classList).toContain('border-line');
+    expect(
+      [...page.querySelectorAll('button')].some((b) =>
+        b.textContent?.includes('Sostituisci chiave'),
+      ),
+    ).toBe(false);
+    expect(own(page).innerHTML).not.toMatch(/slate-|indigo-|red-|green-|amber-|font-display/);
+  });
+
   it('explains how to create a key when not connected, in a password field', async () => {
     const page = await open(NOT_CONNECTED);
 
