@@ -20,7 +20,7 @@ import {
   zonesLabel,
 } from './format';
 import { elevationProfile } from './elevation';
-import { HR_ZONE_RAMP, MUTED, NAVY, POWER_ZONE_RAMP } from '../../shared/charts/palette';
+import { HR_ZONE_RAMP, MUTED, NAVY } from '../../shared/charts/palette';
 
 /** A synthetic track of four points, one every 10 s, about 33 m apart. */
 const TRACK: GarminTrack = {
@@ -192,7 +192,7 @@ describe('zone bars', () => {
     expect(o.yAxis.inverse).toBe(true);
     const bars = o.series[0].data;
     expect(bars.map((d) => d.value)).toEqual([20, 80]);
-    expect(bars.map((d) => d.itemStyle.color)).toEqual(HR_ZONE_RAMP.slice(0, 2));
+    expect(bars.map((d) => d.itemStyle.color)).toEqual(['#C0C0C0', '#66B2FF']);
     expect(bars.map((d) => d.label.formatter)).toEqual(['10:00 · 20%', '40:00 · 80%']);
   });
 
@@ -204,9 +204,17 @@ describe('zone bars', () => {
     expect(o.series[0].data[0].label.color).toBe(NAVY);
   });
 
-  it('draws the zones in navy shades', () => {
-    expect(HR_ZONE_COLOURS).toEqual(HR_ZONE_RAMP);
-    expect(POWER_ZONE_COLOURS).toEqual(POWER_ZONE_RAMP);
+  it("draws the zones in Garmin's colours, which tell the effort apart", () => {
+    expect(HR_ZONE_COLOURS).toEqual(['#C0C0C0', '#66B2FF', '#00CC00', '#FF9933', '#CC0000']);
+    expect(POWER_ZONE_COLOURS).toEqual([
+      '#C0C0C0',
+      '#66B2FF',
+      '#00CC00',
+      '#FFCC33',
+      '#FF9933',
+      '#CC0000',
+      '#B266FF',
+    ]);
   });
 
   it('describes the zones for screen readers', () => {
@@ -238,7 +246,7 @@ describe('trackCharts indexes', () => {
 });
 
 describe('zoneBarsOption colours', () => {
-  it('labels its axis in muted and outlines every bar in navy, with no grey track', () => {
+  it('labels its axis in muted, with no grey track and no outline around the colours', () => {
     const o = zoneBarsOption(zones([60, 30])!, HR_ZONE_RAMP) as unknown as {
       yAxis: { axisLabel: { color: string } };
       series: { showBackground?: boolean; data: { itemStyle: object }[] }[];
@@ -246,7 +254,7 @@ describe('zoneBarsOption colours', () => {
     expect(o.yAxis.axisLabel.color).toBe(MUTED);
     expect(o.series[0].showBackground).toBeFalsy();
     for (const bar of o.series[0].data) {
-      expect(bar.itemStyle).toMatchObject({ borderColor: NAVY, borderWidth: 1 });
+      expect(bar.itemStyle).not.toHaveProperty('borderColor');
     }
   });
 });

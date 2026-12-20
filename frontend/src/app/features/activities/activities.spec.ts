@@ -19,7 +19,6 @@ import {
 } from '../garmin/garmin.service';
 import { GarminStatusStore } from '../garmin/garmin-status.store';
 import { PAGE_SIZE } from './activities';
-import { HR_ZONE_RAMP } from '../../shared/charts/palette';
 import { TrackMapRenderer } from './track-map';
 
 /** A synthetic activity. */
@@ -793,7 +792,7 @@ describe('activities pages', () => {
     // The unit is drawn small beside the number, never on a line of its own
     const value = tiles[0].querySelector('[data-part=value]')!;
     expect(value.firstChild?.textContent?.trim()).toBe('10,00');
-    expect(value.querySelector('span')?.textContent?.trim()).toBe('km');
+    expect(value.querySelector('[data-part=unit]')?.textContent?.trim()).toBe('km');
   });
 
   it('puts the training effect inside the band, out of the section menu', async () => {
@@ -896,7 +895,7 @@ describe('activities pages', () => {
     expect(zoneCharts.map((c) => c.getAttribute('aria-label'))).toEqual([
       expect.stringContaining('Z3 20:00 · 40%'),
     ]);
-    expect(JSON.stringify(chartFake.options)).toContain(HR_ZONE_RAMP[2]);
+    expect(JSON.stringify(chartFake.options)).toContain('#00CC00');
     expect(text).toContain('272 W');
     expect(page.querySelector('app-power-curve [role="img"]')?.getAttribute('aria-label')).toBe(
       'Miglior potenza media per durata: 5 s 450 W, 20 min 275 W',

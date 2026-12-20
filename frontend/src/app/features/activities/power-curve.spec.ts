@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { settle } from '../../../testing/settle';
 import { ChartRenderer } from '../../shared/charts/chart-renderer';
 import { FakeChartRenderer } from '../../shared/charts/fake-chart-renderer';
-import { MUTED, NAVY, POWER_ZONE_RAMP } from '../../shared/charts/palette';
+import { MUTED, NAVY } from '../../shared/charts/palette';
 import { PowerCurve, powerCurveOption, powerZone, powerZoneStarts } from './power-curve';
 
 /** Synthetic: 230 W normalized at 0.92 of the FTP, which is 250 W. */
@@ -53,11 +53,7 @@ describe('powerCurveOption', () => {
     expect(o.yAxis.inverse).toBe(true);
     const bars = o.series[0].data;
     expect(bars.map((b) => b.value)).toEqual([600, 280, 220]);
-    expect(bars.map((b) => b.itemStyle.color)).toEqual([
-      POWER_ZONE_RAMP[6],
-      POWER_ZONE_RAMP[4],
-      POWER_ZONE_RAMP[2],
-    ]);
+    expect(bars.map((b) => b.itemStyle.color)).toEqual(['#B266FF', '#FF9933', '#00CC00']);
     expect(bars.map((b) => b.label.formatter)).toEqual(['600 W · Z7', '280 W · Z5', '220 W · Z3']);
   });
 

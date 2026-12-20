@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 
-import { HR_ZONE_COLOURS } from '../activities/format';
+import { HR_ZONE_RAMP } from '../../shared/charts/palette';
 
 /** Share of time in each heart rate zone of the sample activity, Z1 first. */
 const ZONE_SHARES = [12, 38, 30, 15, 5];
@@ -118,6 +118,6 @@ export class ActivityPreview {
   protected readonly zones = ZONE_SHARES.map((share, i) => ({
     name: `Z${i + 1}`,
     share,
-    colour: HR_ZONE_COLOURS[i],
+    colour: HR_ZONE_RAMP[i],
   }));
 }

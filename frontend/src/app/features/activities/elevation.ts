@@ -214,15 +214,15 @@ export function elevationOption(profile: ElevationProfile): ChartOption {
       transformable: false,
       // Only the band: ECharts' own toolbox buttons stay hidden
       toolbox: [],
-      brushStyle: { color: withAlpha(CORAL, 0.1), borderColor: CORAL, borderWidth: 1 },
+      brushStyle: { color: withAlpha(NAVY, 0.08), borderColor: NAVY, borderWidth: 1 },
     },
     series: [
       {
         type: 'line',
         showSymbol: false,
         smooth: false,
-        lineStyle: { color: NAVY, width: 2 },
-        areaStyle: { color: withAlpha(NAVY, 0.08) },
+        lineStyle: { color: CORAL, width: 2 },
+        areaStyle: { color: withAlpha(CORAL, 0.1) },
         data: axis.values.map((x, i) => [x, profile.altitude[i]]),
       },
     ],
