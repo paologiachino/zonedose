@@ -403,6 +403,8 @@ describe('Segments', () => {
       expect(hiking.getAttribute('aria-pressed')).toBe('true');
       expect(text(hiking)).toBe('Escursionismo 1');
       expect(box()!.classList).toContain('bg-paper');
+      // Never narrower than 12rem, also when the result sits beside it on a phone
+      expect(box()!.classList).toContain('min-w-48');
       expect(el().querySelector('label[for="segment-search"]')?.classList).toContain('font-bold');
     });
 
