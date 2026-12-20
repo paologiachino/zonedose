@@ -47,6 +47,11 @@ describe('LineChart', () => {
     expect(shape(fake.options.at(-1)).legend).toBeUndefined();
   });
 
+  it('draws a lone activity in coral', async () => {
+    await render({ axis: axis([0, 1]), series: series([120, 140]) });
+    expect(shape(fake.options.at(-1)).series[0].lineStyle.color).toBe(CORAL);
+  });
+
   it('joins the group it is given', async () => {
     await render({ axis: axis([0, 1]), series: series([120, 140]), group: 'activity-1' });
     expect(fake.groups).toEqual(['activity-1']);
@@ -246,7 +251,7 @@ describe('selectionOnAxis', () => {
 });
 
 describe('lineOption colours', () => {
-  it('draws its lines 2 px on light grid lines, the selection in coral', () => {
+  it('draws its lines 2 px on light grid lines, the selection in navy', () => {
     const o = lineOption(KM, HR, {
       colour: NAVY,
       selection: [1, 2],
@@ -263,6 +268,6 @@ describe('lineOption colours', () => {
     expect(o.yAxis.splitLine.lineStyle.color).toBe(GRID);
     expect(o.legend.textStyle.color).toBe(NAVY);
     expect(o.series.map((s) => s.lineStyle.width)).toEqual([2, 2]);
-    expect(o.series[0].markArea?.itemStyle.color).toBe(withAlpha(CORAL, 0.1));
+    expect(o.series[0].markArea?.itemStyle.color).toBe(withAlpha(NAVY, 0.08));
   });
 });

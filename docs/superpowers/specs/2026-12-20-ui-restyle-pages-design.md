@@ -106,6 +106,9 @@ Names and file split are the builder's call; the look is decided. Each piece liv
     power zone bars and the best power by duration keep Garmin's colours
     (`HR_ZONE_COLOURS`, `POWER_ZONE_COLOURS`), because the hue itself tells the effort
     apart. The navy ramp below stays only on the landing's activity preview.
+  - **Revised 2026-12-20 (Paolo)**: on the activity detail the elevation profile and the
+    track charts (heart rate, speed, power, cadence) are coral, and the selected stretch is
+    navy, as on the map. The compare page keeps the first activity navy and the second coral.
   - **zone ramp**: navy at rising opacity on white, Z1 lightest, last zone full navy —
     five steps for heart rate, seven for power — replacing `HR_ZONE_COLOURS` and
     `POWER_ZONE_COLOURS` everywhere (zone bars, power curve, the landing's activity

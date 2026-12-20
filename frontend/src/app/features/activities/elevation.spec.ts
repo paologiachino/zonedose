@@ -186,7 +186,7 @@ describe('elevationOption', () => {
 });
 
 describe('elevationOption colours', () => {
-  it('draws the profile in navy on light grid lines, the chosen stretch in coral', () => {
+  it('draws the profile in coral on light grid lines, the chosen stretch in navy', () => {
     const p = elevationProfile(track({ points: 20, altitude: (i) => i }))!;
     const o = elevationOption(p) as unknown as {
       xAxis: { axisLabel: { color: string } };
@@ -197,11 +197,11 @@ describe('elevationOption colours', () => {
     expect(o.xAxis.axisLabel.color).toBe(MUTED);
     expect(o.yAxis.axisLabel.color).toBe(MUTED);
     expect(o.yAxis.splitLine.lineStyle.color).toBe(GRID);
-    expect(o.series[0].lineStyle).toEqual({ color: NAVY, width: 2 });
-    expect(o.series[0].areaStyle.color).toBe(withAlpha(NAVY, 0.08));
+    expect(o.series[0].lineStyle).toEqual({ color: CORAL, width: 2 });
+    expect(o.series[0].areaStyle.color).toBe(withAlpha(CORAL, 0.1));
     expect(o.brush.brushStyle).toEqual({
-      color: withAlpha(CORAL, 0.1),
-      borderColor: CORAL,
+      color: withAlpha(NAVY, 0.08),
+      borderColor: NAVY,
       borderWidth: 1,
     });
   });
