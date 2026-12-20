@@ -60,3 +60,9 @@ export const NAME_LINK = `font-bold text-navy hover:underline wrap-break-word ${
 
 /** An error box on paper. */
 export const ALERT = 'rounded-2xl border border-danger-line bg-white px-4 py-3 text-danger';
+
+/** A success line: what just went well, in green on a white card. */
+export const NOTICE = 'rounded-2xl border border-hairline bg-white px-4 py-3 text-sm text-ok';
+
+/** Something to know, not an error: a pearl box with navy text. */
+export const WARNING = 'rounded-2xl bg-pearl px-4 py-3 text-sm text-navy';

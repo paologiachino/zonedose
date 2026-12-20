@@ -11,6 +11,8 @@ import {
 
 import { Confirm } from '../../core/confirm';
 import { SessionService } from '../../core/session/session.service';
+import { Card } from '../../shared/ui/card';
+import { ALERT, button, NOTICE } from '../../shared/ui/ui-classes';
 import { UserAvatar } from '../../shared/user-avatar';
 import { Area } from './crop';
 import { PhotoEditor } from './photo-editor';
@@ -27,80 +29,71 @@ const MAX_MEGABYTES = 20;
  */
 @Component({
   selector: 'app-profile-photo',
-  imports: [PhotoEditor, UserAvatar],
+  imports: [Card, PhotoEditor, UserAvatar],
   template: `
-    <section
-      aria-label="Foto profilo"
-      class="flex flex-col gap-4 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-navy/5"
-    >
-      @if (error(); as message) {
-        <p role="alert" class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-          {{ message }}
-        </p>
-      }
-      @if (notice(); as message) {
-        <p
-          role="status"
-          class="rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-800"
-        >
-          {{ message }}
-        </p>
-      }
+    <app-card>
+      <section aria-label="Foto profilo" class="flex flex-col gap-4">
+        @if (error(); as message) {
+          <p role="alert" [class]="ui.alert">
+            {{ message }}
+          </p>
+        }
+        @if (notice(); as message) {
+          <p role="status" [class]="ui.notice">
+            {{ message }}
+          </p>
+        }
 
-      @if (photo(); as chosen) {
-        <app-photo-editor
-          [photo]="chosen"
-          [busy]="busy()"
-          (save)="save(chosen, $event)"
-          (cancelled)="close()"
-        />
-      } @else {
-        <div class="flex flex-col items-center gap-5 text-center sm:flex-row sm:text-left">
-          <app-user-avatar class="h-24 w-24 text-4xl" />
-          <div class="flex max-w-full min-w-0 flex-col gap-3">
-            @if (user(); as u) {
-              <div class="wrap-anywhere">
-                @if (u.display_name) {
-                  <p class="font-display text-lg font-semibold text-navy">{{ u.display_name }}</p>
-                }
-                <p class="text-sm text-navy/70">{{ u.email }}</p>
-              </div>
-            }
-            <div class="flex flex-wrap justify-center gap-2 sm:justify-start">
-              <button
-                #choose
-                type="button"
-                [class]="buttonClasses"
-                [disabled]="busy()"
-                (click)="picker.click()"
-              >
-                Scegli dal PC
-              </button>
-              <button
-                type="button"
-                [class]="buttonClasses"
-                [disabled]="busy()"
-                (click)="useGoogle()"
-              >
-                Usa foto Google
-              </button>
-              @if (user()?.photo_version) {
+        @if (photo(); as chosen) {
+          <app-photo-editor
+            [photo]="chosen"
+            [busy]="busy()"
+            (save)="save(chosen, $event)"
+            (cancelled)="close()"
+          />
+        } @else {
+          <div class="flex flex-col items-center gap-5 text-center sm:flex-row sm:text-left">
+            <app-user-avatar class="h-24 w-24 text-4xl ring-4 ring-pearl" />
+            <div class="flex max-w-full min-w-0 flex-col gap-3">
+              @if (user(); as u) {
+                <div class="wrap-anywhere">
+                  @if (u.display_name) {
+                    <p class="text-lg font-bold">{{ u.display_name }}</p>
+                  }
+                  <p class="text-sm text-muted">{{ u.email }}</p>
+                </div>
+              }
+              <div class="flex flex-wrap justify-center gap-2 sm:justify-start">
+                <button
+                  #choose
+                  type="button"
+                  [class]="buttonClasses"
+                  [disabled]="busy()"
+                  (click)="picker.click()"
+                >
+                  Scegli dal PC
+                </button>
                 <button
                   type="button"
-                  class="rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral disabled:opacity-50"
+                  [class]="buttonClasses"
                   [disabled]="busy()"
-                  (click)="remove()"
+                  (click)="useGoogle()"
                 >
-                  Rimuovi
+                  Usa foto Google
                 </button>
-              }
+                @if (user()?.photo_version) {
+                  <button type="button" [class]="ui.danger" [disabled]="busy()" (click)="remove()">
+                    Rimuovi
+                  </button>
+                }
+              </div>
+              <p class="text-xs text-muted">La foto la vedi solo tu.</p>
             </div>
-            <p class="text-xs text-navy/70">La foto la vedi solo tu.</p>
           </div>
-        </div>
-      }
-      <input #picker type="file" hidden [accept]="accept" (change)="pick(picker)" />
-    </section>
+        }
+        <input #picker type="file" hidden [accept]="accept" (change)="pick(picker)" />
+      </section>
+    </app-card>
   `,
 })
 export class ProfilePhoto {
@@ -113,8 +106,8 @@ export class ProfilePhoto {
 
   protected readonly user = this.session.user;
   protected readonly accept = TYPES.join(',');
-  protected readonly buttonClasses =
-    'rounded-lg border border-navy/20 px-3 py-2 text-sm font-medium text-navy hover:bg-navy/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral disabled:opacity-50';
+  protected readonly buttonClasses = button('secondary');
+  protected readonly ui = { alert: ALERT, notice: NOTICE, danger: button('danger') };
   /** The photo being framed. */
   protected readonly photo = signal<OpenPhoto | null>(null);
   protected readonly busy = signal(false);

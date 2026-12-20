@@ -71,6 +71,44 @@ describe('GarminSharing', () => {
     expect(button('Rendi pubbliche')).toBeUndefined();
   });
 
+  it('explains the sharing in a pearl box inside a card', async () => {
+    await open(NONE);
+    const card = el().querySelector('app-card')!;
+    expect(card).not.toBeNull();
+    const heading = card.querySelector('h3')!;
+    expect(heading.textContent).toContain('Condivisione');
+    expect(heading.classList).toContain('text-lg');
+    expect(heading.classList).toContain('font-bold');
+    const explanation = [...card.querySelectorAll('p')].find((p) =>
+      p.textContent?.includes('Non vedranno mai la frequenza cardiaca'),
+    )!;
+    expect(explanation.classList).toContain('bg-pearl');
+  });
+
+  it('asks for consent with a navy checkbox and a primary save', async () => {
+    await open(NONE);
+    expect(el().querySelector('input[type="checkbox"]')?.classList).toContain('accent-navy');
+    expect(button('Salva')?.classList).toContain('bg-navy');
+    expect(el().querySelector('input[type="radio"]')).toBeNull();
+    expect(button('Ritira il consenso')).toBeUndefined();
+    expect(el().innerHTML).not.toMatch(/slate-|indigo-|red-|green-|amber-|font-display/);
+  });
+
+  it('after consent: navy radios, a secondary publish and a danger withdraw', async () => {
+    await open(GIVEN);
+    expect(radio('public').classList).toContain('accent-navy');
+    expect(radio('private').classList).toContain('accent-navy');
+    const date = [...el().querySelectorAll('p')].find((p) =>
+      p.textContent?.includes('Consenso dato'),
+    )!;
+    expect(date.classList).toContain('text-ok');
+    expect(button('Rendi pubbliche')?.classList).toContain('border-line');
+    // A long label: on a phone it wraps rather than widening the page
+    expect(button('Rendi pubbliche')?.classList).toContain('whitespace-normal!');
+    expect(button('Ritira il consenso')?.classList).toContain('text-danger');
+    expect(el().innerHTML).not.toMatch(/slate-|indigo-|red-|green-|amber-|font-display/);
+  });
+
   it('sends the consent only once ticked', async () => {
     await open(NONE);
     button('Salva')!.click();

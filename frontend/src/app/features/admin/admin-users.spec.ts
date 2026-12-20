@@ -25,6 +25,7 @@ function adminView(user: User): AdminUser {
 const ME = adminView(USERS.admin);
 const PENDING = adminView(USERS.pending);
 const ACTIVE = adminView(USERS.active);
+const DISABLED = adminView(USERS.disabled);
 
 /** Lets pending promises and the resulting change detection move on. */
 async function settle(harness: RouterTestingHarness): Promise<void> {
@@ -117,6 +118,52 @@ describe('AdminUsers', () => {
     ).toContain('In attesa');
   });
 
+  describe('look', () => {
+    const OLD = /slate-|indigo-|gray-|red-|green-|amber-|truncate/;
+
+    it('filters by status with chips', async () => {
+      const page = await open('/admin/users?status=pending', [PENDING]);
+      const links = [...page.querySelectorAll('nav[aria-label="Filtro per stato"] a')];
+      const current = links.find((a) => a.getAttribute('aria-current') === 'page')!;
+      expect(current.textContent?.trim()).toBe('In attesa');
+      expect(current.classList).toContain('bg-navy');
+      expect(current.classList).toContain('text-white');
+      for (const other of links.filter((a) => a !== current)) {
+        expect(other.classList).toContain('border-line');
+      }
+    });
+
+    it('lists the users in one card, with badges, wrapping long emails', async () => {
+      const page = await open('/admin/users', [ME, PENDING, ACTIVE, DISABLED]);
+      const list = [...page.querySelectorAll('ul')].find((u) =>
+        u.textContent?.includes(PENDING.email),
+      )!;
+      expect(list.closest('app-card')).not.toBeNull();
+      expect(list.classList).toContain('divide-hairline');
+      const email = [...list.querySelectorAll('p')].find(
+        (p) => p.textContent?.trim() === PENDING.email,
+      )!;
+      expect(email.classList).toContain('wrap-anywhere');
+      const badge = (text: string) =>
+        [...list.querySelectorAll('span')].find((s) => s.textContent?.trim() === text)!;
+      expect(badge('Attivo').classList).toContain('text-ok');
+      expect(badge('In attesa').classList).toContain('bg-coral');
+      expect(badge('In attesa').classList).toContain('text-navy');
+      expect(badge('Disattivato').classList).toContain('bg-pearl');
+      expect(badge('Amministratore').classList).toContain('bg-navy');
+      expect(badge('Amministratore').classList).toContain('text-white');
+      expect(page.querySelector('main')!.innerHTML).not.toMatch(OLD);
+    });
+
+    it('gives every action its role', async () => {
+      const page = await open('/admin/users', [PENDING, ACTIVE, DISABLED, ME]);
+      expect(button(page, PENDING.email, 'Approva').classList).toContain('bg-navy');
+      expect(button(page, DISABLED.email, 'Riattiva').classList).toContain('bg-navy');
+      expect(button(page, ACTIVE.email, 'Rendi amministratore').classList).toContain('border-line');
+      expect(button(page, ACTIVE.email, 'Disattiva').classList).toContain('text-danger');
+    });
+  });
+
   it('lists every user without a filter', async () => {
     harness = await RouterTestingHarness.create();
     void harness.navigateByUrl('/admin/users');
@@ -207,6 +254,7 @@ describe('AdminUsers', () => {
     await settle(harness);
 
     expect(questions[0]).toContain('rinunciare al ruolo');
+    expect(page.querySelector('[role=alert]')?.classList).toContain('border-danger-line');
     expect(page.querySelector('[role=alert]')?.textContent).toContain(
       'ultimo amministratore attivo',
     );
