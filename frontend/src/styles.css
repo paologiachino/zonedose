@@ -18,8 +18,8 @@
  * - 30: navy is the structure (text, hero, footer, the dashboard's recovery band, active states);
  * - 10: coral for the main action of a screen and the logo mark.
  * Coral is also the data colour inside the dashboard's navy band (sparklines, HRV, deepest sleep stage), and
- * only there; in the training charts it marks today. It never appears in zone charts or legends: zones keep
- * their own colours (activities/format.ts).
+ * only there; in the training charts it marks today. It never appears in zone charts or legends: zones are
+ * navy shades, Z1 lightest (HR_ZONE_RAMP and POWER_ZONE_RAMP in shared/charts/palette.ts).
  * Text on coral is navy, never white (white on coral is about 3.1:1, below WCAG AA).
  * Links and accent text on light backgrounds use coral-deep (5.5:1 on pearl).
  */
