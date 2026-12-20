@@ -35,6 +35,21 @@ describe('FigureTile', () => {
     expect(el.querySelector('[data-part=number]')?.classList).toContain('whitespace-nowrap');
   });
 
+  it('shrinks a long number to the tile rather than spilling out of it', async () => {
+    const el = await render({ label: 'Tempo', value: '123h 45m' });
+    expect(el.classList).toContain('@container');
+    expect(el.querySelector('[data-part=number]')?.classList).toContain(
+      'text-[length:min(1em,19cqw)]',
+    );
+  });
+
+  it('keeps a short number at full size, however narrow the tile', async () => {
+    const el = await render({ label: 'Punteggio', value: '85' });
+    expect(el.querySelector('[data-part=number]')?.classList).not.toContain(
+      'text-[length:min(1em,19cqw)]',
+    );
+  });
+
   it('lets the unit move under a wide value, rather than out of the tile', async () => {
     const el = await render({ label: 'Fascia', value: '44–60', unit: 'ms', tone: 'dark' });
     const unit = el.querySelector('[data-part=unit]')!;

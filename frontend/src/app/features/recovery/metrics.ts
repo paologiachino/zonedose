@@ -115,8 +115,8 @@ function sleepFigures(d: GarminDayDetail): Figure[] {
     figure('Durata', hoursMinutes(d.sleep_s)),
     figure('Inizio sonno', clock(d.sleep_start)),
     figure('Sveglia', clock(d.sleep_end)),
-    figure('Risvegli', num(d.awake_count)),
-    // Not every watch measures these: no row rather than a dash every night
+    // Not every watch measures these: no chip rather than a dash every night
+    ...(d.awake_count !== null ? [figure('Risvegli', num(d.awake_count))] : []),
     ...(d.nap_s ? [figure('Pisolini', hoursMinutes(d.nap_s))] : []),
     ...(d.sleep_respiration !== null
       ? [figure('Respirazione', num(d.sleep_respiration), '/min')]

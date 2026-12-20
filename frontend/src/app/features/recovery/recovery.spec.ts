@@ -371,6 +371,13 @@ describe('Recovery', () => {
       expect(next.getAttribute('aria-hidden')).toBe('true');
     });
 
+    it('shows no chips for a night without data', async () => {
+      api.day.mockResolvedValue(dayDetail(DAY));
+      const page = await open(`/recovery/sleep/${DAY}`);
+      expect(band(page).querySelectorAll('app-figure-tile')).toHaveLength(4);
+      expect(band(page).querySelector('[data-test="figure-chips"]')).toBeNull();
+    });
+
     it('shows dashes for a day without data', async () => {
       api.day.mockResolvedValue(dayDetail(DAY));
       const page = await open(`/recovery/heart-rate/${DAY}`);
