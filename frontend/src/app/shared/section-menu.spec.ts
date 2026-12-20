@@ -98,4 +98,17 @@ describe('SectionMenu', () => {
     await press('Apri tutte');
     expect(JSON.parse(localStorage.getItem('zonedose.closed-sections')!)).toEqual(['elsewhere']);
   });
+
+  it('shows the sections as white pills on paper, bleeding to the page edge', () => {
+    for (const b of el().querySelectorAll('nav li button')) {
+      for (const c of ['rounded-full', 'border-line', 'bg-white', 'font-bold']) {
+        expect(b.classList).toContain(c);
+      }
+    }
+    const bar = el().querySelector('app-section-menu > div')!;
+    for (const c of ['bg-paper', 'border-hairline', '-mx-3.5', 'px-3.5', 'sm:-mx-6', 'md:-mx-10']) {
+      expect(bar.classList).toContain(c);
+    }
+    expect(el().querySelector('app-section-menu')?.innerHTML).not.toMatch(/slate-/);
+  });
 });

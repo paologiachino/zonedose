@@ -1,7 +1,7 @@
 /** Formatting and simple measures for activities and tracks, kept pure for the tests. */
 
 import type { ChartOption } from '../../shared/charts/chart-renderer';
-import { HR_ZONE_RAMP, NAVY, POWER_ZONE_RAMP } from '../../shared/charts/palette';
+import { HR_ZONE_RAMP, MUTED, NAVY, POWER_ZONE_RAMP } from '../../shared/charts/palette';
 import type { GarminTrack, Sport } from '../garmin/garmin.service';
 
 /** 10512 m -> "10,51 km"; short distances in metres. */
@@ -158,18 +158,6 @@ export const SPORT_LABELS: Record<Sport, string> = {
   other: 'Altro',
 };
 
-/** Badge colours of each sport (Tailwind classes, spelled out so the build keeps them). */
-export const SPORT_BADGES: Record<Sport, string> = {
-  running: 'bg-orange-100 text-orange-800',
-  cycling: 'bg-sky-100 text-sky-800',
-  swimming: 'bg-cyan-100 text-cyan-800',
-  walking: 'bg-lime-100 text-lime-800',
-  fitness: 'bg-violet-100 text-violet-800',
-  water: 'bg-teal-100 text-teal-800',
-  winter: 'bg-slate-200 text-slate-800',
-  other: 'bg-slate-100 text-slate-700',
-};
-
 /** Sports where pace (min/km) says more than speed (km/h). */
 export function usesPace(sport: Sport | undefined): boolean {
   return sport === 'running' || sport === 'walking';
@@ -214,21 +202,9 @@ const EFFECT_LABELS: Record<string, string> = {
   NO_BENEFIT: 'Nessun beneficio',
 };
 
-/** Colours of the main benefit, keyed by Garmin's label: light pills take dark text. */
-const EFFECT_COLOURS: Record<string, { background: string; text: string }> = {
-  RECOVERY: { background: '#C0C0C0', text: NAVY },
-  BASE: { background: '#66B2FF', text: NAVY },
-  TEMPO: { background: '#E0A030', text: NAVY },
-  LACTATE_THRESHOLD: { background: '#FF9933', text: NAVY },
-  VO2MAX: { background: '#CC0000', text: '#ffffff' },
-  ANAEROBIC_CAPACITY: { background: '#B266FF', text: NAVY },
-  SPEED: { background: '#B266FF', text: NAVY },
-};
-const NEUTRAL_EFFECT = { background: '#475569', text: '#ffffff' };
-
-/** The pill colours of a benefit; neutral for no benefit and labels Garmin may add. */
-export function effectColours(label: string | null): { background: string; text: string } {
-  return (label && EFFECT_COLOURS[label]) || NEUTRAL_EFFECT;
+/** Whether a label names a real benefit we know: not "no benefit", nor one Garmin added later. */
+export function isKnownBenefit(label: string | null): boolean {
+  return label !== null && label !== 'NO_BENEFIT' && label in EFFECT_LABELS;
 }
 
 export function trainingEffectLabel(label: string | null): string {
@@ -287,18 +263,21 @@ export function zoneBarsOption(zones: readonly Zone[], colours: readonly string[
       data: zones.map((z) => `Z${z.zone}`),
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: '#475569' },
+      axisLabel: { color: MUTED },
     },
     series: [
       {
         type: 'bar',
         barWidth: '60%',
-        // The track behind each bar, as the page showed before
-        showBackground: true,
-        backgroundStyle: { color: '#f1f5f9', borderRadius: 4 },
+        // No grey track: a thin navy outline keeps the lightest zones visible on white
         data: zones.map((z, i) => ({
           value: z.percent,
-          itemStyle: { color: colours[i % colours.length], borderRadius: 4 },
+          itemStyle: {
+            color: colours[i % colours.length],
+            borderColor: NAVY,
+            borderWidth: 1,
+            borderRadius: 4,
+          },
           label: {
             show: true,
             position: 'right',

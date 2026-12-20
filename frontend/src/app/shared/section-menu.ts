@@ -13,14 +13,16 @@ import { PageSections, SectionEntry } from './page-sections';
   host: { class: 'sticky top-0 z-20 empty:hidden' },
   template: `
     @if (sections.list().length > 1) {
-      <div class="-mx-6 flex items-center gap-3 border-b border-slate-200 bg-pearl px-6 py-2">
+      <div
+        class="-mx-3.5 flex items-center gap-3 border-b border-hairline bg-paper px-3.5 py-2 sm:-mx-6 sm:px-6 md:-mx-10 md:px-10"
+      >
         <nav aria-label="Sezioni della pagina" class="min-w-0 flex-1 overflow-x-auto">
           <ul class="flex gap-2 p-0.5">
             @for (s of sections.list(); track s.key) {
               <li class="shrink-0">
                 <button
                   type="button"
-                  class="rounded-full border border-slate-300 bg-white px-3 py-1 text-sm whitespace-nowrap hover:bg-slate-50"
+                  class="rounded-full border border-line bg-white px-3.5 py-1.5 text-sm font-bold whitespace-nowrap text-navy hover:bg-pearl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
                   (click)="go(s)"
                 >
                   {{ s.heading }}
@@ -31,7 +33,7 @@ import { PageSections, SectionEntry } from './page-sections';
         </nav>
         <button
           type="button"
-          class="flex shrink-0 items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-50"
+          class="flex shrink-0 items-center gap-2 rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-bold text-navy hover:bg-pearl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
           [title]="sections.allClosed() ? 'Apri tutte' : 'Chiudi tutte'"
           (click)="sections.setAll(sections.allClosed())"
         >

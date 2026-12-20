@@ -1,9 +1,12 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 
-import { PageHeader } from '../../shared/page-header';
 import { PageSection } from '../../shared/page-section';
 import { SectionMenu } from '../../shared/section-menu';
+import { FigureList } from '../../shared/ui/figure-list';
+import { FigureTile } from '../../shared/ui/figure-tile';
+import { PageBand } from '../../shared/ui/page-band';
+import { ALERT, badge } from '../../shared/ui/ui-classes';
 import {
   describeGarminError,
   GarminActivityDetail,
@@ -20,7 +23,6 @@ import {
   formatSpeed,
   HR_ZONE_COLOURS,
   POWER_ZONE_COLOURS,
-  SPORT_BADGES,
   SPORT_LABELS,
   trackCharts,
   trainingEffectLabel,
@@ -37,16 +39,11 @@ import { ElevationProfileView } from './elevation-profile';
 import { TrackRange } from './elevation';
 import { TrackCharts } from './track-charts';
 import { TrackMap } from './track-map';
-import { TrainingEffectCard } from './training-effect-card';
+import { TrainingEffectPanel } from './training-effect-card';
 import { VisibilitySwitch } from './visibility-switch';
 import { ZoneBars } from './zone-bars';
 import { ZoneFigure, zoneFigures, zoneStarts } from './zone-figures';
-
-/** A figure of the page: a label and its value, already formatted. */
-interface Figure {
-  label: string;
-  value: string;
-}
+import { bandFigures, bandProfilePath, Figure, splitUnit } from './detail-figures';
 
 /** Only the figures the watch recorded: a dash in every box says nothing. */
 function present(figures: Figure[]): Figure[] {
@@ -64,14 +61,16 @@ function present(figures: Figure[]): Figure[] {
     ComparePicker,
     DatePipe,
     ElevationProfileView,
-    PageHeader,
+    FigureList,
+    FigureTile,
+    PageBand,
     PageSection,
     PowerCurve,
     SectionMenu,
     SegmentForm,
     TrackCharts,
     TrackMap,
-    TrainingEffectCard,
+    TrainingEffectPanel,
     VisibilitySwitch,
     ZoneBars,
   ],
@@ -101,7 +100,9 @@ export class ActivityDetail {
 
   protected readonly typeLabel = activityTypeLabel;
   protected readonly sportLabels = SPORT_LABELS;
-  protected readonly sportBadges = SPORT_BADGES;
+  protected readonly badge = badge('dark');
+  protected readonly alert = ALERT;
+  protected readonly sectionHeading = 'text-[22px] font-bold';
 
   /** The page title: the activity's name or type, a placeholder while there is nothing to name. */
   protected readonly heading = computed(() => {
@@ -144,6 +145,18 @@ export class ActivityDetail {
       { label: 'Dislivello negativo', value: formatNumber(d.elevation.loss_m, 'm') },
       { label: 'Calorie', value: formatNumber(a.calories, 'kcal') },
     ]);
+  });
+
+  /** Four figures in the band, the others in "Altri dati". */
+  protected readonly band = computed(() => {
+    const { tiles, rest } = bandFigures(this.main());
+    return { tiles: tiles.map((t) => ({ label: t.label, ...splitUnit(t.value) })), rest };
+  });
+
+  /** The decorative elevation line along the bottom of the band. */
+  protected readonly profilePath = computed(() => {
+    const altitude = this.track()?.altitude_m;
+    return altitude ? bandProfilePath(altitude, 1000, 60) : null;
   });
 
   protected readonly training = computed(() => {

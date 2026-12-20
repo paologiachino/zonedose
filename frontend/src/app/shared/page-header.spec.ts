@@ -47,4 +47,9 @@ describe('PageHeader', () => {
     expect(el.querySelector('nav')?.classList).toContain('text-muted-on-navy');
     expect(el.querySelector('[aria-current=page]')?.classList).toContain('text-white');
   });
+
+  it('lines the title and the actions up at the bottom by default', async () => {
+    const el = await render();
+    expect(el.querySelector('app-page-header > div')?.classList).toContain('items-end');
+  });
 });

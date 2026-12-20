@@ -3,7 +3,15 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TrackRange } from './elevation';
-import { nearestOnTrack, TrackMap, TrackMapHandle, TrackMapRenderer, trackView } from './track-map';
+import { CORAL, NAVY, WHITE } from '../../shared/charts/palette';
+import {
+  nearestOnTrack,
+  TRACK_COLOURS,
+  TrackMap,
+  TrackMapHandle,
+  TrackMapRenderer,
+  trackView,
+} from './track-map';
 
 const COORDINATES: [number, number][] = [
   [7.68, 45.07],
@@ -54,6 +62,18 @@ describe('TrackMap', () => {
   /** The 3D toggle, if shown. */
   const toggle = (fixture: { nativeElement: HTMLElement }) =>
     fixture.nativeElement.querySelector<HTMLButtonElement>('button[aria-label="Vista 3D"]');
+
+  it('frames the map with a hairline border and muted messages', async () => {
+    const fixture = await create();
+    renderer.resolve(null);
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    const frame = el.firstElementChild;
+    expect(frame?.classList).toContain('rounded-2xl');
+    expect(frame?.classList).toContain('border-hairline');
+    expect(el.querySelector('p')?.classList).toContain('text-muted');
+    expect(el.innerHTML).not.toMatch(/slate-|indigo-|gray-/);
+  });
 
   it('shows the toggle only once the map is ready', async () => {
     const fixture = await create();
@@ -285,5 +305,16 @@ describe('TrackMap stretch and position', () => {
     host.shown.set(false);
     await fixture.whenStable();
     expect(map.removed).toBe(true);
+  });
+});
+
+describe('TRACK_COLOURS', () => {
+  it('draws the route coral, the chosen stretch navy, the start white with a navy ring', () => {
+    expect(TRACK_COLOURS).toEqual({
+      route: CORAL,
+      stretch: NAVY,
+      start: { fill: WHITE, ring: NAVY },
+      finish: { fill: NAVY, ring: WHITE },
+    });
   });
 });

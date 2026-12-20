@@ -1,7 +1,7 @@
 import { Component, computed, input, output } from '@angular/core';
 
 import { Chart } from '../../shared/charts/chart';
-import { SERIES } from '../../shared/charts/palette';
+import { CORAL, GRID, MUTED, NAVY, SERIES, withAlpha } from '../../shared/charts/palette';
 
 import type { ChartOption } from '../../shared/charts/chart-renderer';
 import { indexFromAxis, TrackRange } from './elevation';
@@ -16,15 +16,19 @@ const SECOND_COLOUR = SERIES.second;
  * joins the page's group, so its pointer moves with the elevation profile's
  * and the other charts', and it shades the stretch selected on the profile.
  */
+/** The frame of every chart on the activity pages: a white raised card. */
+export const CHART_FRAME =
+  'block rounded-2xl border border-hairline bg-white p-4 shadow-raised sm:p-5';
+
 @Component({
   selector: 'app-line-chart',
   imports: [Chart],
   template: `
-    <figure class="rounded-md border border-slate-200 bg-white p-3">
+    <figure class="rounded-2xl border border-hairline bg-white p-4 shadow-raised sm:p-5">
       <figcaption class="mb-1 flex items-baseline justify-between text-sm">
-        <span class="font-medium">{{ series().label }}</span>
+        <span class="font-bold">{{ series().label }}</span>
         @if (range(); as r) {
-          <span class="text-slate-500">{{ r.low }} – {{ r.high }}</span>
+          <span class="text-muted">{{ r.low }} – {{ r.high }}</span>
         }
       </figcaption>
       <app-chart
@@ -129,7 +133,7 @@ export interface LineOptions {
 }
 
 /** The selected stretch, shaded as on the elevation profile. */
-const SELECTION_FILL = 'rgba(249, 115, 22, 0.15)';
+const SELECTION_FILL = withAlpha(CORAL, 0.1);
 
 /** What ECharts gives the tooltip formatter, with trigger 'axis': the pointer's x is what is used. */
 interface TooltipPoint {
@@ -173,21 +177,21 @@ export function lineOption(axis: Axis, series: Series, options: LineOptions): Ch
     animation: false,
     grid: { left: 56, right: 16, top: second ? 28 : 12, bottom: 28 },
     ...(second
-      ? { legend: { data: lines.map((l) => l.label), top: 0, textStyle: { color: '#475569' } } }
+      ? { legend: { data: lines.map((l) => l.label), top: 0, textStyle: { color: NAVY } } }
       : {}),
     xAxis: {
       type: 'value',
       min: xRange.min,
       max: xRange.max,
-      axisLabel: { formatter: (v: number) => axis.format(v), color: '#64748b' },
+      axisLabel: { formatter: (v: number) => axis.format(v), color: MUTED },
       splitLine: { show: false },
     },
     yAxis: {
       type: 'value',
       scale: true,
       inverse: series.inverted || undefined,
-      axisLabel: { formatter: (v: number) => series.format(v), color: '#64748b' },
-      splitLine: { lineStyle: { color: '#f1f5f9' } },
+      axisLabel: { formatter: (v: number) => series.format(v), color: MUTED },
+      splitLine: { lineStyle: { color: GRID } },
     },
     tooltip: {
       trigger: 'axis',
@@ -214,7 +218,7 @@ export function lineOption(axis: Axis, series: Series, options: LineOptions): Ch
       name: l.label,
       showSymbol: false,
       connectNulls: false,
-      lineStyle: { color: l.colour, width: 1.5 },
+      lineStyle: { color: l.colour, width: 2 },
       itemStyle: { color: l.colour },
       data: l.axis.values.map((x, k) => [x, l.series.values[k] ?? null]),
       ...(i === 0 && selection

@@ -15,7 +15,13 @@ import { PageHeader } from '../page-header';
       'flex flex-col gap-7 rounded-band-sm bg-navy px-5 py-7 text-white shadow-band md:rounded-band md:px-9 md:pt-8 md:pb-9',
   },
   template: `
-    <app-page-header tone="dark" [trail]="trail()" [heading]="heading()" [subtitle]="subtitle()">
+    <app-page-header
+      tone="dark"
+      align="start"
+      [trail]="trail()"
+      [heading]="heading()"
+      [subtitle]="subtitle()"
+    >
       <ng-content select="[bandActions]" />
     </app-page-header>
     <ng-content />

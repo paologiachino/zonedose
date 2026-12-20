@@ -11,13 +11,13 @@ import type { ZoneFigure } from './zone-figures';
   // In a grid: may get narrower than its chart, when a phone is turned
   host: { class: 'min-w-0' },
   template: `
-    <div class="rounded-md border border-slate-200 bg-white p-3">
-      <h3 class="mb-2 text-sm font-medium">{{ title() }}</h3>
+    <div class="rounded-2xl border border-hairline bg-white p-4 shadow-raised sm:p-5">
+      <h3 class="mb-2 text-[15px] font-bold">{{ title() }}</h3>
       @if (figures().length > 0) {
         <ul class="mb-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
           @for (f of figures(); track f.label) {
             <li class="flex items-center gap-1.5">
-              <span class="text-slate-500">{{ f.label }}</span>&ngsp;
+              <span class="text-muted">{{ f.label }}</span>&ngsp;
               <span class="font-medium tabular-nums">{{ f.text }}</span>&ngsp;
               @if (f.zone; as zone) {
                 <span

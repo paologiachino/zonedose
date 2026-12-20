@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 
 import { Chart } from '../../shared/charts/chart';
+import { button, chip } from '../../shared/ui/ui-classes';
 import { GarminTrack } from '../garmin/garmin.service';
 import {
   Band,
@@ -78,22 +79,22 @@ interface AxisPointer {
   imports: [Chart],
   template: `
     @if (profile(); as p) {
-      <figure class="rounded-md border border-slate-200 bg-white p-3">
+      <figure class="rounded-2xl border border-hairline bg-white p-4 shadow-raised sm:p-5">
         <figcaption class="mb-1 flex items-baseline justify-between gap-2 text-sm">
-          <span class="font-medium">Profilo altimetrico</span>
+          <span class="font-bold">Profilo altimetrico</span>
           @if (!selectable()) {
             <!-- Only to look at: nothing to explain or turn on -->
           } @else if (coarse) {
             <button
               type="button"
-              class="rounded border border-slate-300 px-2 py-0.5 text-xs"
+              [class]="chipClass(selecting())"
               [attr.aria-pressed]="selecting()"
               (click)="toggleSelecting()"
             >
               Seleziona tratto
             </button>
           } @else {
-            <span class="text-xs text-slate-500">Trascina sul grafico per scegliere un tratto</span>
+            <span class="text-xs text-muted">Trascina sul grafico per scegliere un tratto</span>
           }
         </figcaption>
         <div #area data-chart-area class="relative">
@@ -138,15 +139,11 @@ interface AxisPointer {
         </div>
         @if (stats(); as s) {
           <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-            <span><span class="text-slate-500">Distanza</span> {{ distance(s.distance_m) }}</span>
-            <span><span class="text-slate-500">Tempo</span> {{ duration(s.seconds) }}</span>
-            <span><span class="text-slate-500">D+</span> {{ number(s.gain_m, 'm') }}</span>
-            <span><span class="text-slate-500">D−</span> {{ number(s.loss_m, 'm') }}</span>
-            <button
-              type="button"
-              class="ml-auto rounded border border-slate-300 px-2 py-0.5 text-xs"
-              (click)="clear()"
-            >
+            <span><span class="text-muted">Distanza</span> {{ distance(s.distance_m) }}</span>
+            <span><span class="text-muted">Tempo</span> {{ duration(s.seconds) }}</span>
+            <span><span class="text-muted">D+</span> {{ number(s.gain_m, 'm') }}</span>
+            <span><span class="text-muted">D−</span> {{ number(s.loss_m, 'm') }}</span>
+            <button type="button" class="ml-auto" [class]="secondaryButton" (click)="clear()">
               {{ selected() === undefined ? 'Cancella selezione' : 'Ripristina' }}
             </button>
           </div>
@@ -156,6 +153,9 @@ interface AxisPointer {
   `,
 })
 export class ElevationProfileView {
+  protected readonly chipClass = chip;
+  protected readonly secondaryButton = button('secondary');
+
   readonly track = input.required<GarminTrack>();
   /** Charts of the same group move their pointers together. */
   readonly group = input<string | null>(null);

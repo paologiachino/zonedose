@@ -9,7 +9,11 @@ import { Component, computed, input } from '@angular/core';
   selector: 'app-page-header',
   host: { class: 'block' },
   template: `
-    <div class="flex flex-wrap items-end justify-between gap-4">
+    <div
+      class="flex flex-wrap justify-between gap-4"
+      [class.items-end]="align() === 'end'"
+      [class.items-start]="align() === 'start'"
+    >
       <!-- A long name without spaces wraps instead of widening the page -->
       <div class="max-w-full min-w-0 wrap-anywhere">
         <nav aria-label="Percorso" class="text-sm" [class]="tones().soft">
@@ -24,7 +28,10 @@ import { Component, computed, input } from '@angular/core';
             }
           }
         </nav>
-        <h1 class="mt-1 font-display text-3xl font-semibold" [class]="tones().strong">
+        <h1
+          class="mt-1 font-display text-3xl font-semibold wrap-break-word"
+          [class]="tones().strong"
+        >
           {{ heading() }}
         </h1>
         @if (subtitle(); as text) {
@@ -40,6 +47,11 @@ export class PageHeader {
   readonly heading = input.required<string>();
   readonly subtitle = input<string>();
   readonly tone = input<'light' | 'dark'>('light');
+  /**
+   * How the title and the actions line up: at the bottom, or at the top when an
+   * action can grow taller than the title (the band's compare panel opens there).
+   */
+  readonly align = input<'end' | 'start'>('end');
 
   protected readonly tones = computed(() =>
     this.tone() === 'dark'

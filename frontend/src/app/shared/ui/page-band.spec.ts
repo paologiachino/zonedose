@@ -51,4 +51,11 @@ describe('PageBand', () => {
     const body = el.querySelector('.body') as HTMLElement;
     expect(header.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
+
+  it('keeps the title at the top when an action grows taller, like an open panel', async () => {
+    const el = await render();
+    const row = el.querySelector('app-page-header > div')!;
+    expect(row.classList).toContain('items-start');
+    expect(row.classList).not.toContain('items-end');
+  });
 });

@@ -9,7 +9,6 @@ import {
   formatPaceFromSpeed,
   formatSpan,
   formatSpeed,
-  effectColours,
   HR_ZONE_COLOURS,
   POWER_ZONE_COLOURS,
   sampleIndexes,
@@ -21,7 +20,7 @@ import {
   zonesLabel,
 } from './format';
 import { elevationProfile } from './elevation';
-import { HR_ZONE_RAMP, NAVY, POWER_ZONE_RAMP } from '../../shared/charts/palette';
+import { HR_ZONE_RAMP, MUTED, NAVY, POWER_ZONE_RAMP } from '../../shared/charts/palette';
 
 /** A synthetic track of four points, one every 10 s, about 33 m apart. */
 const TRACK: GarminTrack = {
@@ -238,19 +237,16 @@ describe('trackCharts indexes', () => {
   });
 });
 
-describe('effectColours', () => {
-  it('colours each benefit, with readable text', () => {
-    expect(effectColours('TEMPO')).toEqual({ background: '#E0A030', text: '#151b2c' });
-    expect(effectColours('BASE')).toEqual({ background: '#66B2FF', text: '#151b2c' });
-    expect(effectColours('VO2MAX')).toEqual({ background: '#CC0000', text: '#ffffff' });
-    // White on this violet is about 3:1: too faint, so navy text
-    expect(effectColours('SPEED')).toEqual({ background: '#B266FF', text: '#151b2c' });
-    expect(effectColours('ANAEROBIC_CAPACITY').background).toBe('#B266FF');
-  });
-
-  it('falls back to a neutral colour for no benefit and unknown labels', () => {
-    expect(effectColours('NO_BENEFIT')).toEqual({ background: '#475569', text: '#ffffff' });
-    expect(effectColours('SOMETHING_NEW')).toEqual({ background: '#475569', text: '#ffffff' });
-    expect(effectColours(null)).toEqual({ background: '#475569', text: '#ffffff' });
+describe('zoneBarsOption colours', () => {
+  it('labels its axis in muted and outlines every bar in navy, with no grey track', () => {
+    const o = zoneBarsOption(zones([60, 30])!, HR_ZONE_RAMP) as unknown as {
+      yAxis: { axisLabel: { color: string } };
+      series: { showBackground?: boolean; data: { itemStyle: object }[] }[];
+    };
+    expect(o.yAxis.axisLabel.color).toBe(MUTED);
+    expect(o.series[0].showBackground).toBeFalsy();
+    for (const bar of o.series[0].data) {
+      expect(bar.itemStyle).toMatchObject({ borderColor: NAVY, borderWidth: 1 });
+    }
   });
 });

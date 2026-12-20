@@ -1,139 +1,99 @@
-<main class="mx-auto flex max-w-5xl flex-col gap-4 p-6">
+<main class="mx-auto flex max-w-5xl flex-col gap-4 px-3.5 py-6 sm:px-6 md:px-10">
   <app-page-header [trail]="['Allenamento', 'Attività']" heading="Attività">
-    <a routerLink="/profile" class="text-sm text-indigo-700 hover:underline">Collegamento Garmin</a>
+    <a routerLink="/profile" class="text-sm" [class]="ui.link">Collegamento Garmin →</a>
   </app-page-header>
 
   @if (sports().length > 0) {
-    <section
-      aria-label="Filtri"
-      class="flex flex-col gap-3 rounded-md border border-slate-200 bg-white p-4"
-    >
-      <div class="flex flex-wrap gap-2" role="group" aria-label="Sport">
-        <button
-          type="button"
-          class="rounded-full border px-3 py-1 text-sm"
-          [class.border-indigo-600]="!query().sport"
-          [class.bg-indigo-50]="!query().sport"
-          [class.border-slate-300]="query().sport"
-          [attr.aria-pressed]="!query().sport"
-          (click)="chooseSport('')"
-        >
-          Tutti <span class="text-slate-500">{{ total() }}</span>
-        </button>
-        @for (s of sports(); track s.sport) {
-          <button
-            type="button"
-            class="rounded-full border px-3 py-1 text-sm"
-            [class.border-indigo-600]="query().sport === s.sport"
-            [class.bg-indigo-50]="query().sport === s.sport"
-            [class.border-slate-300]="query().sport !== s.sport"
-            [attr.aria-pressed]="query().sport === s.sport"
-            (click)="chooseSport(s.sport)"
-          >
-            {{ sportLabels[s.sport] }} <span class="text-slate-500">{{ s.count }}</span>
-          </button>
-        }
-      </div>
+    <app-card>
+      <section aria-label="Filtri" class="flex flex-col gap-4">
+        <app-chip-group
+          label="Sport"
+          [options]="sportOptions()"
+          [selected]="query().sport"
+          (selectedChange)="chooseSportValue($event)"
+        />
 
-      @if (types(); as list) {
-        <div
-          class="flex flex-wrap gap-2 border-l-2 border-indigo-200 pl-3"
-          role="group"
-          aria-label="Tipo"
-        >
-          @for (t of list; track t.type) {
-            <button
-              type="button"
-              class="rounded-full border px-3 py-1 text-sm"
-              [class]="
-                query().type === t.type ? 'border-indigo-600 bg-indigo-50' : 'border-slate-300'
-              "
-              [attr.aria-pressed]="query().type === t.type"
-              (click)="change({ type: t.type })"
+        @if (typeOptions(); as options) {
+          <div class="border-l-2 border-line pl-3">
+            <app-chip-group
+              label="Tipo"
+              [options]="options"
+              [selected]="query().type"
+              (selectedChange)="change({ type: $any($event) })"
+            />
+          </div>
+        }
+
+        <div class="flex flex-wrap items-end gap-3">
+          <label class="grow" [class]="ui.fieldLabel">
+            <span>Cerca nel titolo</span>
+            <input
+              id="activity-search"
+              type="search"
+              [class]="ui.input"
+              placeholder="Es. lungo, ripetute, Superga"
+              maxlength="100"
+              [value]="query().q"
+              (input)="search($any($event.target).value)"
+            />
+          </label>
+          <label [class]="ui.fieldLabel">
+            <span>Periodo</span>
+            <select
+              id="activity-period"
+              [class]="ui.input"
+              (change)="change({ period: $any($event.target).value })"
             >
-              {{ t.type ? typeLabel(t.type) : 'Tutti i tipi' }}
-              <span class="text-slate-500">{{ t.count }}</span>
+              @for (p of periods; track p.key) {
+                <option [value]="p.key" [selected]="query().period === p.key">{{ p.label }}</option>
+              }
+            </select>
+          </label>
+          @if (query().period === 'custom') {
+            <label [class]="ui.fieldLabel">
+              <span>Dal</span>
+              <input
+                id="activity-from"
+                type="date"
+                [class]="ui.input"
+                [value]="query().from"
+                [max]="query().to || null"
+                (change)="change({ from: $any($event.target).value })"
+              />
+            </label>
+            <label [class]="ui.fieldLabel">
+              <span>Al</span>
+              <input
+                id="activity-to"
+                type="date"
+                [class]="ui.input"
+                [value]="query().to"
+                [min]="query().from || null"
+                (change)="change({ to: $any($event.target).value })"
+              />
+            </label>
+          }
+          @if (filtered()) {
+            <button type="button" class="py-2.5 text-sm" [class]="ui.link" (click)="clear()">
+              Azzera filtri
             </button>
           }
         </div>
-      }
-
-      <div class="flex flex-wrap items-end gap-3">
-        <label class="flex grow flex-col gap-1 text-sm">
-          <span class="text-slate-600">Cerca nel titolo</span>
-          <input
-            id="activity-search"
-            type="search"
-            class="rounded-md border border-slate-300 px-2 py-1.5"
-            placeholder="Es. lungo, ripetute, Superga"
-            maxlength="100"
-            [value]="query().q"
-            (input)="search($any($event.target).value)"
-          />
-        </label>
-        <label class="flex flex-col gap-1 text-sm">
-          <span class="text-slate-600">Periodo</span>
-          <select
-            id="activity-period"
-            class="rounded-md border border-slate-300 px-2 py-1.5"
-            (change)="change({ period: $any($event.target).value })"
-          >
-            @for (p of periods; track p.key) {
-              <option [value]="p.key" [selected]="query().period === p.key">{{ p.label }}</option>
-            }
-          </select>
-        </label>
-        @if (query().period === 'custom') {
-          <label class="flex flex-col gap-1 text-sm">
-            <span class="text-slate-600">Dal</span>
-            <input
-              id="activity-from"
-              type="date"
-              class="rounded-md border border-slate-300 px-2 py-1.5"
-              [value]="query().from"
-              [max]="query().to || null"
-              (change)="change({ from: $any($event.target).value })"
-            />
-          </label>
-          <label class="flex flex-col gap-1 text-sm">
-            <span class="text-slate-600">Al</span>
-            <input
-              id="activity-to"
-              type="date"
-              class="rounded-md border border-slate-300 px-2 py-1.5"
-              [value]="query().to"
-              [min]="query().from || null"
-              (change)="change({ to: $any($event.target).value })"
-            />
-          </label>
-        }
-        @if (filtered()) {
-          <button
-            type="button"
-            class="py-1.5 text-sm text-indigo-700 hover:underline"
-            (click)="clear()"
-          >
-            Azzera filtri
-          </button>
-        }
-      </div>
-    </section>
+      </section>
+    </app-card>
   }
 
   @if (error(); as message) {
-    <p role="alert" class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+    <p role="alert" [class]="ui.alert">
       {{ message }}
     </p>
   }
 
   @if (compareId() !== null) {
-    <section
-      aria-label="Confronto"
-      class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm"
-    >
+    <section aria-label="Confronto" [class]="compareBar">
       <p>
         @if (pinned(); as p) {
-          Confronta con: <span class="font-medium">{{ p.name || typeLabel(p.type) }}</span> ({{
+          Confronta con: <span class="font-bold">{{ p.name || typeLabel(p.type) }}</span> ({{
             p.start_time | date: 'd MMM y'
           }}). Spunta l'attività da confrontare.
         } @else if (pinnedProblem() === 'loading') {
@@ -144,22 +104,18 @@
           {{ pinnedProblem() }}
         }
       </p>
-      <button type="button" class="text-indigo-700 hover:underline" (click)="leaveCompare()">
-        Annulla
-      </button>
+      <button type="button" [class]="ui.onNavy" (click)="leaveCompare()">Annulla</button>
     </section>
   } @else if (picked().length > 0) {
-    <section
-      aria-label="Selezione"
-      class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm"
-    >
-      <p>
+    <section aria-label="Selezione" [class]="compareBar">
+      <p class="flex flex-wrap items-center gap-x-1.5 gap-y-2">
         @for (p of picked(); track p.id; let last = $last) {
-          <span class="font-medium">{{ p.name || typeLabel(p.type) }}</span>
-          ({{ p.start_time | date: 'd MMM y' }})
+          <span class="min-w-0 font-bold wrap-anywhere">{{ p.name || typeLabel(p.type) }}</span>
+          <span class="text-muted-on-navy">({{ p.start_time | date: 'd MMM y' }})</span>
           <button
             type="button"
-            class="px-1 text-slate-500 hover:text-slate-800"
+            class="px-2! py-0.5!"
+            [class]="ui.onNavy"
             [attr.aria-label]="'Togli ' + (p.name || typeLabel(p.type))"
             (click)="unpick(p)"
           >
@@ -168,14 +124,14 @@
           {{ last ? '' : ' · ' }}
         }
         @if (picked().length === 1) {
-          <span class="text-slate-600"> — spunta un'altra attività da confrontare</span>
+          <span class="text-muted-on-navy"> — spunta un'altra attività da confrontare</span>
         }
       </p>
       @if (pair(); as q) {
         <a
           routerLink="/activities/compare"
           [queryParams]="q"
-          class="rounded-md bg-indigo-600 px-3 py-1.5 text-white hover:bg-indigo-700"
+          class="rounded-lg bg-coral px-4 py-2 text-sm font-bold text-navy hover:bg-coral/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >Confronta</a
         >
       }
@@ -183,31 +139,33 @@
   }
 
   @if (sharingOn() === false) {
-    <p class="rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+    <p class="rounded-2xl bg-pearl px-4 py-3 text-sm">
       Condivisione disattivata: nessuno vede le tue attività.
-      <a routerLink="/profile" class="text-indigo-700 hover:underline">Attiva</a>
+      <a routerLink="/profile" [class]="ui.link">Attiva</a>
     </p>
   }
 
   @if (loading()) {
-    <p class="text-slate-500">Caricamento…</p>
+    <p class="text-muted">Caricamento…</p>
   } @else if (activities().length === 0 && filtered()) {
-    <p class="text-slate-600">Nessuna attività con questi filtri.</p>
+    <p class="text-muted">Nessuna attività con questi filtri.</p>
   } @else if (activities().length === 0) {
-    <p class="text-slate-600">
+    <p class="text-muted">
       Ancora nessuna attività.
-      <a routerLink="/profile" class="text-indigo-700 underline">Collega Garmin</a> e sincronizza:
-      le attività arrivano anche da sole, ogni ora.
+      <a routerLink="/profile" [class]="ui.link">Collega Garmin</a> e sincronizza: le attività
+      arrivano anche da sole, ogni ora.
     </p>
   } @else {
-    <ul class="divide-y divide-slate-200 rounded-md border border-slate-200 bg-white">
+    <ul
+      class="divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline bg-white shadow-raised"
+    >
       @for (a of activities(); track a.id) {
-        <li class="flex items-center">
+        <li class="flex items-center" [class.bg-chosen]="isPicked(a)">
           <span class="flex w-10 shrink-0 justify-center">
             @if (a.id !== compareId()) {
               <input
                 type="checkbox"
-                class="size-4"
+                class="size-4 accent-navy"
                 [value]="a.id"
                 [checked]="isPicked(a)"
                 [disabled]="
@@ -220,20 +178,19 @@
           </span>
           <a
             [routerLink]="['/activities', a.id]"
-            class="flex min-w-0 grow flex-col gap-1 py-4 pr-4 hover:bg-slate-50 sm:flex-row sm:items-center sm:justify-between"
+            class="flex min-w-0 grow flex-col gap-2 py-4 pr-4 hover:bg-pearl/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-navy sm:flex-row sm:items-center sm:justify-between sm:gap-6"
           >
             <div class="min-w-0">
               <p class="flex items-center gap-2">
-                <span class="rounded px-1.5 py-0.5 text-xs {{ sportBadges[a.sport] }}">{{
-                  sportLabels[a.sport]
+                <span class="min-w-0 font-bold wrap-anywhere text-navy">{{
+                  a.name || typeLabel(a.type)
                 }}</span>
-                <span class="truncate font-medium">{{ a.name || typeLabel(a.type) }}</span>
                 @if (a.visibility === 'private') {
                   <svg
                     data-lock
                     aria-hidden="true"
                     viewBox="0 0 16 16"
-                    class="size-3.5 shrink-0 fill-slate-400"
+                    class="size-3.5 shrink-0 fill-muted"
                   >
                     <path
                       d="M5 7V5a3 3 0 0 1 6 0v2h.5A1.5 1.5 0 0 1 13 8.5v5a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 13.5v-5A1.5 1.5 0 0 1 4.5 7H5Zm1.5 0h3V5a1.5 1.5 0 0 0-3 0v2Z"
@@ -242,39 +199,46 @@
                   <span data-lock class="sr-only">Privata</span>
                 }
               </p>
-              <p class="text-sm text-slate-600">
-                {{ a.start_time | date: 'EEE d MMM y, HH:mm' }} · {{ typeLabel(a.type) }}
-                @if (a.has_track) {
-                  · <span class="text-indigo-700">percorso</span>
-                }
+              <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+                <span [class]="ui.badge">{{ sportLabels[a.sport] }}</span>
+                <span
+                  >{{ a.start_time | date: 'EEE d MMM y, HH:mm' }} · {{ typeLabel(a.type) }}
+                  @if (a.has_track) {
+                    · <span class="font-bold text-coral-deep">percorso</span>
+                  }
+                </span>
               </p>
             </div>
-            <dl class="flex gap-4 text-sm text-slate-700">
-              <div>
-                <dt class="sr-only">Distanza</dt>
-                <dd>{{ distance(a.distance_m) }}</dd>
+            <dl class="flex shrink-0 flex-wrap gap-x-5 gap-y-1">
+              <div class="sm:w-24">
+                <dt [class]="figureLabel">Distanza</dt>
+                <dd class="text-[15px] font-bold tabular-nums">{{ distance(a.distance_m) }}</dd>
               </div>
-              <div>
-                <dt class="sr-only">Durata</dt>
-                <dd>{{ duration(a.duration_s) }}</dd>
+              <div class="sm:w-24">
+                <dt [class]="figureLabel">Durata</dt>
+                <dd class="text-[15px] font-bold tabular-nums">{{ duration(a.duration_s) }}</dd>
               </div>
               @if (a.distance_m && a.duration_s) {
                 @if (usesPace(a.sport)) {
-                  <div>
-                    <dt class="sr-only">Passo</dt>
-                    <dd>{{ pace(a.duration_s, a.distance_m) }}</dd>
+                  <div class="sm:w-24">
+                    <dt [class]="figureLabel">Passo</dt>
+                    <dd class="text-[15px] font-bold tabular-nums">
+                      {{ pace(a.duration_s, a.distance_m) }}
+                    </dd>
                   </div>
                 } @else if (a.sport === 'cycling') {
-                  <div>
-                    <dt class="sr-only">Velocità media</dt>
-                    <dd>{{ speed(a.distance_m / a.duration_s) }}</dd>
+                  <div class="sm:w-24">
+                    <dt [class]="figureLabel">Velocità media</dt>
+                    <dd class="text-[15px] font-bold tabular-nums">
+                      {{ speed(a.distance_m / a.duration_s) }}
+                    </dd>
                   </div>
                 }
               }
               @if (a.average_hr) {
-                <div>
-                  <dt class="sr-only">Frequenza cardiaca media</dt>
-                  <dd>{{ a.average_hr }} bpm</dd>
+                <div class="sm:w-24">
+                  <dt [class]="figureLabel">FC media</dt>
+                  <dd class="text-[15px] font-bold tabular-nums">{{ a.average_hr }} bpm</dd>
                 </div>
               }
             </dl>
@@ -285,7 +249,8 @@
     @if (hasMore()) {
       <button
         type="button"
-        class="self-center rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50"
+        class="self-center"
+        [class]="ui.secondary"
         [disabled]="loadingMore()"
         (click)="more()"
       >

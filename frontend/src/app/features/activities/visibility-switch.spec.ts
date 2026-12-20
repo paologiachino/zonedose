@@ -103,4 +103,29 @@ describe('VisibilitySwitch', () => {
     await open(GIVEN);
     expect(el().textContent).not.toContain('Diventa visibile agli altri');
   });
+
+  it('is a segmented control on navy, the chosen option coral with navy text', async () => {
+    await open(GIVEN);
+    expect(el().querySelector('[role=group]')?.classList).toContain('bg-white/8');
+    expect(button('Privata').classList).toContain('bg-coral');
+    expect(button('Privata').classList).toContain('text-navy');
+    expect(button('Pubblica').classList).toContain('text-white');
+    expect(el().innerHTML).not.toMatch(/slate-|indigo-|gray-|red-/);
+  });
+
+  it('writes its note and error for the navy band', async () => {
+    await open(NONE, { ...ACTIVITY, visibility: 'public' });
+    const note = [...el().querySelectorAll('p')].find((p) =>
+      p.textContent?.includes('Diventa visibile'),
+    )!;
+    expect(note.classList).toContain('text-muted-on-navy');
+    expect(note.querySelector('a')?.classList).toContain('text-coral');
+    button('Privata').click();
+    await settle();
+    backend
+      .expectOne({ method: 'PATCH', url: '/api/garmin/activities/5' })
+      .flush({ detail: 'Server error' }, { status: 500, statusText: 'Server Error' });
+    await settle();
+    expect(el().querySelector('[role="alert"]')?.classList).toContain('text-coral-soft');
+  });
 });
