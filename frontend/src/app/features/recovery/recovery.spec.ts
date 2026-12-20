@@ -378,4 +378,81 @@ describe('Recovery', () => {
       expect(band(page).querySelector('[data-test="status"]')).toBeNull();
     });
   });
+
+  describe('cards', () => {
+    it("draws the sleep stages in the dashboard's colours, each named", async () => {
+      const page = await open(`/recovery/sleep/${DAY}`);
+      const phases = page.querySelector('[aria-label="Fasi del sonno"]')!;
+      const bar = phases.querySelector('[aria-hidden="true"]')!;
+      expect(bar.classList).toContain('gap-0.5');
+      expect([...bar.children].map((c) => c.className)).toEqual([
+        'bg-coral',
+        'bg-coral-soft',
+        'bg-sleep-rem',
+        'bg-sleep-awake',
+      ]);
+      const items = [...phases.querySelectorAll('li')].map((li) =>
+        li.textContent!.replace(/\s+/g, ' ').trim(),
+      );
+      expect(items[0]).toContain('Profondo');
+      expect(items[0]).toContain('1h 18m');
+      expect(items[3]).toContain('Sveglio');
+    });
+
+    it('marks an excellent component in green', async () => {
+      api.day.mockResolvedValue(
+        dayDetail(DAY, {
+          ...FULL,
+          sleep_scores: [
+            {
+              key: 'deepPercentage',
+              value: 20,
+              quality: 'EXCELLENT',
+              optimal_low: 16,
+              optimal_high: 33,
+            },
+            { key: 'remPercentage', value: 27, quality: 'GOOD', optimal_low: 21, optimal_high: 31 },
+          ],
+        }),
+      );
+      const page = await open(`/recovery/sleep/${DAY}`);
+      const qualities = [...page.querySelectorAll('[aria-label="Componenti del punteggio"] li b')];
+      expect(qualities.map((q) => q.textContent?.trim())).toEqual(['Ottimo', 'Buono']);
+      expect(qualities[0].classList).toContain('text-ok');
+      expect(qualities[1].classList).not.toContain('text-ok');
+    });
+
+    it('puts the detail and the trend in shared cards', async () => {
+      const page = await open(`/recovery/sleep/${DAY}`);
+      for (const label of ['Fasi del sonno', 'Componenti del punteggio', 'Andamento']) {
+        expect(page.querySelector(`[aria-label="${label}"]`)?.closest('app-card')).not.toBeNull();
+      }
+      for (const h of page.querySelectorAll('app-card h2')) {
+        expect(h.classList).toContain('text-lg');
+        expect(h.classList).toContain('font-bold');
+      }
+      expect(page.querySelector('a[href="/"]')?.classList).toContain('text-coral-deep');
+      expect(page.innerHTML).not.toMatch(/ring-navy|bg-navy\/35|bg-navy\/70/);
+    });
+
+    it('puts the readings and what charged the Body Battery in cards', async () => {
+      const page = await open(`/recovery/hrv/${DAY}`);
+      expect(page.querySelector('app-day-curve')?.closest('app-card')).not.toBeNull();
+    });
+
+    it('explains a missing key in a pearl box', async () => {
+      api.curve.mockRejectedValue(new HttpErrorResponse({ status: 404 }));
+      const page = await open(`/recovery/hrv/${DAY}`);
+      const alert = page.querySelector('[role="alert"]')!;
+      expect(alert.classList).toContain('bg-pearl');
+      expect(alert.querySelector('a[href="/profile"]')?.classList).toContain('text-coral-deep');
+    });
+
+    it('shows the missing page in a card', async () => {
+      const page = await open('/recovery/steps/2026-12-05');
+      const card = page.querySelector('app-card')!;
+      expect(card.textContent).toContain('Pagina non trovata');
+      expect(card.querySelector('a')?.classList).toContain('text-coral-deep');
+    });
+  });
 });

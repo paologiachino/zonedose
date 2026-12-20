@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
+import { Card } from '../../shared/ui/card';
 import { FigureTile } from '../../shared/ui/figure-tile';
 import { PageBand } from '../../shared/ui/page-band';
 import { ALERT, button, LINK, segment } from '../../shared/ui/ui-classes';
@@ -41,10 +42,10 @@ const TREND_DAYS = 30;
 
 /** Phases of the sleep, deepest first, in the colours of the dashboard. */
 const PHASES = [
-  { key: 'deep_sleep_s', label: 'Profondo', classes: 'bg-navy' },
-  { key: 'light_sleep_s', label: 'Leggero', classes: 'bg-navy/35' },
-  { key: 'rem_sleep_s', label: 'REM', classes: 'bg-navy/70' },
-  { key: 'awake_s', label: 'Sveglio', classes: 'bg-coral' },
+  { key: 'deep_sleep_s', label: 'Profondo', classes: 'bg-coral' },
+  { key: 'light_sleep_s', label: 'Leggero', classes: 'bg-coral-soft' },
+  { key: 'rem_sleep_s', label: 'REM', classes: 'bg-sleep-rem' },
+  { key: 'awake_s', label: 'Sveglio', classes: 'bg-sleep-awake' },
 ] as const;
 
 /** What a request gave: nothing yet, its answer, or why there is none. */
@@ -80,7 +81,7 @@ function dayTitle(date: string, night: boolean): string {
  */
 @Component({
   selector: 'app-recovery',
-  imports: [DayCurve, DayTrend, FigureTile, PageBand, RouterLink],
+  imports: [Card, DayCurve, DayTrend, FigureTile, PageBand, RouterLink],
   templateUrl: './recovery.html',
 })
 export class Recovery {
