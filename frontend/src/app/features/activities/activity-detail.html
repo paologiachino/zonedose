@@ -1,65 +1,78 @@
-<main class="mx-auto flex max-w-5xl flex-col gap-6 p-6">
-  <app-page-header [trail]="['Allenamento', 'Attività', heading()]" [heading]="heading()" />
-
-  @if (error(); as message) {
-    <p role="alert" class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-      {{ message }}
-    </p>
-  }
-
-  @if (loading()) {
-    <p class="text-slate-500">Caricamento…</p>
-  } @else if (detail(); as d) {
-    <div>
-      <p>
-        <span class="rounded px-1.5 py-0.5 text-xs {{ sportBadges[d.activity.sport] }}">
-          {{ sportLabels[d.activity.sport] }}
-        </span>
-      </p>
-      <p class="text-slate-600">
-        {{ d.activity.start_time | date: 'EEEE d MMMM y, HH:mm' }} ·
-        {{ typeLabel(d.activity.type) }}
-      </p>
-      <div class="mt-3 flex flex-wrap items-start gap-3">
+<main class="mx-auto flex max-w-5xl flex-col gap-6 px-3.5 py-6 sm:px-6 md:px-10">
+  <!-- The activity opens in a navy band, like the dashboard's recovery block -->
+  <app-page-band
+    class="relative overflow-hidden"
+    [class.pb-20]="profilePath() !== null"
+    [trail]="['Allenamento', 'Attività', heading()]"
+    [heading]="heading()"
+  >
+    <!-- A block with one root element: projected by its selector, onto the title's row -->
+    @if (detail(); as d) {
+      <div bandActions class="flex flex-wrap items-start gap-3">
         <app-visibility-switch [activity]="d.activity" />
         <app-compare-picker [activity]="d.activity" />
       </div>
-    </div>
-
-    <app-section-menu />
-
-    <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-      @for (f of main(); track f.label) {
-        <div class="rounded-md border border-slate-200 bg-white p-3">
-          <dt class="text-xs text-slate-500">{{ f.label }}</dt>
-          <dd class="text-lg font-medium">{{ f.value }}</dd>
+    }
+    @if (detail(); as d) {
+      <p class="-mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[15px] text-muted-on-navy">
+        <span [class]="badge">{{ sportLabels[d.activity.sport] }}</span>
+        <span
+          >{{ d.activity.start_time | date: 'EEEE d MMMM y, HH:mm' }} ·
+          {{ typeLabel(d.activity.type) }}</span
+        >
+      </p>
+      @if (band().tiles.length > 0) {
+        <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          @for (f of band().tiles; track f.label) {
+            <app-figure-tile tone="dark" [label]="f.label" [value]="f.value" />
+          }
         </div>
       }
-    </dl>
-
-    @if (training().length > 0) {
-      <app-training-effect [training]="d.training" />
+      @if (training().length > 0) {
+        <app-training-effect [training]="d.training" />
+      }
+      @if (profilePath(); as path) {
+        <!-- Decorative: the profile itself is drawn, and described, further down -->
+        <svg
+          aria-hidden="true"
+          class="pointer-events-none absolute inset-x-0 bottom-0 h-16 w-full"
+          viewBox="0 0 1000 60"
+          preserveAspectRatio="none"
+        >
+          <path
+            [attr.d]="path"
+            fill="none"
+            stroke="#ff5a4e"
+            stroke-opacity="0.35"
+            stroke-width="2"
+            vector-effect="non-scaling-stroke"
+          />
+        </svg>
+      }
     }
+  </app-page-band>
+
+  @if (error(); as message) {
+    <p role="alert" [class]="alert">{{ message }}</p>
+  }
+
+  @if (loading()) {
+    <p class="text-muted">Caricamento…</p>
+  } @else if (detail(); as d) {
+    <app-section-menu />
+
+    <app-figure-list heading="Altri dati" [figures]="band().rest" />
 
     @if (form().length > 0) {
-      <app-page-section key="form" heading="Cadenza e tecnica"
+      <app-page-section key="form" [headingClass]="sectionHeading" heading="Cadenza e tecnica"
         ><ng-template
           ><div class="flex flex-col gap-2">
-            <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              @for (f of form(); track f.label) {
-                <div class="rounded-md border border-slate-200 bg-white p-3">
-                  <dt class="text-xs text-slate-500">{{ f.label }}</dt>
-                  <dd class="text-lg font-medium">{{ f.value }}</dd>
-                </div>
-              }
-            </dl>
-          </div></ng-template
-        ></app-page-section
-      >
+            <app-figure-list [figures]="form()" /></div></ng-template
+      ></app-page-section>
     }
 
     @if (track(); as t) {
-      <app-page-section key="track" heading="Percorso"
+      <app-page-section key="track" [headingClass]="sectionHeading" heading="Percorso"
         ><ng-template
           ><div class="flex flex-col gap-2">
             <app-track-map
@@ -97,14 +110,14 @@
         <app-activity-segments [activityId]="d.activity.id" />
       }
     } @else {
-      <p class="text-slate-600">
+      <p class="text-muted">
         Nessun percorso GPS per questa attività: è al chiuso, oppure la traccia non è ancora stata
         scaricata (arriva con le prossime sincronizzazioni).
       </p>
     }
 
     @if (zoneBoxes().length > 0) {
-      <app-page-section key="zones" heading="Tempo nelle zone"
+      <app-page-section key="zones" [headingClass]="sectionHeading" heading="Tempo nelle zone"
         ><ng-template
           ><div class="flex flex-col gap-2">
             <div class="grid gap-4 sm:grid-cols-2">
@@ -121,24 +134,17 @@
     }
 
     @if (power().length > 0) {
-      <app-page-section key="power" heading="Potenza"
+      <app-page-section key="power" [headingClass]="sectionHeading" heading="Potenza"
         ><ng-template
           ><div class="flex flex-col gap-2">
-            <dl class="grid grid-cols-2 gap-3 sm:grid-cols-5">
-              @for (f of power(); track f.label) {
-                <div class="rounded-md border border-slate-200 bg-white p-3">
-                  <dt class="text-xs text-slate-500">{{ f.label }}</dt>
-                  <dd class="text-lg font-medium">{{ f.value }}</dd>
-                </div>
-              }
-            </dl>
+            <app-figure-list [figures]="power()" />
             @if (powerCurve().length > 0) {
               <app-power-curve [sport]="d.activity.sport" [power]="d.power" />
             }</div></ng-template
       ></app-page-section>
     }
   } @else if (!error()) {
-    <p class="text-slate-600">
+    <p class="text-muted">
       Non c'è un'attività con questo indirizzo: forse è stata cancellata su Garmin.
     </p>
   }

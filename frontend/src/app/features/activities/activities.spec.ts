@@ -684,6 +684,108 @@ describe('activities pages', () => {
     expect(page.querySelector('app-page-header nav')?.textContent).toContain('Allenamento');
   });
 
+  it('opens with a navy band: name, sport badge, date, visibility, compare and four tiles', async () => {
+    const page = await openDetail(1, detail(1), TRACK);
+    const band = page.querySelector('app-page-band') as HTMLElement;
+    expect(band.querySelector('h1')?.textContent).toContain('Synthetic run 1');
+    expect(band.querySelector('h1')?.classList).toContain('wrap-break-word');
+    const badge = [...band.querySelectorAll('span')].find((b) => b.textContent?.trim() === 'Corsa');
+    expect(badge?.classList).toContain('bg-white/10');
+    expect(band.textContent).toContain('2026');
+    // On the right of the title, not under it
+    const header = band.querySelector('app-page-header')!;
+    expect(header.querySelector('app-visibility-switch')).not.toBeNull();
+    expect(header.querySelector('app-compare-picker')).not.toBeNull();
+    const tiles = [...band.querySelectorAll('app-figure-tile')];
+    expect(tiles.map((t) => t.querySelector('[data-part=label]')?.textContent?.trim())).toEqual([
+      'Distanza',
+      'Durata',
+      'FC media',
+      'Dislivello',
+    ]);
+    expect(tiles[0].classList).toContain('bg-navy-raised');
+  });
+
+  it('puts the training effect inside the band, out of the section menu', async () => {
+    const page = await openDetail(1, detail(1), TRACK);
+    expect(page.querySelector('app-page-band app-training-effect')).not.toBeNull();
+    const menu = [...page.querySelectorAll('app-section-menu li')].map((li) =>
+      li.textContent?.trim(),
+    );
+    expect(menu).not.toContain('Effetto allenamento');
+  });
+
+  it('draws the elevation line along the bottom of the band, hidden from screen readers', async () => {
+    const page = await openDetail(1, detail(1), TRACK);
+    const path = page.querySelector('app-page-band svg[aria-hidden="true"] path');
+    expect(path?.getAttribute('d')).toBe('M0 60L1000 0');
+    expect(path?.getAttribute('stroke')).toBe('#ff5a4e');
+    expect(path?.getAttribute('stroke-opacity')).toBe('0.35');
+  });
+
+  it('draws no elevation line without altitudes or without a track', async () => {
+    const flat = await openDetail(1, detail(1), { ...TRACK, altitude_m: [null, null, null] });
+    expect(flat.querySelector('app-page-band svg[aria-hidden="true"]')).toBeNull();
+    const none = await openDetail(2, detail(2), null);
+    expect(none.querySelector('app-page-band svg[aria-hidden="true"]')).toBeNull();
+  });
+
+  it('lists the other figures in one Altri dati card', async () => {
+    const page = await openDetail(1, detail(1), TRACK);
+    const lists = [...page.querySelectorAll('app-figure-list')];
+    const other = lists.find((l) => l.querySelector('h3')?.textContent?.trim() === 'Altri dati')!;
+    const labels = [...other.querySelectorAll('dt')].map((d) => d.textContent?.trim());
+    expect(labels).toContain('Tempo in movimento');
+    expect(labels).toContain('Calorie');
+    expect(labels).not.toContain('Distanza');
+  });
+
+  it('shows a gym workout with the figures it has, and no Altri dati', async () => {
+    const gym = detail(1);
+    gym.activity = {
+      ...gym.activity,
+      sport: 'fitness',
+      type: 'strength_training',
+      distance_m: null,
+      max_hr: null,
+      calories: null,
+    };
+    gym.durations = { moving_s: null, elapsed_s: null };
+    gym.speed = { average_mps: null, max_mps: null, grade_adjusted_mps: null };
+    gym.elevation = { loss_m: null, min_m: null, max_m: null };
+    const page = await openDetail(1, gym, null);
+    const tiles = [...page.querySelectorAll('app-page-band app-figure-tile')];
+    expect(tiles.map((t) => t.querySelector('[data-part=label]')?.textContent?.trim())).toEqual([
+      'Durata',
+      'FC media',
+      'Dislivello',
+    ]);
+    expect(page.textContent).not.toContain('Altri dati');
+    expect(page.innerHTML).not.toMatch(/>\s*—\s*</);
+  });
+
+  it('draws Cadenza e tecnica and Potenza figures as lists, with no old colours', async () => {
+    const page = await openDetail(1, detail(1), TRACK);
+    for (const key of ['form', 'power']) {
+      expect(page.querySelector(`#${key}-content app-figure-list`)).not.toBeNull();
+    }
+    const main = page.querySelector('main')!;
+    expect(main.innerHTML).not.toMatch(/slate-|indigo-|red-|truncate/);
+  });
+
+  it('shows a load error in the shared alert', async () => {
+    harness ??= await RouterTestingHarness.create();
+    void harness.navigateByUrl('/activities/1');
+    await settle(harness);
+    backend
+      .expectOne('/api/garmin/activities/1')
+      .flush({ detail: 'boom' }, { status: 500, statusText: 'Server Error' });
+    backend.expectOne('/api/garmin/activities/1/track').flush(TRACK);
+    await settle(harness);
+    const page = harness.routeNativeElement as HTMLElement;
+    expect(page.querySelector('[role=alert]')?.classList).toContain('border-danger-line');
+  });
+
   it('shows an activity with its training effect, zones, power, map and charts', async () => {
     const page = await openDetail(1, detail(1), TRACK);
     const text = page.textContent ?? '';

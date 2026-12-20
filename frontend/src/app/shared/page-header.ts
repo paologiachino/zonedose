@@ -24,7 +24,10 @@ import { Component, computed, input } from '@angular/core';
             }
           }
         </nav>
-        <h1 class="mt-1 font-display text-3xl font-semibold" [class]="tones().strong">
+        <h1
+          class="mt-1 font-display text-3xl font-semibold wrap-break-word"
+          [class]="tones().strong"
+        >
           {{ heading() }}
         </h1>
         @if (subtitle(); as text) {
