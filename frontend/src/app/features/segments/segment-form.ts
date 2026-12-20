@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { button, FIELD_LABEL, INPUT } from '../../shared/ui/ui-classes';
 import { selectionStats, TrackRange } from '../activities/elevation';
 import type { GarminTrack } from '../garmin/garmin.service';
 import {
@@ -37,61 +38,44 @@ function same(a: TrackRange | null, b: TrackRange | null): boolean {
     @if (result(); as segment) {
       <p
         role="status"
-        class="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900"
+        class="rounded-2xl border border-hairline bg-white px-4 py-3 text-sm text-ok"
       >
         Segmento creato:
         {{ segment.passes === 1 ? '1 passaggio trovato' : segment.passes + ' passaggi trovati'
         }}{{ segment.complete ? '.' : ', finora.' }}
-        <a [routerLink]="['/segments', segment.id]" class="font-medium underline"
-          >Apri il segmento</a
-        >
+        <a [routerLink]="['/segments', segment.id]" class="font-bold underline">Apri il segmento</a>
       </p>
     } @else if (range()) {
       @if (tooShort()) {
-        <p class="text-sm text-slate-500">
+        <p class="text-sm text-muted">
           Per creare un segmento scegli un tratto di almeno {{ minLength }} m.
         </p>
       } @else if (!open()) {
-        <button
-          type="button"
-          class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-50"
-          (click)="open.set(true)"
-        >
-          Crea segmento
-        </button>
+        <button type="button" [class]="ui.secondary" (click)="open.set(true)">Crea segmento</button>
       } @else {
         <form
-          class="flex flex-wrap items-end gap-2 rounded-md border border-slate-200 bg-white p-3"
+          class="flex flex-wrap items-end gap-2 rounded-2xl border border-hairline bg-white p-4"
           (submit)="save($event)"
         >
-          <label class="flex min-w-0 grow flex-col gap-1 text-sm">
-            <span class="text-slate-600">Nome del segmento</span>
+          <label class="min-w-0 grow {{ ui.fieldLabel }}">
+            <span>Nome del segmento</span>
             <input
               #nameInput
               type="text"
-              class="rounded-md border border-slate-300 px-2 py-1.5"
+              [class]="ui.input"
               [attr.maxlength]="maxName"
               [value]="name()"
               (input)="typed.set($any($event.target).value)"
             />
           </label>
-          <button
-            type="submit"
-            class="rounded-md bg-slate-900 px-3 py-1.5 text-sm text-white disabled:opacity-50"
-            [disabled]="busy() || !name().trim()"
-          >
+          <button type="submit" [class]="ui.primary" [disabled]="busy() || !name().trim()">
             {{ busy() ? 'Cerco i passaggi…' : 'Salva' }}
           </button>
-          <button
-            type="button"
-            class="rounded-md border border-slate-300 px-3 py-1.5 text-sm disabled:opacity-50"
-            [disabled]="busy()"
-            (click)="cancel()"
-          >
+          <button type="button" [class]="ui.secondary" [disabled]="busy()" (click)="cancel()">
             Annulla
           </button>
           @if (error(); as message) {
-            <p role="alert" class="w-full text-sm text-red-700">{{ message }}</p>
+            <p role="alert" class="w-full text-sm text-danger">{{ message }}</p>
           }
         </form>
       }
@@ -99,6 +83,13 @@ function same(a: TrackRange | null, b: TrackRange | null): boolean {
   `,
 })
 export class SegmentForm {
+  protected readonly ui = {
+    fieldLabel: FIELD_LABEL,
+    input: INPUT,
+    primary: button('primary'),
+    secondary: button('secondary'),
+  };
+
   private readonly api = inject(SegmentsService);
   private readonly destroyRef = inject(DestroyRef);
 

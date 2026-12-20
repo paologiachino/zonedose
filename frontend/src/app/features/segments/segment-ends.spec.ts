@@ -174,4 +174,19 @@ describe('SegmentEnds', () => {
     expect(el().textContent).toContain('Serve un');
     expect(button('Salva')).toBeUndefined();
   });
+
+  it('uses the shared buttons', async () => {
+    await open();
+    expect(button("Sposta l'inizio 50 m avanti").classList).toContain('border-line');
+    expect(button('Salva').classList).toContain('bg-navy');
+    expect(button('Annulla').classList).toContain('border-line');
+    await press("Sposta l'inizio 50 m avanti");
+    await press('Salva');
+    backend
+      .expectOne({ method: 'PUT', url: '/api/garmin/segments/7/line' })
+      .flush(null, { status: 500, statusText: 'Server Error' });
+    await settle(fixture);
+    expect(el().querySelector('[role=alert]')?.classList).toContain('text-danger');
+    expect(el().innerHTML).not.toMatch(/slate-|red-/);
+  });
 });
