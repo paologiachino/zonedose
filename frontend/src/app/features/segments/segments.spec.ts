@@ -383,4 +383,109 @@ describe('Segments', () => {
     );
     expect(el().textContent).not.toContain('Crea segmento');
   });
+
+  describe('look', () => {
+    const OLD = /slate-|indigo-|emerald-|red-|gray-|sky-|lime-/;
+
+    it('puts the filters in one card with shared chips', async () => {
+      await open([RIDE, HIKE, DESCENT], '/segments?sport=hiking', [proposal()]);
+      const card = el().querySelector('app-card')!;
+      for (const piece of [
+        'input[type="search"]',
+        'app-chip-group[label="Sport"]',
+        '[aria-label="Ordine"]',
+      ]) {
+        expect(card.querySelector(piece)).not.toBeNull();
+      }
+      expect([...card.querySelectorAll('button')].some((b) => text(b) === 'Proposte 1')).toBe(true);
+      const hiking = chip('Escursionismo')!;
+      expect(hiking.classList).toContain('bg-navy');
+      expect(hiking.getAttribute('aria-pressed')).toBe('true');
+      expect(text(hiking)).toBe('Escursionismo 1');
+      expect(box()!.classList).toContain('bg-paper');
+      expect(el().querySelector('label[for="segment-search"]')?.classList).toContain('font-bold');
+    });
+
+    it('has terrain chips in the same card', async () => {
+      await open([RIDE, DESCENT]);
+      const tipo = el().querySelector('app-card app-chip-group[label="Tipo"]');
+      expect(tipo).not.toBeNull();
+    });
+
+    it('sorts with chips that keep their arrow', async () => {
+      await open([RIDE, DESCENT, FLAT], '/segments', [proposal()]);
+      chip('Passaggi')!.click();
+      await settle(harness.fixture);
+      expect(chip('Passaggi')!.classList).toContain('bg-navy');
+      expect(text(chip('Passaggi'))).toBe('Passaggi ↓');
+      expect(chip('Distanza')!.classList).toContain('border-line');
+      expect(chip('Proposte')!.classList).toContain('border-line');
+    });
+
+    it('lists segments in one card, names wrap, badges pearl', async () => {
+      await open([RIDE, DESCENT]);
+      const list = el().querySelector('ul[aria-label="Segmenti"]')!;
+      expect(list.classList).toContain('divide-hairline');
+      expect(list.classList).toContain('rounded-2xl');
+      const name = list.querySelector('[data-test="segment-name"]')!;
+      for (const c of ['min-w-0', 'font-bold', 'text-navy', 'wrap-anywhere']) {
+        expect(name.classList).toContain(c);
+      }
+      const badges = [...list.querySelectorAll('[data-test="badge"]')];
+      expect(badges.map(text)).toEqual(['Ciclismo', 'Salita', 'Ciclismo', 'Discesa']);
+      expect(badges.every((b) => b.classList.contains('bg-pearl'))).toBe(true);
+      expect(el().innerHTML).not.toMatch(OLD);
+    });
+
+    it('puts the map in a card', async () => {
+      await open([RIDE]);
+      expect(el().querySelector('app-card app-segments-map')).not.toBeNull();
+    });
+
+    it('lays out the proposals in one card under a section heading', async () => {
+      await open([RIDE], '/segments?proposals=1', [proposal(), proposal({ id: 21 })]);
+      const headings = [...el().querySelectorAll('h2')];
+      expect(headings.map(text)).toEqual(['Proposti', 'I tuoi segmenti']);
+      for (const h of headings) {
+        expect(h.classList).toContain('text-[22px]');
+        expect(h.classList).toContain('font-bold');
+      }
+      const list = el().querySelector('section ul')!;
+      expect(list.classList).toContain('divide-hairline');
+      const link = list.querySelector('a')!;
+      expect(link.classList).toContain('text-navy');
+      expect(link.classList).toContain('wrap-anywhere');
+      // The answer form is restyled on its own (proposal-answer.spec.ts)
+      expect(list.querySelector('li > div')!.innerHTML).not.toMatch(OLD);
+    });
+
+    it('uses the shared look for messages', async () => {
+      await open([]);
+      const empty = el().querySelector('app-card')!;
+      expect(text(empty)).toContain('Non hai ancora segmenti');
+      expect(empty.querySelector('a[href="/activities"]')?.classList).toContain('text-coral-deep');
+      expect(el().innerHTML).not.toMatch(OLD);
+    });
+
+    it('shows an error in the shared alert', async () => {
+      harness = await RouterTestingHarness.create('/segments');
+      backend
+        .expectOne('/api/garmin/segments')
+        .flush(null, { status: 500, statusText: 'Server Error' });
+      backend.expectOne(PROPOSED).flush([]);
+      await settle(harness.fixture);
+      expect(el().querySelector('[role=alert]')?.classList).toContain('border-danger-line');
+    });
+
+    it('says a segment was created in green', async () => {
+      await open([RIDE], '/segments?proposals=1', [proposal()]);
+      press(cards()[0], 'Crea segmento');
+      backend.expectOne('/api/garmin/segments/20').flush(segment({ id: 20, name: 'Nuovo' }));
+      await settle(harness.fixture);
+      backend.expectOne(PROPOSED).flush([]);
+      await settle(harness.fixture);
+      expect(el().querySelector('[role=status]')?.classList).toContain('text-ok');
+      expect(el().innerHTML).not.toMatch(OLD);
+    });
+  });
 });
