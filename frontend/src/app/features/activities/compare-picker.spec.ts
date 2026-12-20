@@ -168,4 +168,26 @@ describe('ComparePicker', () => {
     await settle();
     expect(links()[0].getAttribute('href')).toBe('/activities/compare?a=5&b=11');
   });
+
+  it('opens from an on-navy button into a white card with the shared pieces', async () => {
+    await openPanel();
+    const toggle = [...el().querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Confronta con'),
+    )!;
+    expect(toggle.classList).toContain('border-white/16');
+    const panel = toggle.nextElementSibling!;
+    for (const c of ['bg-white', 'rounded-2xl', 'text-navy']) {
+      expect(panel.classList).toContain(c);
+    }
+    const chips = [...panel.querySelectorAll('button[aria-pressed]')];
+    expect(chips.find((b) => b.getAttribute('aria-pressed') === 'true')?.classList).toContain(
+      'bg-navy',
+    );
+    expect(panel.querySelector('input[type=search]')?.classList).toContain('bg-paper');
+    const sameRoute = [...panel.querySelectorAll('span')].find(
+      (s) => s.textContent?.trim() === 'stesso percorso',
+    );
+    expect(sameRoute?.classList).toContain('bg-pearl');
+    expect(el().innerHTML).not.toMatch(/slate-|indigo-|gray-|emerald-|red-/);
+  });
 });

@@ -1,6 +1,7 @@
 import { Component, effect, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { segment } from '../../shared/ui/ui-classes';
 import { GarminActivity, GarminService, Visibility } from '../garmin/garmin.service';
 
 /**
@@ -12,20 +13,12 @@ import { GarminActivity, GarminService, Visibility } from '../garmin/garmin.serv
   imports: [RouterLink],
   template: `
     <div class="flex flex-col gap-1">
-      <div
-        role="group"
-        aria-label="Visibilità"
-        class="inline-flex w-fit overflow-hidden rounded-md border border-slate-300 text-sm"
-      >
+      <div role="group" aria-label="Visibilità" class="flex w-fit gap-1 rounded-lg bg-white/8 p-1">
         @for (option of options; track option.value) {
           <button
             type="button"
-            class="px-3 py-1 disabled:opacity-50"
-            [class]="
-              visibility() === option.value
-                ? 'bg-slate-900 text-white'
-                : 'bg-white hover:bg-slate-100'
-            "
+            class="disabled:opacity-50"
+            [class]="segmentClass(visibility() === option.value)"
             [attr.aria-pressed]="visibility() === option.value"
             [disabled]="busy()"
             (click)="set(option.value)"
@@ -35,20 +28,22 @@ import { GarminActivity, GarminService, Visibility } from '../garmin/garmin.serv
         }
       </div>
       @if (consented() === false) {
-        <p class="text-xs text-slate-500">
+        <p class="max-w-xs text-xs text-muted-on-navy">
           Diventa visibile agli altri solo quando attivi la condivisione.
-          <a routerLink="/profile" class="text-indigo-700 hover:underline"
+          <a routerLink="/profile" class="font-bold text-coral hover:underline"
             >Attiva la condivisione</a
           >
         </p>
       }
       @if (error(); as message) {
-        <p role="alert" class="text-xs text-red-700">{{ message }}</p>
+        <p role="alert" class="text-xs font-bold text-coral-soft">{{ message }}</p>
       }
     </div>
   `,
 })
 export class VisibilitySwitch {
+  protected readonly segmentClass = segment;
+
   private readonly api = inject(GarminService);
 
   readonly activity = input.required<GarminActivity>();
