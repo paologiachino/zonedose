@@ -9,9 +9,10 @@ import { Component, computed, input } from '@angular/core';
   host: { '[class]': 'tones().tile' },
   template: `
     <p data-part="label" class="text-[15px] font-bold" [class]="tones().label">{{ label() }}</p>
-    <!-- One line: a line break would put spaces around the value -->
+    <!-- One line: a line break would put spaces around the value. The number never breaks;
+         the unit, after an ordinary space, may move under it when the tile is narrow. -->
     <!-- prettier-ignore -->
-    <p data-part="value" class="mt-0.5 text-3xl font-bold tracking-tight sm:text-[34px]" [class]="tones().value">{{ value() }}@if (unit(); as u) {<span class="text-[15px] font-semibold tracking-normal" [class]="tones().soft">&nbsp;{{ u }}</span>}</p>
+    <p data-part="value" class="mt-0.5 text-3xl font-bold tracking-tight sm:text-[34px]" [class]="tones().value"><span data-part="number" class="whitespace-nowrap">{{ value() }}</span>@if (unit(); as u) {<span data-part="unit" class="text-[15px] font-semibold tracking-normal" [class]="tones().soft"> {{ u }}</span>}</p>
     @if (detail(); as d) {
       <p class="text-[13px] font-medium" [class]="tones().soft">{{ d }}</p>
     }

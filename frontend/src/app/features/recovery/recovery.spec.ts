@@ -141,7 +141,7 @@ describe('Recovery', () => {
     const page = await open(`/recovery/sleep/${DAY}`);
 
     expect(figures(page)).toEqual({
-      Punteggio: '82 /100 · Buono',
+      Punteggio: '82 /100',
       Durata: '6h 58m',
       'Inizio sonno': '23:10',
       Sveglia: '06:50',
@@ -333,6 +333,13 @@ describe('Recovery', () => {
       page = await open(`/recovery/heart-rate/${DAY}`);
       expect(band(page).querySelectorAll('app-figure-tile')).toHaveLength(4);
       expect(band(page).querySelector('[data-test="figure-chips"]')).toBeNull();
+    });
+
+    it('puts the sleep quality under the score', async () => {
+      const page = await open(`/recovery/sleep/${DAY}`);
+      const score = band(page).querySelector('app-figure-tile')!;
+      expect(score.textContent).toContain('Buono');
+      expect(score.querySelector('[data-part="value"]')?.textContent).not.toContain('Buono');
     });
 
     it('shows the HRV status as a badge above the tiles', async () => {

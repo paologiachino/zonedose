@@ -29,10 +29,23 @@ describe('FigureTile', () => {
     expect(el.querySelector('[data-part=label]')?.classList).toContain('text-muted-on-navy');
   });
 
+  it('keeps a value with a space, such as a duration, on one line', async () => {
+    const el = await render({ label: 'Durata', value: '7h 30m', tone: 'dark' });
+    expect(el.querySelector('[data-part=number]')?.textContent).toBe('7h 30m');
+    expect(el.querySelector('[data-part=number]')?.classList).toContain('whitespace-nowrap');
+  });
+
+  it('lets the unit move under a wide value, rather than out of the tile', async () => {
+    const el = await render({ label: 'Fascia', value: '44–60', unit: 'ms', tone: 'dark' });
+    const unit = el.querySelector('[data-part=unit]')!;
+    expect(unit.closest('.whitespace-nowrap')).toBeNull();
+    expect(unit.textContent).toBe(' ms');
+  });
+
   it('leaves out the unit when there is none, with no stray space', async () => {
     const el = await render({ label: 'Durata', value: '—' });
     const value = el.querySelector('[data-part=value]') as HTMLElement;
     expect(value.textContent).toBe('—');
-    expect(value.querySelector('span')).toBeNull();
+    expect(value.querySelector('[data-part=unit]')).toBeNull();
   });
 });

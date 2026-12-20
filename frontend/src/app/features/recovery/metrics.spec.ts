@@ -16,6 +16,18 @@ describe('splitFigures', () => {
   });
 });
 
+describe('sleep score', () => {
+  it('gives the quality as the detail line, not inside the unit', () => {
+    const day = dayDetail('2026-12-05', { sleep_score: 82, sleep_quality: 'GOOD' });
+    expect(figures('sleep', day, [])[0]).toEqual({
+      label: 'Punteggio',
+      value: '82',
+      note: '/100',
+      detail: 'Buono',
+    });
+  });
+});
+
 describe('hrvBadge', () => {
   it('gives the HRV status as a badge on navy, not as a figure', () => {
     const day = dayDetail('2026-12-05', { hrv_status: 'BALANCED', hrv_last_night: 52 });

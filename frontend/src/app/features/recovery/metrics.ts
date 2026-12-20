@@ -68,10 +68,14 @@ export interface Figure {
   label: string;
   value: string;
   note: string;
+  /** A word under the value, such as the quality of the score. */
+  detail?: string;
 }
 
-function figure(label: string, value: string, note = ''): Figure {
-  return { label, value, note: value === '—' ? '' : note };
+function figure(label: string, value: string, note = '', detail?: string): Figure {
+  return value === '—'
+    ? { label, value, note: '' }
+    : { label, value, note, ...(detail ? { detail } : {}) };
 }
 
 /** "23:10" out of a local time without offset. */
@@ -107,7 +111,7 @@ function sleepFigures(d: GarminDayDetail): Figure[] {
   const quality = d.sleep_quality ? SLEEP_LABELS[d.sleep_quality] : null;
   const lowest = d.sleep_spo2_min === null ? '' : ` · minima ${d.sleep_spo2_min}\u00a0%`;
   return [
-    figure('Punteggio', num(d.sleep_score), quality ? `/100 · ${quality}` : '/100'),
+    figure('Punteggio', num(d.sleep_score), '/100', quality ?? undefined),
     figure('Durata', hoursMinutes(d.sleep_s)),
     figure('Inizio sonno', clock(d.sleep_start)),
     figure('Sveglia', clock(d.sleep_end)),
