@@ -158,18 +158,6 @@ export const SPORT_LABELS: Record<Sport, string> = {
   other: 'Altro',
 };
 
-/** Badge colours of each sport (Tailwind classes, spelled out so the build keeps them). */
-export const SPORT_BADGES: Record<Sport, string> = {
-  running: 'bg-orange-100 text-orange-800',
-  cycling: 'bg-sky-100 text-sky-800',
-  swimming: 'bg-cyan-100 text-cyan-800',
-  walking: 'bg-lime-100 text-lime-800',
-  fitness: 'bg-violet-100 text-violet-800',
-  water: 'bg-teal-100 text-teal-800',
-  winter: 'bg-slate-200 text-slate-800',
-  other: 'bg-slate-100 text-slate-700',
-};
-
 /** Sports where pace (min/km) says more than speed (km/h). */
 export function usesPace(sport: Sport | undefined): boolean {
   return sport === 'running' || sport === 'walking';

@@ -397,6 +397,83 @@ describe('activities pages', () => {
     return [...page.querySelectorAll('a')].find((a) => a.textContent?.trim() === 'Confronta');
   }
 
+  it('filters with the shared chip groups, counts included', async () => {
+    const page = await openList([activity(1, '2026-11-01T06:30:00Z')], '/activities?sport=running');
+    const sports = page.querySelector('app-chip-group [role=group][aria-label=Sport]')!;
+    const on = sports.querySelector('button[aria-pressed=true]')!;
+    expect(on.textContent?.replace(/\s+/g, ' ').trim()).toBe('Corsa 12');
+    expect(on.classList).toContain('bg-navy');
+    expect(page.querySelector('app-chip-group [role=group][aria-label=Tipo]')).not.toBeNull();
+    expect(page.querySelector('section[aria-label=Filtri]')?.closest('app-card')).not.toBeNull();
+    expect(page.querySelector('#activity-search')?.classList).toContain('bg-paper');
+  });
+
+  it('shows the list in one card, each figure with its label', async () => {
+    const page = await openList([
+      activity(1, '2026-11-01T06:30:00Z'),
+      activity(2, '2026-10-30T06:30:00Z', { type: 'road_biking', sport: 'cycling' }),
+    ]);
+    const list = page.querySelector('main ul')!;
+    expect(list.classList).toContain('rounded-2xl');
+    expect(list.classList).toContain('divide-hairline');
+    const [run, ride] = [...list.querySelectorAll(':scope > li')];
+    const labels = (li: Element) =>
+      [...li.querySelectorAll('dt')].map((d) => [
+        d.textContent?.trim(),
+        d.classList.contains('sr-only'),
+      ]);
+    expect(labels(run)).toEqual([
+      ['Distanza', false],
+      ['Durata', false],
+      ['Passo', false],
+      ['FC media', false],
+    ]);
+    expect(labels(ride).map(([l]) => l)).toContain('Velocità media');
+  });
+
+  it('names each activity in navy bold, wrapping, with a pearl sport badge', async () => {
+    const page = await openList([activity(1, '2026-11-01T06:30:00Z')]);
+    const row = page.querySelector('main ul > li')!;
+    const name = [...row.querySelectorAll('span')].find(
+      (s) => s.textContent?.trim() === 'Synthetic run 1',
+    )!;
+    for (const c of ['font-bold', 'text-navy', 'wrap-break-word']) {
+      expect(name.classList).toContain(c);
+    }
+    const badge = [...row.querySelectorAll('span')].find((s) => s.textContent?.trim() === 'Corsa');
+    expect(badge?.classList).toContain('bg-pearl');
+    expect(page.querySelector('main')!.innerHTML).not.toMatch(/slate-|indigo-|red-|truncate/);
+  });
+
+  it('tints a row chosen for comparison and draws the compare bar on navy', async () => {
+    const page = await openList([
+      activity(1, '2026-10-01T06:30:00Z'),
+      activity(2, '2026-11-01T06:30:00Z'),
+    ]);
+    tick(page, 1).click();
+    await settle(harness);
+    expect(tick(page, 1).closest('li')?.classList).toContain('bg-chosen');
+    expect(tick(page, 2).closest('li')?.classList).not.toContain('bg-chosen');
+    const bar = page.querySelector('section[aria-label=Selezione]')!;
+    expect(bar.classList).toContain('bg-navy');
+    expect(bar.classList).toContain('text-white');
+    expect(bar.querySelector('button[aria-label^=Togli]')?.classList).toContain('border-white/16');
+    tick(page, 2).click();
+    await settle(harness);
+    const go = compareLink(page)!;
+    expect(go.classList).toContain('bg-coral');
+    expect(go.classList).toContain('text-navy');
+  });
+
+  it('draws the compare-with bar on navy, Annulla on navy', async () => {
+    const page = await openList([activity(1, '2026-10-01T06:30:00Z')], '/activities?compare=9');
+    backend.expectOne('/api/garmin/activities/9').flush(detail(9));
+    await settle(harness);
+    const bar = page.querySelector('section[aria-label=Confronto]')!;
+    expect(bar.classList).toContain('bg-navy');
+    expect(button(page, 'Annulla').classList).toContain('border-white/16');
+  });
+
   it('compares two ticked activities, newer first, and refuses a third', async () => {
     const page = await openList([
       activity(1, '2026-10-01T06:30:00Z'),
