@@ -1,14 +1,15 @@
 import { Component, computed, input, output } from '@angular/core';
 
 import { Chart } from '../../shared/charts/chart';
+import { SERIES } from '../../shared/charts/palette';
 
 import type { ChartOption } from '../../shared/charts/chart-renderer';
 import { indexFromAxis, TrackRange } from './elevation';
 import { Axis, Series } from './format';
 
 /** The first activity's line, and the second one's in a comparison. */
-const FIRST_COLOUR = '#4f46e5';
-const SECOND_COLOUR = '#f97316';
+const FIRST_COLOUR = SERIES.first;
+const SECOND_COLOUR = SERIES.second;
 
 /**
  * One measure along the activity, drawn with ECharts. On the activity page it

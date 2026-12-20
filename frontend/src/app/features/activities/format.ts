@@ -1,7 +1,7 @@
 /** Formatting and simple measures for activities and tracks, kept pure for the tests. */
 
 import type { ChartOption } from '../../shared/charts/chart-renderer';
-import { NAVY } from '../../shared/charts/palette';
+import { HR_ZONE_RAMP, NAVY, POWER_ZONE_RAMP } from '../../shared/charts/palette';
 import type { GarminTrack, Sport } from '../garmin/garmin.service';
 
 /** 10512 m -> "10,51 km"; short distances in metres. */
@@ -254,25 +254,14 @@ export function zones(seconds: readonly (number | null)[] | null): Zone[] | null
   return values.map((s, i) => ({ zone: i + 1, seconds: s, percent: (s / total) * 100 }));
 }
 
-/** Heart rate zone colours, Z1 first: the ones Garmin users recognise. */
-export const HR_ZONE_COLOURS: readonly string[] = [
-  '#C0C0C0',
-  '#66B2FF',
-  '#00CC00',
-  '#FF9933',
-  '#CC0000',
-];
+/**
+ * Heart rate zone colours, Z1 first: navy shades, Z1 lightest. Every zone is
+ * labelled where it is drawn, so the shade is never the only cue.
+ */
+export const HR_ZONE_COLOURS: readonly string[] = HR_ZONE_RAMP;
 
-/** Power zone colours, Z1 first. */
-export const POWER_ZONE_COLOURS: readonly string[] = [
-  '#C0C0C0',
-  '#66B2FF',
-  '#00CC00',
-  '#FFCC33',
-  '#FF9933',
-  '#CC0000',
-  '#B266FF',
-];
+/** Power zone colours, Z1 first: navy shades, Z1 lightest, each zone labelled. */
+export const POWER_ZONE_COLOURS: readonly string[] = POWER_ZONE_RAMP;
 
 /** "20:00 · 40%": time in a zone and its share. */
 function zoneText(z: Zone): string {
