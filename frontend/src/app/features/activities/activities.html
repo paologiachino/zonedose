@@ -210,24 +210,24 @@
               </p>
             </div>
             <dl class="flex shrink-0 flex-wrap gap-x-5 gap-y-1">
-              <div>
+              <div class="sm:w-24">
                 <dt [class]="figureLabel">Distanza</dt>
                 <dd class="text-[15px] font-bold tabular-nums">{{ distance(a.distance_m) }}</dd>
               </div>
-              <div>
+              <div class="sm:w-24">
                 <dt [class]="figureLabel">Durata</dt>
                 <dd class="text-[15px] font-bold tabular-nums">{{ duration(a.duration_s) }}</dd>
               </div>
               @if (a.distance_m && a.duration_s) {
                 @if (usesPace(a.sport)) {
-                  <div>
+                  <div class="sm:w-24">
                     <dt [class]="figureLabel">Passo</dt>
                     <dd class="text-[15px] font-bold tabular-nums">
                       {{ pace(a.duration_s, a.distance_m) }}
                     </dd>
                   </div>
                 } @else if (a.sport === 'cycling') {
-                  <div>
+                  <div class="sm:w-24">
                     <dt [class]="figureLabel">Velocità media</dt>
                     <dd class="text-[15px] font-bold tabular-nums">
                       {{ speed(a.distance_m / a.duration_s) }}
@@ -236,7 +236,7 @@
                 }
               }
               @if (a.average_hr) {
-                <div>
+                <div class="sm:w-24">
                   <dt [class]="figureLabel">FC media</dt>
                   <dd class="text-[15px] font-bold tabular-nums">{{ a.average_hr }} bpm</dd>
                 </div>

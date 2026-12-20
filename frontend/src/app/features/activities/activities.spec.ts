@@ -429,6 +429,10 @@ describe('activities pages', () => {
       ['FC media', false],
     ]);
     expect(labels(ride).map(([l]) => l)).toContain('Velocità media');
+    // One width for every figure, so the columns line up from row to row
+    for (const d of list.querySelectorAll('dl > div')) {
+      expect(d.classList).toContain('sm:w-24');
+    }
   });
 
   it('names each activity in navy bold, wrapping, with a pearl sport badge', async () => {
@@ -781,6 +785,10 @@ describe('activities pages', () => {
       'Dislivello',
     ]);
     expect(tiles[0].classList).toContain('bg-navy-raised');
+    // The unit is drawn small beside the number, never on a line of its own
+    const value = tiles[0].querySelector('[data-part=value]')!;
+    expect(value.firstChild?.textContent?.trim()).toBe('10,00');
+    expect(value.querySelector('span')?.textContent?.trim()).toBe('km');
   });
 
   it('puts the training effect inside the band, out of the section menu', async () => {
@@ -798,6 +806,8 @@ describe('activities pages', () => {
     expect(path?.getAttribute('d')).toBe('M0 60L1000 0');
     expect(path?.getAttribute('stroke')).toBe('#ff5a4e');
     expect(path?.getAttribute('stroke-opacity')).toBe('0.35');
+    // Room under the band's last block, so the line never runs behind it
+    expect(page.querySelector('app-page-band [data-test=profile-room]')).not.toBeNull();
   });
 
   it('draws no elevation line without altitudes or without a track', async () => {
@@ -865,7 +875,8 @@ describe('activities pages', () => {
 
   it('shows an activity with its training effect, zones, power, map and charts', async () => {
     const page = await openDetail(1, detail(1), TRACK);
-    const text = page.textContent ?? '';
+    // The band's tiles keep number and unit together with a no-break space
+    const text = (page.textContent ?? '').replace(/\u00a0/g, ' ');
 
     expect(page.querySelector('app-page-header h1')?.textContent).toContain('Synthetic run 1');
     expect(text).toContain('Corsa');

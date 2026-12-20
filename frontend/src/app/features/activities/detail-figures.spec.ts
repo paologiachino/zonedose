@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { bandFigures, bandProfilePath, Figure } from './detail-figures';
+import { bandFigures, bandProfilePath, Figure, splitUnit } from './detail-figures';
 
 const f = (label: string, value = '1'): Figure => ({ label, value });
 const labels = (figures: Figure[]) => figures.map((x) => x.label);
@@ -76,5 +76,17 @@ describe('bandProfilePath', () => {
     expect(path.match(/[ML]/g)!.length).toBeLessThanOrEqual(200);
     expect(path.startsWith('M0 ')).toBe(true);
     expect(path).toMatch(/L1000 [\d.]+$/);
+  });
+});
+
+describe('splitUnit', () => {
+  it('splits a trailing unit from the number, so the tile draws it small', () => {
+    expect(splitUnit('14,00 km')).toEqual({ value: '14,00', unit: 'km' });
+    expect(splitUnit('133 bpm')).toEqual({ value: '133', unit: 'bpm' });
+    expect(splitUnit('5:12 /km')).toEqual({ value: '5:12', unit: '/km' });
+  });
+
+  it('keeps a value without a unit whole', () => {
+    expect(splitUnit('55:26')).toEqual({ value: '55:26', unit: undefined });
   });
 });

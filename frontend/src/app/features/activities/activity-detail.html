@@ -2,7 +2,6 @@
   <!-- The activity opens in a navy band, like the dashboard's recovery block -->
   <app-page-band
     class="relative overflow-hidden"
-    [class.pb-20]="profilePath() !== null"
     [trail]="['Allenamento', 'Attività', heading()]"
     [heading]="heading()"
   >
@@ -24,7 +23,7 @@
       @if (band().tiles.length > 0) {
         <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           @for (f of band().tiles; track f.label) {
-            <app-figure-tile tone="dark" [label]="f.label" [value]="f.value" />
+            <app-figure-tile tone="dark" [label]="f.label" [value]="f.value" [unit]="f.unit" />
           }
         </div>
       }
@@ -32,6 +31,7 @@
         <app-training-effect [training]="d.training" />
       }
       @if (profilePath(); as path) {
+        <div data-test="profile-room" aria-hidden="true" class="h-6"></div>
         <!-- Decorative: the profile itself is drawn, and described, further down -->
         <svg
           aria-hidden="true"

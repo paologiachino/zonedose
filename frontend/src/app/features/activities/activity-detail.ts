@@ -43,7 +43,7 @@ import { TrainingEffectPanel } from './training-effect-card';
 import { VisibilitySwitch } from './visibility-switch';
 import { ZoneBars } from './zone-bars';
 import { ZoneFigure, zoneFigures, zoneStarts } from './zone-figures';
-import { bandFigures, bandProfilePath, Figure } from './detail-figures';
+import { bandFigures, bandProfilePath, Figure, splitUnit } from './detail-figures';
 
 /** Only the figures the watch recorded: a dash in every box says nothing. */
 function present(figures: Figure[]): Figure[] {
@@ -148,7 +148,10 @@ export class ActivityDetail {
   });
 
   /** Four figures in the band, the others in "Altri dati". */
-  protected readonly band = computed(() => bandFigures(this.main()));
+  protected readonly band = computed(() => {
+    const { tiles, rest } = bandFigures(this.main());
+    return { tiles: tiles.map((t) => ({ label: t.label, ...splitUnit(t.value) })), rest };
+  });
 
   /** The decorative elevation line along the bottom of the band. */
   protected readonly profilePath = computed(() => {

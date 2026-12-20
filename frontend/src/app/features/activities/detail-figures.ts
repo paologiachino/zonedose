@@ -73,3 +73,15 @@ export function bandProfilePath(
     })
     .join('');
 }
+
+/**
+ * A formatted figure split into its number and its unit ("14,00 km" → "14,00"
+ * and "km"), so a tile can draw the unit small beside the number instead of
+ * letting it wrap onto a line of its own. A value without a space stays whole.
+ */
+export function splitUnit(text: string): { value: string; unit: string | undefined } {
+  const space = text.lastIndexOf(' ');
+  return space < 0
+    ? { value: text, unit: undefined }
+    : { value: text.slice(0, space), unit: text.slice(space + 1) };
+}
