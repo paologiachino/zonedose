@@ -60,7 +60,12 @@
           </fieldset>
         }
         <div class="flex flex-wrap gap-2">
-          <button type="button" [class]="ui.secondary" [disabled]="busy()" (click)="publishAll()">
+          <button
+            type="button"
+            [class]="ui.secondaryLong"
+            [disabled]="busy()"
+            (click)="publishAll()"
+          >
             Rendi pubbliche anche le attività già sincronizzate
           </button>
           <button type="button" [class]="ui.danger" [disabled]="busy()" (click)="withdraw()">

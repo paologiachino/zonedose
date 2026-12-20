@@ -25,7 +25,8 @@ export class GarminSharing {
     alert: ALERT,
     notice: NOTICE,
     primary: button('primary'),
-    secondary: button('secondary'),
+    // A long label: it may wrap on a phone instead of widening the page
+    secondaryLong: `${button('secondary')} whitespace-normal! text-left`,
     danger: button('danger'),
   };
   protected readonly choice = signal<SharingChoice | null>(null);

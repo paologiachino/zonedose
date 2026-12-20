@@ -103,6 +103,8 @@ describe('GarminSharing', () => {
     )!;
     expect(date.classList).toContain('text-ok');
     expect(button('Rendi pubbliche')?.classList).toContain('border-line');
+    // A long label: on a phone it wraps rather than widening the page
+    expect(button('Rendi pubbliche')?.classList).toContain('whitespace-normal!');
     expect(button('Ritira il consenso')?.classList).toContain('text-danger');
     expect(el().innerHTML).not.toMatch(/slate-|indigo-|red-|green-|amber-|font-display/);
   });
