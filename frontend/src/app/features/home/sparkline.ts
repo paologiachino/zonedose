@@ -26,13 +26,12 @@ export function seriesPoints(
   min: number,
   max: number,
 ): (Point | null)[] {
-  const ySpan = max - min || 1;
+  const ySpan = max - min;
   const xStep = values.length > 1 ? (width - 2 * xMargin) / (values.length - 1) : 0;
-  return values.map((v, i) =>
-    v === null
-      ? null
-      : { x: xMargin + i * xStep, y: yMargin + (1 - (v - min) / ySpan) * (height - 2 * yMargin) },
-  );
+  // A flat series has no range to spread over: it runs across the middle
+  const yOf = (v: number) =>
+    ySpan === 0 ? height / 2 : yMargin + (1 - (v - min) / ySpan) * (height - 2 * yMargin);
+  return values.map((v, i) => (v === null ? null : { x: xMargin + i * xStep, y: yOf(v) }));
 }
 
 /** The SVG path through the points: a new segment ("M") after every gap;

@@ -28,7 +28,11 @@ export const SLEEP_LABELS: Record<SleepQuality, string> = {
   POOR: 'Scarso',
 };
 
-/** Italian digits (11.482), or a dash when missing. */
+/** Italian digits (1.482, 11.482, 54,3), or a dash when missing. */
 export function num(value: number | null | undefined): string {
-  return value === null || value === undefined ? '—' : value.toLocaleString('it-IT');
+  if (value === null || value === undefined) {
+    return '—';
+  }
+  // Intl leaves four-digit numbers ungrouped in Italian (1482): add the dot there too
+  return value.toLocaleString('it-IT').replace(/^(-?\d)(\d{3})(?=,|$)/, '$1.$2');
 }
