@@ -7,6 +7,8 @@ import { landingPath } from '../../core/session/guards';
 import { SessionService } from '../../core/session/session.service';
 import { UserStatus } from '../../core/session/user';
 import { PageHeader } from '../../shared/page-header';
+import { Card } from '../../shared/ui/card';
+import { ALERT, button, chip } from '../../shared/ui/ui-classes';
 import { AdminUser, AdminUsersService, describeAdminError } from './admin-users.service';
 import { PendingUsersStore } from './pending-users.store';
 
@@ -17,6 +19,16 @@ const FILTERS: { status: UserStatus | undefined; label: string }[] = [
   { status: undefined, label: 'Tutti' },
 ];
 
+/** The badge shape, as `badge()` draws it, coloured by status. */
+const BADGE = 'inline-block rounded-md px-2 py-0.5 text-xs font-bold whitespace-nowrap';
+
+const STATUS_COLOURS: Record<UserStatus, string> = {
+  active: 'bg-ok/10 text-ok',
+  // Coral with navy text, as the pending badge in the menu
+  pending: 'bg-coral text-navy',
+  disabled: 'bg-pearl text-navy',
+};
+
 export const STATUS_LABELS: Record<UserStatus, string> = {
   pending: 'In attesa',
   active: 'Attivo',
@@ -26,7 +38,7 @@ export const STATUS_LABELS: Record<UserStatus, string> = {
 /** User administration: list with a status filter, and approve / disable / role actions. */
 @Component({
   selector: 'app-admin-users',
-  imports: [DatePipe, PageHeader, RouterLink],
+  imports: [Card, DatePipe, PageHeader, RouterLink],
   templateUrl: './admin-users.html',
 })
 export class AdminUsers {
@@ -41,6 +53,14 @@ export class AdminUsers {
 
   protected readonly filters = FILTERS;
   protected readonly statusLabels = STATUS_LABELS;
+  protected readonly ui = {
+    alert: ALERT,
+    chip,
+    primary: button('primary'),
+    secondary: button('secondary'),
+    danger: button('danger'),
+    adminBadge: `${BADGE} bg-navy text-white`,
+  };
   protected readonly users = signal<AdminUser[]>([]);
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
@@ -132,5 +152,9 @@ export class AdminUsers {
     } finally {
       this.busyId.set(null);
     }
+  }
+
+  protected statusClasses(status: UserStatus): string {
+    return `${BADGE} ${STATUS_COLOURS[status]}`;
   }
 }
