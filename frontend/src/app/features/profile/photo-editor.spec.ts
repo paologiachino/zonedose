@@ -144,6 +144,13 @@ describe('PhotoEditor', () => {
     expect(button('Ingrandisci').disabled).toBe(true);
   });
 
+  it('frames the photo with a secondary cancel and a primary save', () => {
+    expect(button('Annulla').classList).toContain('border-line');
+    expect(button('Salva').classList).toContain('bg-navy');
+    expect(frame.classList).toContain('ring-line');
+    expect(el.innerHTML).not.toMatch(/bg-coral|navy\/70/);
+  });
+
   it('cancels', () => {
     button('Annulla').click();
     expect(cancelled).toBe(1);

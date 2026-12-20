@@ -100,6 +100,24 @@ describe('ProfilePhoto', () => {
     expect(button('Rimuovi')).toBeTruthy();
   });
 
+  it('shows the photo in a card with the three buttons in their roles', async () => {
+    setup('v1');
+    await settle(fixture);
+    expect(
+      el.querySelector('section[aria-label="Foto profilo"]')?.closest('app-card'),
+    ).not.toBeNull();
+    expect(button('Scegli dal PC')?.classList).toContain('border-line');
+    expect(button('Usa foto Google')?.classList).toContain('border-line');
+    expect(button('Rimuovi')?.classList).toContain('text-danger');
+    expect(el.querySelector('app-user-avatar')?.classList).toContain('ring-pearl');
+    const email = [...el.querySelectorAll('p')].find(
+      (p) => p.textContent?.trim() === 'ada@example.com',
+    )!;
+    expect(email.classList).toContain('text-muted');
+    expect(email.closest('.wrap-anywhere')).not.toBeNull();
+    expect(el.innerHTML).not.toMatch(/red-|green-|font-display/);
+  });
+
   it('opens a file from the computer, and saves only the framed square', async () => {
     setup();
     const file = jpeg();

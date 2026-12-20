@@ -9,6 +9,7 @@ import {
   viewChild,
 } from '@angular/core';
 
+import { button } from '../../shared/ui/ui-classes';
 import { Area, area, Crop, MAX_ZOOM, MIN_ZOOM, move, start, zoomTo } from './crop';
 import { OpenPhoto } from './photo-files';
 
@@ -40,7 +41,7 @@ const WHEEL_LINE = 16;
         role="application"
         tabindex="0"
         aria-label="Inquadratura della foto: frecce per spostare, più e meno per lo zoom"
-        class="relative aspect-square w-64 max-w-full cursor-grab touch-none overflow-hidden rounded-full bg-white ring-2 ring-navy/20 select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-coral active:cursor-grabbing"
+        class="relative aspect-square w-64 max-w-full cursor-grab touch-none overflow-hidden rounded-full bg-white ring-2 ring-line select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-navy active:cursor-grabbing"
         (pointerdown)="press($event)"
         (pointermove)="drag($event)"
         (pointerup)="release($event)"
@@ -92,12 +93,12 @@ const WHEEL_LINE = 16;
           +
         </button>
       </div>
-      <p class="text-center text-xs text-navy/70">Trascina la foto per spostarla.</p>
+      <p class="text-center text-xs text-muted">Trascina la foto per spostarla.</p>
 
       <div class="flex gap-2">
         <button
           type="button"
-          class="rounded-lg border border-navy/20 px-4 py-2 text-sm font-medium text-navy hover:bg-navy/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral disabled:opacity-50"
+          [class]="secondaryButton"
           [disabled]="busy()"
           (click)="cancelled.emit()"
         >
@@ -105,7 +106,7 @@ const WHEEL_LINE = 16;
         </button>
         <button
           type="button"
-          class="rounded-lg bg-coral px-4 py-2 text-sm font-semibold text-navy hover:bg-coral/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy disabled:opacity-50"
+          [class]="primaryButton"
           [disabled]="busy()"
           (click)="save.emit(shown())"
         >
@@ -125,8 +126,10 @@ export class PhotoEditor {
   protected readonly min = MIN_ZOOM;
   protected readonly max = MAX_ZOOM;
   protected readonly zoomStep = ZOOM_STEP;
+  protected readonly secondaryButton = button('secondary');
+  protected readonly primaryButton = button('primary');
   protected readonly zoomButton =
-    'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-navy/20 text-lg text-navy hover:bg-navy/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral disabled:opacity-40';
+    'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-white text-lg text-navy hover:bg-pearl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy disabled:opacity-40';
 
   /** Starts again with every photo. */
   protected readonly crop = linkedSignal<Crop>(() => start(this.photo()));
