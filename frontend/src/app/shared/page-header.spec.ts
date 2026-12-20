@@ -35,6 +35,12 @@ describe('PageHeader', () => {
     expect(el.querySelector('app-page-header .act')?.textContent).toBe('Azione');
   });
 
+  it('lets the actions wrap on a narrow screen', async () => {
+    const el = await render();
+    const actions = el.querySelector('app-page-header .act')!.parentElement!;
+    expect(actions.classList).toContain('flex-wrap');
+  });
+
   it('writes in white on the navy band', async () => {
     const fixture = TestBed.createComponent(PageHeader);
     fixture.componentRef.setInput('trail', ['Allenamento', 'Dashboard']);

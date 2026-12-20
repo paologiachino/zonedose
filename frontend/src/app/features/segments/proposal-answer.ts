@@ -1,5 +1,6 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 
+import { button, FIELD_LABEL, INPUT } from '../../shared/ui/ui-classes';
 import { describeSegmentError, MAX_SEGMENT_NAME, suggestedName } from './segments.format';
 import { Segment, SegmentsService } from './segments.service';
 
@@ -8,38 +9,36 @@ import { Segment, SegmentsService } from './segments.service';
   selector: 'app-proposal-answer',
   template: `
     <form class="flex flex-wrap items-end gap-2" (submit)="confirm($event)">
-      <label class="flex min-w-0 grow flex-col gap-1 text-sm">
-        <span class="text-slate-600">Nome del segmento</span>
+      <label class="min-w-0 grow {{ ui.fieldLabel }}">
+        <span>Nome del segmento</span>
         <input
           type="text"
-          class="rounded-md border border-slate-300 bg-white px-2 py-1.5"
+          [class]="ui.input"
           [attr.maxlength]="maxName"
           [value]="name()"
           (input)="typed.set($any($event.target).value)"
         />
       </label>
-      <button
-        type="submit"
-        class="rounded-md bg-slate-900 px-3 py-1.5 text-sm text-white disabled:opacity-50"
-        [disabled]="busy() || !name().trim()"
-      >
+      <button type="submit" [class]="ui.primary" [disabled]="busy() || !name().trim()">
         Crea segmento
       </button>
-      <button
-        type="button"
-        class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm disabled:opacity-50"
-        [disabled]="busy()"
-        (click)="dismiss()"
-      >
+      <button type="button" [class]="ui.secondary" [disabled]="busy()" (click)="dismiss()">
         Non mi interessa
       </button>
       @if (error(); as message) {
-        <p role="alert" class="w-full text-sm text-red-700">{{ message }}</p>
+        <p role="alert" class="w-full text-sm text-danger">{{ message }}</p>
       }
     </form>
   `,
 })
 export class ProposalAnswer {
+  protected readonly ui = {
+    fieldLabel: FIELD_LABEL,
+    input: INPUT,
+    primary: button('primary'),
+    secondary: button('secondary'),
+  };
+
   private readonly api = inject(SegmentsService);
 
   readonly proposal = input.required<Segment>();

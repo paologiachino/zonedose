@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 
-import { PlaceBadge } from './place-badge';
+import { PlaceBadge, placeClasses } from './place-badge';
 
 describe('PlaceBadge', () => {
   async function render(rank: number): Promise<HTMLElement> {
@@ -23,5 +23,17 @@ describe('PlaceBadge', () => {
       medals.push((await render(rank)).querySelector('[data-medal]')?.getAttribute('data-medal'));
     }
     expect(medals).toEqual(['gold', 'silver', 'bronze', undefined]);
+  });
+
+  it('first place coral with navy text, the others pearl', async () => {
+    expect(placeClasses(1)).toContain('bg-coral');
+    expect(placeClasses(1)).toContain('text-navy');
+    for (const rank of [2, 7]) {
+      expect(placeClasses(rank)).toContain('bg-pearl');
+      expect(placeClasses(rank)).not.toContain('bg-coral');
+    }
+    const el = await render(3);
+    expect(el.innerHTML).toContain('bg-pearl');
+    expect(el.innerHTML).not.toMatch(/amber-|orange-|slate-/);
   });
 });

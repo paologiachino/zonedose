@@ -4,6 +4,16 @@ import { Router, RouterLink } from '@angular/router';
 
 import { Confirm } from '../../core/confirm';
 import { PageHeader } from '../../shared/page-header';
+import { FigureList } from '../../shared/ui/figure-list';
+import {
+  ALERT,
+  badge,
+  button,
+  FIELD_LABEL,
+  INPUT,
+  LINK,
+  NAME_LINK,
+} from '../../shared/ui/ui-classes';
 import { ElevationProfileView } from '../activities/elevation-profile';
 import {
   activityTypeLabel,
@@ -11,8 +21,10 @@ import {
   formatDuration,
   formatNumber,
 } from '../activities/format';
+import { CHART_FRAME } from '../activities/line-chart';
 import { TrackMap } from '../activities/track-map';
 import { GarminTrack } from '../garmin/garmin.service';
+import { placeClasses } from './place-badge';
 import { ProposalAnswer } from './proposal-answer';
 import {
   describeSegmentError,
@@ -20,7 +32,6 @@ import {
   formatGrade,
   formatPassSpeed,
   MAX_SEGMENT_NAME,
-  SEGMENT_SPORT_BADGES,
   SEGMENT_SPORT_LABELS,
   suggestedName,
 } from './segments.format';
@@ -34,6 +45,7 @@ import { SegmentTimes } from './segment-times';
   imports: [
     DatePipe,
     ElevationProfileView,
+    FigureList,
     PageHeader,
     ProposalAnswer,
     RouterLink,
@@ -67,7 +79,20 @@ export class SegmentDetailPage {
 
   protected readonly maxName = MAX_SEGMENT_NAME;
   protected readonly sportLabels = SEGMENT_SPORT_LABELS;
-  protected readonly sportBadges = SEGMENT_SPORT_BADGES;
+  protected readonly place = placeClasses;
+  protected readonly ui = {
+    alert: ALERT,
+    badge: badge(),
+    chartFrame: CHART_FRAME,
+    danger: button('danger'),
+    fieldLabel: FIELD_LABEL,
+    heading: 'text-[22px] font-bold',
+    input: INPUT,
+    link: LINK,
+    nameLink: NAME_LINK,
+    primary: button('primary'),
+    secondary: button('secondary'),
+  };
   protected readonly typeLabel = activityTypeLabel;
   protected readonly duration = formatDuration;
   protected readonly number = formatNumber;

@@ -13,13 +13,15 @@ import { Params, Router, RouterLink } from '@angular/router';
 
 import { PageHeader } from '../../shared/page-header';
 import { matches, SEARCH_DELAY_MS } from '../../shared/search';
+import { Card } from '../../shared/ui/card';
+import { ChipGroup, ChipOption } from '../../shared/ui/chip-group';
+import { ALERT, badge, chip, INPUT, LINK, NAME_LINK } from '../../shared/ui/ui-classes';
 import { formatDistance, formatDuration, formatNumber } from '../activities/format';
 import { ProposalAnswer } from './proposal-answer';
 import {
   describeSegmentError,
   formatGrade,
   formatLength,
-  SEGMENT_SPORT_BADGES,
   SEGMENT_SPORT_LABELS,
   SEGMENT_SPORTS,
   SEGMENT_TERRAIN_LABELS,
@@ -41,7 +43,7 @@ const SORTS: readonly SegmentSort[] = ['passes', 'passes-asc', 'length', 'length
  */
 @Component({
   selector: 'app-segments',
-  imports: [DatePipe, PageHeader, ProposalAnswer, RouterLink, SegmentsMap],
+  imports: [Card, ChipGroup, DatePipe, PageHeader, ProposalAnswer, RouterLink, SegmentsMap],
   templateUrl: './segments.html',
 })
 export class Segments {
@@ -68,7 +70,14 @@ export class Segments {
   protected readonly error = signal<string | null>(null);
 
   protected readonly sportLabels = SEGMENT_SPORT_LABELS;
-  protected readonly sportBadges = SEGMENT_SPORT_BADGES;
+  protected readonly ui = {
+    alert: ALERT,
+    badge: badge(),
+    input: INPUT,
+    link: LINK,
+    nameLink: NAME_LINK,
+  };
+  protected readonly chip = chip;
   protected readonly terrainLabels = SEGMENT_TERRAIN_LABELS;
   protected readonly distance = formatDistance;
   protected readonly duration = formatDuration;
@@ -122,6 +131,34 @@ export class Segments {
     () => this.terrains().find((t) => t.terrain === this.type())?.terrain ?? null,
   );
   protected readonly ofSportCount = computed(() => this.ofSport().length);
+
+  /** The sport chips: all of them first, then each sport with how many match. */
+  protected readonly sportOptions = computed<ChipOption[]>(() => [
+    { value: null, label: 'Tutti', count: this.matchingCount() },
+    ...this.sports().map((s) => ({
+      value: s.sport,
+      label: SEGMENT_SPORT_LABELS[s.sport],
+      count: s.count,
+    })),
+  ]);
+  /** The terrain chips, within the chosen sport. */
+  protected readonly terrainOptions = computed<ChipOption[]>(() => [
+    { value: null, label: 'Tutti', count: this.ofSportCount() },
+    ...this.terrains().map((t) => ({
+      value: t.terrain,
+      label: SEGMENT_TERRAIN_LABELS[t.terrain],
+      count: t.count,
+    })),
+  ]);
+  /** Whether the filter card has anything in it. */
+  protected readonly hasFilters = computed(
+    () =>
+      this.allCount() > 1 ||
+      this.words() !== '' ||
+      this.sports().length > 1 ||
+      this.terrains().length > 1 ||
+      this.proposed().length > 0,
+  );
 
   protected readonly chosenSort = computed(() => {
     const sort = this.sort();

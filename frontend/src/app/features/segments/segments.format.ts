@@ -25,24 +25,6 @@ export const SEGMENT_SPORT_LABELS: Record<SegmentSport, string> = {
   hiking: 'Escursionismo',
 };
 
-/** The colours of the activity list's badges (Tailwind classes, spelled out so the build keeps them). */
-export const SEGMENT_SPORT_BADGES: Record<SegmentSport, string> = {
-  cycling: 'bg-sky-100 text-sky-800',
-  cross_country_skiing: 'bg-slate-200 text-slate-800',
-  hiking: 'bg-lime-100 text-lime-800',
-};
-
-/**
- * The colours of the lines on the map: the badges' hues, except for skiing,
- * whose grey would pass for a road. Told apart by colour-blind people too
- * (checked in all pairs).
- */
-export const SEGMENT_SPORT_COLORS: Record<SegmentSport, string> = {
-  cycling: '#0369a1',
-  cross_country_skiing: '#c026d3',
-  hiking: '#65a30d',
-};
-
 /** What a segment is like to cover. */
 export type SegmentTerrain = 'climb' | 'descent' | 'flat';
 
