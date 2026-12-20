@@ -3,6 +3,7 @@ import { beforeEach } from 'vitest';
 
 import { ChartRenderer } from '../../shared/charts/chart-renderer';
 import { FakeChartRenderer } from '../../shared/charts/fake-chart-renderer';
+import { SERIES } from '../../shared/charts/palette';
 
 import { Axis, Series } from './format';
 import { LineChart, lineOption, selectionOnAxis } from './line-chart';
@@ -86,7 +87,7 @@ describe('LineChart', () => {
     });
     const o = shape(fake.options.at(-1));
     expect(o.legend?.data).toEqual(['Giro di oggi', 'Giro di ieri']);
-    expect(o.series.map((s) => s.lineStyle.color)).toEqual(['#4f46e5', '#f97316']);
+    expect(o.series.map((s) => s.lineStyle.color)).toEqual([SERIES.first, SERIES.second]);
   });
 });
 

@@ -2,7 +2,10 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { RouterLink } from '@angular/router';
 
 import { SessionService } from '../../core/session/session.service';
-import { PageHeader } from '../../shared/page-header';
+import { ChipGroup, ChipOption, OptionValue } from '../../shared/ui/chip-group';
+import { FigureTile } from '../../shared/ui/figure-tile';
+import { PageBand } from '../../shared/ui/page-band';
+import { SegmentedControl } from '../../shared/ui/segmented-control';
 import {
   activityTypeLabel,
   formatDistance,
@@ -96,7 +99,17 @@ const PAGE = 200;
  */
 @Component({
   selector: 'app-home',
-  imports: [RouterLink, PageHeader, MetricCard, Sparkline, HrvTrend, SleepBars],
+  imports: [
+    RouterLink,
+    PageBand,
+    SegmentedControl,
+    ChipGroup,
+    FigureTile,
+    MetricCard,
+    Sparkline,
+    HrvTrend,
+    SleepBars,
+  ],
   templateUrl: './home.html',
 })
 export class Home {
@@ -105,6 +118,7 @@ export class Home {
   protected readonly garmin = inject(GarminStatusStore);
 
   protected readonly periods: readonly Period[] = [7, 30, 90];
+  protected readonly periodOptions = this.periods.map((p) => ({ value: p, label: `${p} giorni` }));
   readonly period = signal<Period>(7);
 
   protected readonly heading = computed(() => {
@@ -185,6 +199,21 @@ export class Home {
   protected chooseSport(sport: Sport | null): void {
     this.sport.set(sport);
   }
+
+  /** The segmented control hands back one of `periodOptions`' values. */
+  protected choosePeriod(value: OptionValue): void {
+    this.choose(value as Period);
+  }
+
+  /** The chip group hands back `null` ("Tutti gli sport") or one of the user's sports. */
+  protected chooseSportValue(value: OptionValue): void {
+    this.chooseSport(value as Sport | null);
+  }
+
+  protected readonly sportOptions = computed((): ChipOption[] => [
+    { value: null, label: 'Tutti gli sport' },
+    ...this.sports().map((s) => ({ value: s.sport, label: SPORT_LABELS[s.sport] })),
+  ]);
 
   protected readonly sportLabels = SPORT_LABELS;
   protected readonly km = formatKm;

@@ -73,7 +73,8 @@ const ZONE_SHARES = [12, 38, 30, 15, 5];
             <span data-badge aria-hidden="true" [class]="badge">2</span>
             Tempo nelle zone cardio
           </p>
-          <div class="flex h-5 overflow-hidden rounded-md">
+          <!-- White gaps keep neighbouring navy shades apart -->
+          <div class="flex h-5 gap-0.5 overflow-hidden rounded-md">
             @for (zone of zones; track zone.name) {
               <span
                 data-zone
@@ -82,9 +83,20 @@ const ZONE_SHARES = [12, 38, 30, 15, 5];
               ></span>
             }
           </div>
-          <p class="flex justify-between text-[13px] font-bold text-muted">
+          <!-- Z5 is too narrow for a label under it: a swatch ties each label to its shade -->
+          <p
+            class="flex flex-wrap justify-between gap-x-3 gap-y-1 text-[13px] font-bold text-muted"
+          >
             @for (zone of zones; track zone.name) {
-              <span>{{ zone.name }} {{ zone.share }}%</span>
+              <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span
+                  data-zone-swatch
+                  aria-hidden="true"
+                  class="h-2.5 w-2.5 rounded-sm"
+                  [style.background-color]="zone.colour"
+                ></span>
+                {{ zone.name }} {{ zone.share }}%
+              </span>
             }
           </p>
         </div>

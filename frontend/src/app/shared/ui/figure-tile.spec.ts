@@ -1,0 +1,38 @@
+import { TestBed } from '@angular/core/testing';
+
+import { FigureTile } from './figure-tile';
+
+describe('FigureTile', () => {
+  async function render(inputs: Record<string, unknown>): Promise<HTMLElement> {
+    const fixture = TestBed.createComponent(FigureTile);
+    for (const [name, value] of Object.entries(inputs)) {
+      fixture.componentRef.setInput(name, value);
+    }
+    await fixture.whenStable();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('shows label, value with its unit and detail on a raised white tile', async () => {
+    const el = await render({ label: 'Distanza', value: '50', unit: 'km', detail: 'in 5 uscite' });
+    expect(el.textContent).toContain('Distanza');
+    expect(el.querySelector('[data-part=value]')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      '50 km',
+    );
+    expect(el.textContent).toContain('in 5 uscite');
+    expect(el.classList).toContain('bg-white');
+    expect(el.classList).toContain('shadow-raised');
+  });
+
+  it('sits on navy-raised with a muted label in the dark tone', async () => {
+    const el = await render({ label: 'FC media', value: '167', unit: 'bpm', tone: 'dark' });
+    expect(el.classList).toContain('bg-navy-raised');
+    expect(el.querySelector('[data-part=label]')?.classList).toContain('text-muted-on-navy');
+  });
+
+  it('leaves out the unit when there is none, with no stray space', async () => {
+    const el = await render({ label: 'Durata', value: '—' });
+    const value = el.querySelector('[data-part=value]') as HTMLElement;
+    expect(value.textContent).toBe('—');
+    expect(value.querySelector('span')).toBeNull();
+  });
+});
