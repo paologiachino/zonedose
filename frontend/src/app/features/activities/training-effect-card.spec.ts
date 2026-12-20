@@ -63,9 +63,8 @@ describe('TrainingEffectPanel', () => {
     expect(aerobic.classList).toContain('bg-coral');
     expect(aerobic.parentElement?.classList).toContain('bg-white/12');
     expect(aerobic.parentElement?.getAttribute('aria-hidden')).toBe('true');
-    const anaerobic = el.querySelector('[data-test="anaerobic-bar"]') as HTMLElement;
-    expect(anaerobic.style.width).toBe('0%');
-    expect(el.textContent).toMatch(/Anaerobico\s*—/);
+    // Not recorded: no figure and no empty bar
+    expect(el.querySelector('[data-test="anaerobic-bar"]')).toBeNull();
     // Above 5 the bar stops full
     const high = render({ ...FULL, aerobic_effect: 6 });
     expect((high.querySelector('[data-test="aerobic-bar"]') as HTMLElement).style.width).toBe(
@@ -86,5 +85,26 @@ describe('TrainingEffectPanel', () => {
     expect(el.querySelector('app-page-section')).toBeNull();
     expect(el.querySelector('button[aria-expanded]')).toBeNull();
     expect(el.innerHTML).not.toMatch(/slate-|indigo-|gray-/);
+  });
+
+  it('draws no aerobic or anaerobic figure the watch did not record', () => {
+    const el = render({
+      aerobic_effect: null,
+      anaerobic_effect: null,
+      effect_label: 'NO_BENEFIT',
+      load: 50,
+      vo2max: null,
+    });
+    expect(el.querySelector('[data-test="aerobic-bar"]')).toBeNull();
+    expect(el.textContent).not.toContain('Aerobico');
+    expect(el.textContent).not.toContain('—');
+    expect(el.textContent).toContain('50');
+  });
+
+  it('draws only the effect it has', () => {
+    const el = render({ ...FULL, anaerobic_effect: null });
+    expect(el.textContent).toContain('Aerobico');
+    expect(el.textContent).not.toContain('Anaerobico');
+    expect(el.textContent).not.toContain('—');
   });
 });

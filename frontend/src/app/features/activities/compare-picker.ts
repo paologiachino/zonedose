@@ -85,8 +85,8 @@ const PICK_LIMIT = 20;
                   [queryParams]="query(item)"
                   class="-mx-2 flex flex-wrap items-baseline justify-between gap-2 rounded-lg px-2 py-2 text-sm hover:bg-pearl focus-visible:outline-2 focus-visible:outline-navy"
                 >
-                  <span>
-                    <span class="font-bold wrap-break-word">{{ item.name ?? 'Attività' }}</span>
+                  <span class="min-w-0">
+                    <span class="font-bold wrap-anywhere">{{ item.name ?? 'Attività' }}</span>
                     @if (item.same_route) {
                       <span class="ml-1" [class]="badge">stesso percorso</span>
                     }

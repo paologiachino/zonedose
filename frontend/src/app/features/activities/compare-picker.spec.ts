@@ -176,6 +176,10 @@ describe('ComparePicker', () => {
     )!;
     expect(toggle.classList).toContain('border-white/16');
     const panel = toggle.nextElementSibling!;
+    for (const name of panel.querySelectorAll('li a > span:first-child')) {
+      expect(name.classList).toContain('min-w-0');
+      expect(name.querySelector('.font-bold')?.classList).toContain('wrap-anywhere');
+    }
     for (const c of ['bg-white', 'rounded-2xl', 'text-navy']) {
       expect(panel.classList).toContain(c);
     }

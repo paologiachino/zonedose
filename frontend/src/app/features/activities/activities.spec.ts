@@ -441,7 +441,9 @@ describe('activities pages', () => {
     const name = [...row.querySelectorAll('span')].find(
       (s) => s.textContent?.trim() === 'Synthetic run 1',
     )!;
-    for (const c of ['font-bold', 'text-navy', 'wrap-break-word']) {
+    // A flex item shrinks below its longest word only with min-w-0, and a word
+    // with no spaces breaks only with wrap-anywhere
+    for (const c of ['font-bold', 'text-navy', 'min-w-0', 'wrap-anywhere']) {
       expect(name.classList).toContain(c);
     }
     const badge = [...row.querySelectorAll('span')].find((s) => s.textContent?.trim() === 'Corsa');
@@ -460,6 +462,9 @@ describe('activities pages', () => {
     expect(tick(page, 2).closest('li')?.classList).not.toContain('bg-chosen');
     const bar = page.querySelector('section[aria-label=Selezione]')!;
     expect(bar.classList).toContain('bg-navy');
+    const picked = [...bar.querySelectorAll('span.font-bold')][0];
+    expect(picked.classList).toContain('min-w-0');
+    expect(picked.classList).toContain('wrap-anywhere');
     expect(bar.classList).toContain('text-white');
     expect(bar.querySelector('button[aria-label^=Togli]')?.classList).toContain('border-white/16');
     tick(page, 2).click();

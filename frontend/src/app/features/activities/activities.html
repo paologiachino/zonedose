@@ -110,7 +110,7 @@
     <section aria-label="Selezione" [class]="compareBar">
       <p class="flex flex-wrap items-center gap-x-1.5 gap-y-2">
         @for (p of picked(); track p.id; let last = $last) {
-          <span class="font-bold wrap-break-word">{{ p.name || typeLabel(p.type) }}</span>
+          <span class="min-w-0 font-bold wrap-anywhere">{{ p.name || typeLabel(p.type) }}</span>
           <span class="text-muted-on-navy">({{ p.start_time | date: 'd MMM y' }})</span>
           <button
             type="button"
@@ -182,7 +182,7 @@
           >
             <div class="min-w-0">
               <p class="flex items-center gap-2">
-                <span class="font-bold wrap-break-word text-navy">{{
+                <span class="min-w-0 font-bold wrap-anywhere text-navy">{{
                   a.name || typeLabel(a.type)
                 }}</span>
                 @if (a.visibility === 'private') {

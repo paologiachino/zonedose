@@ -34,23 +34,25 @@ const EFFECT_MAX = 5;
           </p>
         }
       </div>
-      <dl class="grid grid-cols-2 gap-4">
-        @for (e of effects(); track e.key) {
-          <div class="flex flex-col gap-1.5">
-            <dt class="text-[13px] font-bold text-muted-on-navy">{{ e.label }}</dt>
-            <dd class="text-3xl font-bold tracking-tight text-white tabular-nums">
-              {{ e.text }}
-            </dd>
-            <div aria-hidden="true" class="h-1 overflow-hidden rounded-full bg-white/12">
-              <div
-                class="h-full rounded-full bg-coral"
-                [attr.data-test]="e.key + '-bar'"
-                [style.width.%]="e.width"
-              ></div>
+      @if (effects().length > 0) {
+        <dl class="grid grid-cols-2 gap-4">
+          @for (e of effects(); track e.key) {
+            <div class="flex flex-col gap-1.5">
+              <dt class="text-[13px] font-bold text-muted-on-navy">{{ e.label }}</dt>
+              <dd class="text-3xl font-bold tracking-tight text-white tabular-nums">
+                {{ e.text }}
+              </dd>
+              <div aria-hidden="true" class="h-1 overflow-hidden rounded-full bg-white/12">
+                <div
+                  class="h-full rounded-full bg-coral"
+                  [attr.data-test]="e.key + '-bar'"
+                  [style.width.%]="e.width"
+                ></div>
+              </div>
             </div>
-          </div>
-        }
-      </dl>
+          }
+        </dl>
+      }
       @if (training().load !== null || training().vo2max !== null) {
         <p class="flex flex-wrap gap-x-6 gap-y-1 text-[15px] font-bold text-white">
           @if (training().load !== null) {
@@ -87,14 +89,20 @@ export class TrainingEffectPanel {
 
   protected readonly effects = computed(() => {
     const t = this.training();
-    return [
-      { key: 'aerobic', label: 'Aerobico', value: t.aerobic_effect },
-      { key: 'anaerobic', label: 'Anaerobico', value: t.anaerobic_effect },
-    ].map((e) => ({
-      ...e,
-      // Effects read with one decimal, as on the watch
-      text: formatNumber(e.value, '', 1),
-      width: e.value === null ? 0 : (Math.min(Math.max(e.value, 0), EFFECT_MAX) / EFFECT_MAX) * 100,
-    }));
+    return (
+      [
+        { key: 'aerobic', label: 'Aerobico', value: t.aerobic_effect },
+        { key: 'anaerobic', label: 'Anaerobico', value: t.anaerobic_effect },
+      ]
+        // Only what the watch recorded: a dash with an empty bar says nothing
+        .filter((e) => e.value !== null)
+        .map((e) => ({
+          ...e,
+          // Effects read with one decimal, as on the watch
+          text: formatNumber(e.value, '', 1),
+          width:
+            e.value === null ? 0 : (Math.min(Math.max(e.value, 0), EFFECT_MAX) / EFFECT_MAX) * 100,
+        }))
+    );
   });
 }
