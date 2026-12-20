@@ -9,7 +9,6 @@ import {
   formatPaceFromSpeed,
   formatSpan,
   formatSpeed,
-  effectColours,
   HR_ZONE_COLOURS,
   POWER_ZONE_COLOURS,
   sampleIndexes,
@@ -235,23 +234,6 @@ describe('trackCharts indexes', () => {
       cadence_rpm: range.map(() => null),
     };
     expect(trackCharts(t, 'running').indexes).toEqual(elevationProfile(t)!.indexes);
-  });
-});
-
-describe('effectColours', () => {
-  it('colours each benefit, with readable text', () => {
-    expect(effectColours('TEMPO')).toEqual({ background: '#E0A030', text: '#151b2c' });
-    expect(effectColours('BASE')).toEqual({ background: '#66B2FF', text: '#151b2c' });
-    expect(effectColours('VO2MAX')).toEqual({ background: '#CC0000', text: '#ffffff' });
-    // White on this violet is about 3:1: too faint, so navy text
-    expect(effectColours('SPEED')).toEqual({ background: '#B266FF', text: '#151b2c' });
-    expect(effectColours('ANAEROBIC_CAPACITY').background).toBe('#B266FF');
-  });
-
-  it('falls back to a neutral colour for no benefit and unknown labels', () => {
-    expect(effectColours('NO_BENEFIT')).toEqual({ background: '#475569', text: '#ffffff' });
-    expect(effectColours('SOMETHING_NEW')).toEqual({ background: '#475569', text: '#ffffff' });
-    expect(effectColours(null)).toEqual({ background: '#475569', text: '#ffffff' });
   });
 });
 

@@ -37,7 +37,7 @@ import { ElevationProfileView } from './elevation-profile';
 import { TrackRange } from './elevation';
 import { TrackCharts } from './track-charts';
 import { TrackMap } from './track-map';
-import { TrainingEffectCard } from './training-effect-card';
+import { TrainingEffectPanel } from './training-effect-card';
 import { VisibilitySwitch } from './visibility-switch';
 import { ZoneBars } from './zone-bars';
 import { ZoneFigure, zoneFigures, zoneStarts } from './zone-figures';
@@ -71,7 +71,7 @@ function present(figures: Figure[]): Figure[] {
     SegmentForm,
     TrackCharts,
     TrackMap,
-    TrainingEffectCard,
+    TrainingEffectPanel,
     VisibilitySwitch,
     ZoneBars,
   ],

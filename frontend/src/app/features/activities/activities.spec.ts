@@ -694,7 +694,7 @@ describe('activities pages', () => {
     expect(text).toContain('5:00 /km'); // moving time over distance
     expect(text).toContain('148 bpm');
     expect(
-      page.querySelector('app-training-effect-card [data-test="benefit"]')?.textContent,
+      page.querySelector('app-training-effect [data-test="benefit"]')?.textContent,
     ).toContain('Tempo');
     expect(text).toContain('3,4');
     const zoneCharts = [...page.querySelectorAll('app-zone-bars [role="img"]')];
@@ -762,7 +762,6 @@ describe('activities pages', () => {
     await settle(harness);
     const toggles = [...page.querySelectorAll<HTMLButtonElement>('h2 button[aria-expanded]')];
     expect(toggles.map((b) => b.textContent?.trim())).toEqual([
-      'Effetto allenamento',
       'Cadenza e tecnica',
       'Percorso',
       'Segmenti',
@@ -774,11 +773,11 @@ describe('activities pages', () => {
       toggles.map((b) => b.textContent?.trim()),
     );
     // Closing the route keeps its map
-    toggles[2].click();
+    toggles[1].click();
     await harness.fixture.whenStable();
-    expect(toggles[2].getAttribute('aria-expanded')).toBe('false');
+    expect(toggles[1].getAttribute('aria-expanded')).toBe('false');
     expect(drawn).toHaveLength(1);
-    toggles[2].click();
+    toggles[1].click();
     await harness.fixture.whenStable();
     expect(drawn).toHaveLength(1);
   });

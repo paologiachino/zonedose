@@ -1,79 +1,100 @@
 import { Component, computed, input } from '@angular/core';
 
-import { PageSection } from '../../shared/page-section';
 import { GarminActivityDetail } from '../garmin/garmin.service';
-import { effectColours, formatNumber, trainingEffectLabel } from './format';
+import { formatNumber, isKnownBenefit, trainingEffectLabel } from './format';
+
+/** Garmin's training effects run from 0 to 5. */
+const EFFECT_MAX = 5;
 
 /**
- * The activity's training effect as a watch shows it after a workout: the main
- * benefit first, in colour, then the aerobic and anaerobic effect as big
- * numbers, the load and VO2 max. Only what the watch recorded is shown.
+ * The activity's training effect, for the navy band of the activity page: the
+ * main benefit as a pill, then the aerobic and anaerobic effect with a bar
+ * each, the load and VO2 max. Only what the watch recorded is shown. The label
+ * names the kind of benefit, so every one has the same coral pill; with no
+ * benefit, or one we do not know, the pill steps back to white 10 %.
  */
 @Component({
-  selector: 'app-training-effect-card',
-  imports: [PageSection],
+  selector: 'app-training-effect',
   template: `
-    <div class="rounded-2xl bg-navy p-5 text-white">
-      <app-page-section
-        key="training"
-        heading="Effetto allenamento"
-        headingClass="text-sm font-semibold tracking-widest uppercase"
-        ><ng-template
-          ><div class="flex flex-col items-center gap-3 text-center">
-            @if (benefit(); as b) {
-              <p
-                data-test="benefit"
-                class="w-full max-w-sm rounded-md px-3 py-1.5 text-lg font-semibold tracking-wide uppercase"
-                [style.background-color]="b.colours.background"
-                [style.color]="b.colours.text"
-              >
-                <span class="sr-only">Beneficio principale: </span>{{ b.label }}
-              </p>
-            }
-            <dl class="grid w-full max-w-sm grid-cols-2 gap-2">
-              <div>
-                <dt class="text-xs font-semibold tracking-widest uppercase opacity-80">Aerobico</dt>
-                <dd class="text-4xl font-semibold tabular-nums">
-                  {{ effect(training().aerobic_effect) }}
-                </dd>
-              </div>
-              <div>
-                <dt class="text-xs font-semibold tracking-widest uppercase opacity-80">
-                  Anaerobico
-                </dt>
-                <dd class="text-4xl font-semibold tabular-nums">
-                  {{ effect(training().anaerobic_effect) }}
-                </dd>
-              </div>
-            </dl>
-            @if (training().load !== null) {
-              <p class="text-lg font-semibold tracking-wide uppercase">
-                Carico <span class="tabular-nums">{{ number(training().load) }}</span>
-              </p>
-            }
-            @if (training().vo2max !== null) {
-              <p class="border-t border-white/20 pt-2 text-xs tracking-widest uppercase opacity-80">
-                VO2 max <span class="tabular-nums">{{ number(training().vo2max) }}</span>
-              </p>
-            }
-          </div></ng-template
-        ></app-page-section
-      >
-    </div>
+    <section
+      aria-labelledby="training-effect-title"
+      class="flex flex-col gap-4 rounded-2xl bg-navy-raised p-4 sm:p-5"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="training-effect-title" class="text-[13px] font-bold text-muted-on-navy">
+          Effetto allenamento
+        </h2>
+        @if (benefit(); as b) {
+          <p
+            data-test="benefit"
+            class="rounded-md px-2.5 py-1 text-sm font-bold"
+            [class]="b.known ? 'bg-coral text-navy' : 'bg-white/10 text-white'"
+          >
+            <span class="sr-only">Beneficio principale: </span>{{ b.label }}
+          </p>
+        }
+      </div>
+      <dl class="grid grid-cols-2 gap-4">
+        @for (e of effects(); track e.key) {
+          <div class="flex flex-col gap-1.5">
+            <dt class="text-[13px] font-bold text-muted-on-navy">{{ e.label }}</dt>
+            <dd class="text-3xl font-bold tracking-tight text-white tabular-nums">
+              {{ e.text }}
+            </dd>
+            <div aria-hidden="true" class="h-1 overflow-hidden rounded-full bg-white/12">
+              <div
+                class="h-full rounded-full bg-coral"
+                [attr.data-test]="e.key + '-bar'"
+                [style.width.%]="e.width"
+              ></div>
+            </div>
+          </div>
+        }
+      </dl>
+      @if (training().load !== null || training().vo2max !== null) {
+        <p class="flex flex-wrap gap-x-6 gap-y-1 text-[15px] font-bold text-white">
+          @if (training().load !== null) {
+            <span
+              ><span class="text-muted-on-navy">Carico</span>&ngsp;<span class="tabular-nums">{{
+                number(training().load)
+              }}</span></span
+            >
+          }
+          @if (training().vo2max !== null) {
+            <span
+              ><span class="text-muted-on-navy">VO2 max</span>&ngsp;<span class="tabular-nums">{{
+                number(training().vo2max)
+              }}</span></span
+            >
+          }
+        </p>
+      }
+    </section>
   `,
 })
-export class TrainingEffectCard {
+export class TrainingEffectPanel {
   readonly training = input.required<GarminActivityDetail['training']>();
 
   protected readonly number = formatNumber;
 
   protected readonly benefit = computed(() => {
     const label = this.training().effect_label;
-    return label ? { label: trainingEffectLabel(label), colours: effectColours(label) } : null;
+    if (!label) {
+      return null;
+    }
+    return { label: trainingEffectLabel(label), known: isKnownBenefit(label) };
   });
 
-  /** Effects read with one decimal, as on the watch. */
-  protected effect(value: number | null): string {
-    return formatNumber(value, '', 1);
-  }
+  protected readonly effects = computed(() => {
+    const t = this.training();
+    return [
+      { key: 'aerobic', label: 'Aerobico', value: t.aerobic_effect },
+      { key: 'anaerobic', label: 'Anaerobico', value: t.anaerobic_effect },
+    ].map((e) => ({
+      ...e,
+      // Effects read with one decimal, as on the watch
+      text: formatNumber(e.value, '', 1),
+      width: e.value === null ? 0 : (Math.min(Math.max(e.value, 0), EFFECT_MAX) / EFFECT_MAX) * 100,
+    }));
+  });
 }
