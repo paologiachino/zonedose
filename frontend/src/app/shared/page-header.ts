@@ -38,7 +38,7 @@ import { Component, computed, input } from '@angular/core';
           <p class="mt-1" [class]="tones().soft">{{ text }}</p>
         }
       </div>
-      <div class="flex items-center gap-2"><ng-content /></div>
+      <div class="flex flex-wrap items-center gap-2"><ng-content /></div>
     </div>
   `,
 })

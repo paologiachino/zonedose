@@ -10,6 +10,7 @@ import {
   untracked,
 } from '@angular/core';
 
+import { button } from '../../shared/ui/ui-classes';
 import { TrackRange } from '../activities/elevation';
 import { ElevationProfileView } from '../activities/elevation-profile';
 import { hasDistance, trackLength } from '../activities/format';
@@ -121,10 +122,10 @@ interface Road {
       <div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
         @for (e of ends; track e.end) {
           <div class="flex items-center gap-2">
-            <span class="text-slate-600">{{ e.label }}</span>
+            <span class="text-muted">{{ e.label }}</span>
             <button
               type="button"
-              class="rounded-md border border-slate-300 bg-white px-2.5 py-1 hover:bg-slate-50 disabled:opacity-50"
+              [class]="ui.small"
               [attr.aria-label]="e.name + ' ' + step + ' m indietro'"
               [disabled]="busy()"
               (click)="move(e.end, -step)"
@@ -133,7 +134,7 @@ interface Road {
             </button>
             <button
               type="button"
-              class="rounded-md border border-slate-300 bg-white px-2.5 py-1 hover:bg-slate-50 disabled:opacity-50"
+              [class]="ui.small"
               [attr.aria-label]="e.name + ' ' + step + ' m avanti'"
               [disabled]="busy()"
               (click)="move(e.end, step)"
@@ -143,7 +144,7 @@ interface Road {
           </div>
         }
       </div>
-      <p class="text-sm text-slate-600">
+      <p class="text-sm text-muted">
         @if (tooShort()) {
           Un segmento deve essere lungo almeno {{ minLength }} m.
         } @else {
@@ -151,33 +152,28 @@ interface Road {
         }
       </p>
     } @else if (loading()) {
-      <p class="text-slate-500">Caricamento…</p>
+      <p class="text-muted">Caricamento…</p>
     } @else if (!error()) {
-      <p class="text-slate-600">
+      <p class="text-muted">
         Serve un'attività con un passaggio su questo segmento e la sua traccia: ora non ce n'è
         nessuna.
       </p>
     }
     @if (error(); as message) {
-      <p role="alert" class="text-sm text-red-700">{{ message }}</p>
+      <p role="alert" class="text-sm text-danger">{{ message }}</p>
     }
     <div class="flex gap-2">
       @if (road()) {
         <button
           type="button"
-          class="rounded-md bg-slate-900 px-3 py-1.5 text-sm text-white disabled:opacity-50"
+          [class]="ui.primary"
           [disabled]="busy() || tooShort() || !changed()"
           (click)="save()"
         >
           {{ busy() ? 'Cerco i passaggi…' : 'Salva' }}
         </button>
       }
-      <button
-        type="button"
-        class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm disabled:opacity-50"
-        [disabled]="busy()"
-        (click)="cancelled.emit()"
-      >
+      <button type="button" [class]="ui.secondary" [disabled]="busy()" (click)="cancelled.emit()">
         Annulla
       </button>
     </div>
@@ -185,6 +181,13 @@ interface Road {
   host: { class: 'flex flex-col gap-3' },
 })
 export class SegmentEnds {
+  protected readonly ui = {
+    primary: button('primary'),
+    secondary: button('secondary'),
+    /** The arrow buttons: secondary, smaller. */
+    small: `${button('secondary')} px-2.5! py-1!`,
+  };
+
   private readonly api = inject(SegmentsService);
   private readonly garmin = inject(GarminService);
   private readonly destroyRef = inject(DestroyRef);

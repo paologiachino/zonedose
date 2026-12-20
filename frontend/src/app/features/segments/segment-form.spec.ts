@@ -147,4 +147,29 @@ describe('SegmentForm', () => {
     await Promise.resolve();
     expect(created).toBe(0);
   });
+
+  it('uses the shared buttons and inputs', async () => {
+    expect(button('Crea segmento')!.classList).toContain('border-line');
+    await openForm();
+    const form = el().querySelector('form')!;
+    expect(form.classList).toContain('rounded-2xl');
+    expect(form.classList).toContain('border-hairline');
+    expect(button('Salva')!.classList).toContain('bg-navy');
+    expect(button('Annulla')!.classList).toContain('border-line');
+    expect(input()!.classList).toContain('bg-paper');
+    button('Salva')!.click();
+    backend.expectOne(REQUEST).flush(null, { status: 500, statusText: 'Server Error' });
+    await settle(fixture);
+    expect(el().querySelector('[role=alert]')?.classList).toContain('text-danger');
+    expect(el().innerHTML).not.toMatch(/slate-|emerald-|red-/);
+  });
+
+  it('says a segment was created in green', async () => {
+    await openForm();
+    button('Salva')!.click();
+    backend.expectOne(REQUEST).flush(segmentDetail({ passes: 3 }));
+    await settle(fixture);
+    expect(el().querySelector('[role=status]')?.classList).toContain('text-ok');
+    expect(el().innerHTML).not.toMatch(/slate-|emerald-|red-/);
+  });
 });

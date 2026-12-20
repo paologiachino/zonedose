@@ -2,6 +2,7 @@ import { Component, computed, effect, inject, input, signal } from '@angular/cor
 import { RouterLink } from '@angular/router';
 
 import { PageSection } from '../../shared/page-section';
+import { NAME_LINK } from '../../shared/ui/ui-classes';
 import { formatDistance, formatDuration } from '../activities/format';
 import { PlaceBadge } from './place-badge';
 import { describeSegmentError, formatGap, formatGrade, formatPassSpeed } from './segments.format';
@@ -12,35 +13,35 @@ import { ActivitySegment, SegmentsService } from './segments.service';
   selector: 'app-activity-segments',
   imports: [PageSection, PlaceBadge, RouterLink],
   template: `
-    <app-page-section key="segments" heading="Segmenti"
+    <app-page-section key="segments" heading="Segmenti" headingClass="text-[22px] font-bold"
       ><ng-template>
         @if (error(); as message) {
-          <p role="alert" class="text-sm text-red-700">{{ message }}</p>
+          <p role="alert" class="text-sm text-danger">{{ message }}</p>
         } @else if (passes(); as list) {
           @if (list.length === 0) {
-            <p class="text-sm text-slate-600">
+            <p class="text-sm text-muted">
               Nessun segmento in questa attività. Per crearne uno, scegli un tratto sul profilo
               altimetrico.
             </p>
           } @else {
             <ul
-              class="flex flex-col divide-y divide-slate-100 rounded-md border border-slate-200 bg-white"
+              class="flex flex-col divide-y divide-hairline rounded-2xl border border-hairline bg-white shadow-raised"
             >
               @for (p of list; track p.segment_id + '-' + p.number) {
-                <li class="flex items-center gap-3 p-3 text-sm">
+                <li class="flex items-center gap-3 px-4 py-3 text-sm">
                   @if (p.of > 1) {
                     <app-place-badge [rank]="p.rank" [of]="p.of" />
                   }
                   <div class="min-w-0 flex-1">
                     <a
                       [routerLink]="['/segments', p.segment_id]"
-                      class="font-medium wrap-anywhere text-indigo-700 hover:underline"
+                      class="{{ nameLink }} wrap-anywhere"
                       >{{ p.name }}</a
                     >
                     @if (lapped().has(p.segment_id)) {
-                      <span class="text-slate-500"> · giro {{ p.number }}</span>
+                      <span class="text-muted"> · giro {{ p.number }}</span>
                     }
-                    <p class="text-slate-600">
+                    <p class="text-muted">
                       {{ distance(p.length_m) }}
                       @if (p.average_grade !== null) {
                         · {{ grade(p.average_grade) }}
@@ -52,13 +53,13 @@ import { ActivitySegment, SegmentsService } from './segments.service';
                     </p>
                   </div>
                   <div class="shrink-0 text-right tabular-nums">
-                    <p class="text-base font-medium">{{ duration(p.seconds) }}</p>
+                    <p class="text-base font-bold">{{ duration(p.seconds) }}</p>
                     @if (p.of === 1) {
-                      <p class="text-slate-500">Unico passaggio</p>
+                      <p class="text-muted">Unico passaggio</p>
                     } @else if (p.rank === 1) {
-                      <p class="font-medium text-emerald-800">Miglior tempo</p>
+                      <p class="font-bold text-ok">Miglior tempo</p>
                     } @else {
-                      <p class="text-slate-600">{{ gap(p.behind_s) }} dal primo</p>
+                      <p class="text-muted">{{ gap(p.behind_s) }} dal primo</p>
                     }
                   </div>
                 </li>
@@ -66,13 +67,14 @@ import { ActivitySegment, SegmentsService } from './segments.service';
             </ul>
           }
         } @else {
-          <p class="text-sm text-slate-500">Caricamento…</p>
+          <p class="text-sm text-muted">Caricamento…</p>
         }
       </ng-template></app-page-section
     >
   `,
 })
 export class ActivitySegments {
+  protected readonly nameLink = NAME_LINK;
   private readonly api = inject(SegmentsService);
 
   readonly activityId = input.required<number>();

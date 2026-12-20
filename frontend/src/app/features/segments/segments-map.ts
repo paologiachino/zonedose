@@ -14,12 +14,13 @@ import {
 import { RouterLink } from '@angular/router';
 
 // Types only: MapLibre itself is loaded on demand
-import type { GeoJSONSource, Marker } from 'maplibre-gl';
+import type { GeoJSONSource, LayerSpecification, Marker } from 'maplibre-gl';
 
-import { NAVY } from '../../shared/charts/palette';
+import { CORAL, NAVY, WHITE } from '../../shared/charts/palette';
+import { NAME_LINK } from '../../shared/ui/ui-classes';
 import { baseSource, loadMapLibre } from '../../shared/map/maplibre';
 import { trackView } from '../activities/track-map';
-import { SEGMENT_SPORT_COLORS, SEGMENT_SPORT_LABELS, SEGMENT_SPORTS } from './segments.format';
+import { SEGMENT_SPORT_LABELS } from './segments.format';
 import type { SegmentSport } from './segments.service';
 
 /** A segment as the map draws and describes it. */
@@ -54,6 +55,63 @@ const CLUSTER_RADIUS = 45;
 const HIT = 8;
 const LINES = ['segments', 'proposals', 'starts'];
 
+/** Round ends and joins for the lines. */
+const ROUND = { 'line-join': 'round', 'line-cap': 'round' } as const;
+
+/**
+ * The map's own layers, on top of the base: every segment coral whatever its
+ * sport, proposals dashed, the selected one navy on top, each start white with
+ * a navy ring.
+ */
+export function segmentsMapLayers(): LayerSpecification[] {
+  return [
+    {
+      // White under the lines: they stay readable over roads and woods
+      id: 'outline',
+      type: 'line',
+      source: 'lines',
+      layout: ROUND,
+      paint: { 'line-color': WHITE, 'line-width': 7 },
+    },
+    {
+      id: 'segments',
+      type: 'line',
+      source: 'lines',
+      filter: ['!', ['get', 'proposed']],
+      layout: ROUND,
+      paint: { 'line-color': CORAL, 'line-width': 4 },
+    },
+    {
+      id: 'proposals',
+      type: 'line',
+      source: 'lines',
+      filter: ['get', 'proposed'],
+      paint: { 'line-color': CORAL, 'line-width': 4, 'line-dasharray': [1.5, 1] },
+    },
+    {
+      id: 'selected',
+      type: 'line',
+      source: 'lines',
+      filter: ['==', ['get', 'id'], -1],
+      layout: ROUND,
+      paint: { 'line-color': NAVY, 'line-width': 5 },
+    },
+    {
+      // Where each one starts: from here it goes to the other end
+      id: 'starts',
+      type: 'circle',
+      source: 'starts',
+      filter: ['!', ['has', 'point_count']],
+      paint: {
+        'circle-radius': 6,
+        'circle-color': WHITE,
+        'circle-stroke-color': NAVY,
+        'circle-stroke-width': 2.5,
+      },
+    },
+  ];
+}
+
 /**
  * Draws many segments on one map. Behind a service, as TrackMapRenderer is,
  * so the page can be tested without a real map.
@@ -68,7 +126,6 @@ export class SegmentsMapRenderer {
     const maplibre = await loadMapLibre();
     type Data = Extract<Parameters<GeoJSONSource['setData']>[0], object>;
     const empty: Data = { type: 'FeatureCollection', features: [] };
-    const round = { 'line-join': 'round' as const, 'line-cap': 'round' as const };
     let map: InstanceType<typeof maplibre.Map>;
     try {
       map = new maplibre.Map({
@@ -88,57 +145,7 @@ export class SegmentsMapRenderer {
               clusterRadius: CLUSTER_RADIUS,
             },
           },
-          layers: [
-            { id: 'base', type: 'raster', source: 'base' },
-            {
-              id: 'selected',
-              type: 'line',
-              source: 'lines',
-              filter: ['==', ['get', 'id'], -1],
-              layout: round,
-              paint: { 'line-color': NAVY, 'line-width': 12, 'line-opacity': 0.45 },
-            },
-            {
-              // White under the colours: they stay readable over roads and woods
-              id: 'outline',
-              type: 'line',
-              source: 'lines',
-              layout: round,
-              paint: { 'line-color': '#ffffff', 'line-width': 7 },
-            },
-            {
-              id: 'segments',
-              type: 'line',
-              source: 'lines',
-              filter: ['!', ['get', 'proposed']],
-              layout: round,
-              paint: { 'line-color': ['get', 'color'], 'line-width': 4 },
-            },
-            {
-              id: 'proposals',
-              type: 'line',
-              source: 'lines',
-              filter: ['get', 'proposed'],
-              paint: {
-                'line-color': ['get', 'color'],
-                'line-width': 4,
-                'line-dasharray': [1.5, 1],
-              },
-            },
-            {
-              // Where each one starts: from here it goes to the other end
-              id: 'starts',
-              type: 'circle',
-              source: 'starts',
-              filter: ['!', ['has', 'point_count']],
-              paint: {
-                'circle-radius': 6,
-                'circle-color': ['get', 'color'],
-                'circle-stroke-color': '#ffffff',
-                'circle-stroke-width': 2,
-              },
-            },
-          ],
+          layers: [{ id: 'base', type: 'raster', source: 'base' }, ...segmentsMapLayers()],
         },
       });
     } catch (error) {
@@ -204,11 +211,7 @@ export class SegmentsMapRenderer {
       if (!loaded) {
         return;
       }
-      const properties = (s: MapSegment) => ({
-        id: s.id,
-        proposed: s.proposed,
-        color: SEGMENT_SPORT_COLORS[s.sport],
-      });
+      const properties = (s: MapSegment) => ({ id: s.id, proposed: s.proposed });
       (map.getSource('lines') as GeoJSONSource).setData({
         type: 'FeatureCollection',
         features: segments.map((s) => ({
@@ -275,31 +278,29 @@ export class SegmentsMapRenderer {
   }
 }
 
-/** The segments of the page on one map, coloured by sport; a click on one says which it is. */
+/** The segments of the page on one map, all in coral; a click on one says which it is. */
 @Component({
   selector: 'app-segments-map',
   imports: [RouterLink],
   template: `
-    <div class="relative h-96 w-full overflow-hidden rounded-md border border-slate-200">
+    <div class="relative h-96 w-full overflow-hidden rounded-2xl border border-hairline">
       <div #map class="h-full w-full" role="region" aria-label="Mappa dei segmenti"></div>
       @if (selected(); as s) {
         <div
-          class="absolute bottom-8 left-2 flex max-w-[calc(100%-1rem)] items-start gap-3 rounded-md bg-white p-3 shadow-md"
+          class="absolute bottom-8 left-2 flex max-w-[calc(100%-1rem)] items-start gap-3 rounded-xl bg-white p-3 shadow-raised"
         >
           <div class="min-w-0">
-            <a
-              [routerLink]="['/segments', s.id]"
-              class="font-medium wrap-anywhere text-indigo-700 hover:underline"
-              >{{ s.name }}</a
-            >
-            <p class="text-sm text-slate-600">
+            <a [routerLink]="['/segments', s.id]" class="{{ nameLink }} wrap-anywhere">{{
+              s.name
+            }}</a>
+            <p class="text-sm text-muted">
               {{ labels[s.sport] }}{{ s.proposed ? ' · proposta' : '' }} · {{ s.detail }}
             </p>
           </div>
           <button
             type="button"
             aria-label="Chiudi"
-            class="-mt-1 px-1 text-lg leading-none text-slate-500 hover:text-slate-800"
+            class="-mt-1 px-1 text-lg leading-none text-muted hover:text-navy"
             (click)="picked.set(null)"
           >
             ×
@@ -308,7 +309,7 @@ export class SegmentsMapRenderer {
       }
       @if (status() === 'failed' || status() === 'unavailable') {
         <p
-          class="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-slate-600"
+          class="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-muted"
         >
           {{
             status() === 'failed'
@@ -318,22 +319,19 @@ export class SegmentsMapRenderer {
         </p>
       }
     </div>
-    <ul
-      aria-label="Legenda"
-      class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600"
-    >
-      @for (sport of sports(); track sport) {
+    @if (hasProposals()) {
+      <ul
+        aria-label="Legenda"
+        class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted"
+      >
         <li class="flex items-center gap-1.5">
-          <span class="h-1 w-5 rounded-full" [style.background-color]="colors[sport]"></span
-          >{{ labels[sport] }}
+          <span class="h-1 w-5 rounded-full bg-coral"></span>Segmento
         </li>
-      }
-      @if (hasProposals()) {
         <li class="flex items-center gap-1.5">
-          <span class="w-5 border-t-4 border-dashed border-slate-500"></span>Proposta
+          <span class="w-5 border-t-4 border-dashed border-coral"></span>Proposta
         </li>
-      }
-    </ul>
+      </ul>
+    }
   `,
 })
 export class SegmentsMap {
@@ -341,12 +339,7 @@ export class SegmentsMap {
 
   protected readonly status = signal<'loading' | 'ready' | 'unavailable' | 'failed'>('loading');
   protected readonly labels = SEGMENT_SPORT_LABELS;
-  protected readonly colors = SEGMENT_SPORT_COLORS;
-
-  /** The sports on the map, always in the same order. */
-  protected readonly sports = computed(() =>
-    SEGMENT_SPORTS.filter((sport) => this.segments().some((s) => s.sport === sport)),
-  );
+  protected readonly nameLink = NAME_LINK;
   protected readonly hasProposals = computed(() => this.segments().some((s) => s.proposed));
 
   protected readonly picked = signal<number | null>(null);

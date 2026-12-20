@@ -81,7 +81,9 @@ describe('ActivitySegments', () => {
     await settle(fixture);
     backend.expectOne(URL).flush(null, { status: 500, statusText: 'Server Error' });
     await settle(fixture);
-    expect(el().querySelector('[role=alert]')?.textContent).toContain('caricare i segmenti');
+    const alert = el().querySelector('[role=alert]');
+    expect(alert?.textContent).toContain('caricare i segmenti');
+    expect(alert?.classList).toContain('text-danger');
     expect(el().textContent).not.toContain('Nessun segmento');
   });
 
@@ -94,5 +96,24 @@ describe('ActivitySegments', () => {
     old.flush([]);
     await settle(fixture);
     expect(rows()).toHaveLength(1);
+  });
+
+  it('uses the shared look', async () => {
+    await open([
+      activitySegment(),
+      activitySegment({ segment_id: 8, name: 'Synthetic flat', rank: 1, of: 3, behind_s: 0 }),
+    ]);
+    const heading = el().querySelector('h2')!;
+    expect(heading.classList).toContain('text-[22px]');
+    expect(heading.classList).toContain('font-bold');
+    const link = el().querySelector('li a')!;
+    expect(link.classList).toContain('text-navy');
+    expect(link.classList).toContain('wrap-anywhere');
+    const best = [...el().querySelectorAll('p')].find(
+      (p) => p.textContent?.trim() === 'Miglior tempo',
+    );
+    expect(best?.classList).toContain('text-ok');
+    expect(el().querySelector('ul')?.classList).toContain('divide-hairline');
+    expect(el().innerHTML).not.toMatch(/slate-|indigo-|emerald-|red-/);
   });
 });
