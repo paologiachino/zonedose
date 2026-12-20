@@ -11,7 +11,9 @@ import {
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
-import { PageHeader } from '../../shared/page-header';
+import { FigureTile } from '../../shared/ui/figure-tile';
+import { PageBand } from '../../shared/ui/page-band';
+import { ALERT, button, LINK, segment } from '../../shared/ui/ui-classes';
 import {
   describeGarminError,
   GarminCurve,
@@ -23,7 +25,16 @@ import {
 import { addDays, datesBetween, hoursMinutes, localDate, parseLocal } from '../home/daily-summary';
 import { DayCurve } from './day-curve';
 import { DayTrend } from './day-trend';
-import { clock, eventLabel, figures, METRICS, signed, sleepComponents } from './metrics';
+import {
+  clock,
+  eventLabel,
+  figures,
+  hrvBadge,
+  METRICS,
+  signed,
+  sleepComponents,
+  splitFigures,
+} from './metrics';
 
 /** Days in the chart at the bottom. */
 const TREND_DAYS = 30;
@@ -69,7 +80,7 @@ function dayTitle(date: string, night: boolean): string {
  */
 @Component({
   selector: 'app-recovery',
-  imports: [DayCurve, DayTrend, PageHeader, RouterLink],
+  imports: [DayCurve, DayTrend, FigureTile, PageBand, RouterLink],
   templateUrl: './recovery.html',
 })
 export class Recovery {
@@ -85,6 +96,7 @@ export class Recovery {
   protected readonly signed = signed;
   protected readonly eventLabel = eventLabel;
   protected readonly duration = hoursMinutes;
+  protected readonly ui = { alert: ALERT, link: LINK, onNavy: button('on-navy'), segment };
 
   protected readonly today = localDate(new Date());
 
@@ -184,6 +196,17 @@ export class Recovery {
         ? days.value.filter((d) => d.date >= from && d.date <= this.date())
         : [];
     return figures(info.metric, detail.value, week);
+  });
+
+  /** The band's tiles and chips. */
+  protected readonly band = computed(() => splitFigures(this.figures()));
+
+  /** The HRV status as a badge on the band; null on the other measures. */
+  protected readonly badge = computed(() => {
+    const detail = this.detail();
+    return detail.state === 'ready' && this.info()?.metric === 'hrv'
+      ? hrvBadge(detail.value)
+      : null;
   });
 
   /** The phases present, as shares of the night; empty when none. */

@@ -102,12 +102,15 @@ describe('Recovery', () => {
 
   beforeEach(() => (harness = undefined as unknown as RouterTestingHarness));
 
+  /** The band's figures, tiles and chips, by label; a no-break space reads as a space. */
   function figures(page: HTMLElement): Record<string, string> {
+    const values = page.querySelector('[aria-label="Valori del giorno"]');
+    const read = (node: Element, part: string) =>
+      node.querySelector(`[data-part="${part}"]`)!.textContent!.replace(/\s+/g, ' ').trim();
     return Object.fromEntries(
-      [...page.querySelectorAll('[aria-label="Valori del giorno"] dl > div')].map((d) => [
-        d.querySelector('dt')!.textContent!.trim(),
-        d.querySelector('dd')!.textContent!.replace(/\s+/g, ' ').trim(),
-      ]),
+      [...(values?.querySelectorAll('app-figure-tile, [data-test="figure-chip"]') ?? [])].map(
+        (f) => [read(f, 'label'), read(f, 'value')],
+      ),
     );
   }
 
@@ -290,4 +293,89 @@ describe('Recovery', () => {
       expect(api.curve).not.toHaveBeenCalled();
     },
   );
+
+  describe('band', () => {
+    const band = (page: HTMLElement) => page.querySelector('app-page-band')!;
+
+    it('opens with a navy band', async () => {
+      const page = await open(`/recovery/hrv/${DAY}`);
+      const b = band(page);
+      expect(b.querySelector('h1')?.textContent).toContain('HRV');
+      expect(b.textContent).toContain('Notte tra venerdì 4 e sabato 5 dicembre 2026');
+      expect(b.querySelector('a[aria-label="Giorno precedente"]')?.classList).toContain(
+        'bg-white/8',
+      );
+      expect(b.querySelector('a[aria-label="Giorno successivo"]')?.classList).toContain(
+        'bg-white/8',
+      );
+      expect(b.querySelector('input[type="date"]')).not.toBeNull();
+      const current = b.querySelector('nav[aria-label="Misure"] a[aria-current="page"]')!;
+      expect(current.classList).toContain('bg-coral');
+      expect(current.classList).toContain('text-navy');
+      expect(b.querySelector('[aria-label="Valori del giorno"]')).not.toBeNull();
+    });
+
+    it('puts the first four figures in tiles and the rest in chips', async () => {
+      let page = await open(`/recovery/sleep/${DAY}`);
+      const label = (n: Element) => n.querySelector('[data-part="label"]')!.textContent!.trim();
+      expect([...band(page).querySelectorAll('app-figure-tile')].map(label)).toEqual([
+        'Punteggio',
+        'Durata',
+        'Inizio sonno',
+        'Sveglia',
+      ]);
+      expect([...band(page).querySelectorAll('[data-test="figure-chip"]')].map(label)).toEqual([
+        'Risvegli',
+        'Respirazione',
+        'Battito medio',
+        'Ossigenazione',
+      ]);
+      page = await open(`/recovery/heart-rate/${DAY}`);
+      expect(band(page).querySelectorAll('app-figure-tile')).toHaveLength(4);
+      expect(band(page).querySelector('[data-test="figure-chips"]')).toBeNull();
+    });
+
+    it('shows the HRV status as a badge above the tiles', async () => {
+      let page = await open(`/recovery/hrv/${DAY}`);
+      const badge = band(page).querySelector('[data-test="status"]')!;
+      expect(badge.textContent?.trim()).toBe('Bilanciato');
+      expect(badge.classList).toContain('text-ok-on-navy');
+      api.day.mockResolvedValue(dayDetail(DAY, { ...FULL, hrv_status: null }));
+      page = await open(`/recovery/hrv/2026-12-04`);
+      expect(band(page).querySelector('[data-test="status"]')).toBeNull();
+      expect(page.textContent).not.toContain('Stato');
+    });
+
+    it('keeps the band when the day cannot be read', async () => {
+      api.day.mockRejectedValue(new HttpErrorResponse({ status: 500 }));
+      const page = await open(`/recovery/sleep/${DAY}`);
+      expect(band(page).querySelector('a[aria-label="Giorno precedente"]')).not.toBeNull();
+      const alert = page.querySelector('[role="alert"]')!;
+      expect(alert.closest('app-page-band')).toBeNull();
+      expect(alert.classList).toContain('border-danger-line');
+    });
+
+    it('leaves the next day inert on today', async () => {
+      const page = await open('/recovery/hrv/2026-12-07');
+      const next = [...band(page).querySelectorAll('[bandActions] *')].find(
+        (n) => n.textContent?.trim() === '›',
+      )!;
+      expect(next.tagName).toBe('SPAN');
+      expect(next.getAttribute('aria-hidden')).toBe('true');
+    });
+
+    it('shows dashes for a day without data', async () => {
+      api.day.mockResolvedValue(dayDetail(DAY));
+      const page = await open(`/recovery/heart-rate/${DAY}`);
+      // The 7-day average comes from the days around it, not from this one
+      expect(figures(page)).toEqual({
+        'A riposo': '—',
+        'Media 7 giorni': '48 bpm',
+        Minimo: '—',
+        Massimo: '—',
+      });
+      expect(band(page).querySelector('[data-test="figure-chips"]')).toBeNull();
+      expect(band(page).querySelector('[data-test="status"]')).toBeNull();
+    });
+  });
 });
