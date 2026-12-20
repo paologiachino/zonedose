@@ -159,12 +159,12 @@ describe('comparison page', () => {
     expect(page.textContent).toContain('Tempo nelle zone');
     expect(page.textContent).toContain('Curva di potenza');
     expect(page.textContent).toContain('Grafici');
-    // 3080 s against 3140 s over the same distance: one minute faster, in green
+    // 3080 s against 3140 s over the same distance: one minute faster, in the better tone
     const duration = [...page.querySelectorAll('tr')].find((r) =>
       r.textContent?.includes('Durata'),
     )!;
     expect(duration.textContent).toContain('−1:00');
-    expect(duration.querySelector('.text-emerald-700')).not.toBeNull();
+    expect(duration.querySelector('.text-ok')).not.toBeNull();
   });
 
   it('draws each measure with both activities, a legend and no group', async () => {
@@ -258,7 +258,7 @@ describe('comparison page', () => {
     await open('/activities/compare?a=2&b=1');
     const page = await answer(NEWER, detail(1, '2026-11-01T07:00:00Z', 'cycling'), null, null);
     expect(page.textContent).toContain('Sport diversi: i valori non sono colorati');
-    expect(page.querySelector('.text-emerald-700, .text-rose-700')).toBeNull();
+    expect(page.querySelector('.text-ok, .text-danger')).toBeNull();
   });
 
   it('swaps the two activities', async () => {
@@ -267,4 +267,64 @@ describe('comparison page', () => {
     const swap = [...page.querySelectorAll('a')].find((l) => l.textContent?.includes('Scambia'))!;
     expect(swap.getAttribute('href')).toBe('/activities/compare?a=1&b=2');
   });
+
+  it('marks the first activity navy and the second coral', async () => {
+    await open('/activities/compare?a=2&b=1');
+    const page = await answer(NEWER, OLDER, null, null);
+    const markers = [...page.querySelectorAll('[data-test=side-marker]')];
+    expect(
+      markers.map((m) => [m.classList.contains('bg-navy'), m.classList.contains('bg-coral')]),
+    ).toEqual([
+      [true, false],
+      [false, true],
+    ]);
+    const z1 = [...page.querySelectorAll('li')].find((l) => l.textContent?.includes('Z1'))!;
+    const bars = [...z1.querySelectorAll('[data-test=zone-bar]')];
+    expect(bars.map((b) => b.classList.contains('bg-navy'))).toEqual([true, false]);
+    expect(bars[1].classList).toContain('bg-coral');
+  });
+
+  it('colours deltas better ok, worse danger, otherwise muted', async () => {
+    await open('/activities/compare?a=1&b=2');
+    const page = await answer(OLDER, NEWER, null, null, [1, 2]);
+    const duration = [...page.querySelectorAll('tr')].find((r) =>
+      r.textContent?.includes('Durata'),
+    )!;
+    expect(duration.querySelector('.text-danger')).not.toBeNull();
+    const cells = [...page.querySelectorAll('td')];
+    expect(cells.some((c) => c.classList.contains('text-muted'))).toBe(true);
+  });
+
+  it('has no old colours: tables in cards, muted headers', async () => {
+    await open('/activities/compare?a=2&b=1');
+    const page = await answer(NEWER, OLDER, track(2), track(1));
+    expect(page.querySelector('main')!.innerHTML).not.toMatch(
+      /slate-|indigo-|emerald-|rose-|red-|amber-|orange-/,
+    );
+    const frame = page.querySelector('table')!.parentElement!;
+    expect(frame.classList).toContain('border-hairline');
+    expect(frame.classList).toContain('rounded-2xl');
+    expect(page.querySelector('thead th')?.classList).toContain('text-muted');
+    const swap = [...page.querySelectorAll('a')].find((l) => l.textContent?.includes('Scambia'))!;
+    expect(swap.classList).toContain('border-line');
+  });
+
+  it('shows a server error in the shared alert', async () => {
+    await open('/activities/compare?a=2&b=1');
+    backend
+      .expectOne('/api/garmin/activities/2')
+      .flush({ detail: 'boom' }, { status: 500, statusText: 'Server Error' });
+    for (const url of [
+      '/api/garmin/activities/1',
+      '/api/garmin/activities/2/track',
+      '/api/garmin/activities/1/track',
+    ]) {
+      backend.match(url).forEach((r) => r.flush({ detail: 'x' }, notFound));
+    }
+    await settle(harness);
+    await settle(harness);
+    expect(page().querySelector('[role=alert]')?.classList).toContain('border-danger-line');
+  });
+
+  const page = () => harness.routeNativeElement as HTMLElement;
 });
