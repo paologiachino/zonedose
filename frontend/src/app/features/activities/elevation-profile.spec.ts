@@ -77,6 +77,15 @@ describe('ElevationProfileView', () => {
     return { fixture, host: fixture.componentInstance, el: fixture.nativeElement as HTMLElement };
   }
 
+  it('sits in a white raised card with no old colours', async () => {
+    const { el } = await render();
+    const figure = el.querySelector('figure');
+    for (const c of ['rounded-2xl', 'border-hairline', 'bg-white', 'shadow-raised']) {
+      expect(figure?.classList).toContain(c);
+    }
+    expect(el.innerHTML).not.toMatch(/slate-|indigo-|gray-/);
+  });
+
   it('points at a point of the track chosen elsewhere', async () => {
     stubPointer(false);
     const { fixture, host } = await render();

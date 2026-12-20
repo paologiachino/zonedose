@@ -12,6 +12,7 @@ import {
   smoothedClimb,
 } from './elevation';
 import { trackLength } from './format';
+import { CORAL, GRID, MUTED, NAVY, withAlpha } from '../../shared/charts/palette';
 
 /** A synthetic track: one point a second, 10 m apart, heading east. */
 function track(options: {
@@ -181,5 +182,27 @@ describe('elevationOption', () => {
     expect(o.series[0].data.map(([, y]) => y)).toEqual(p.altitude);
     expect(o.brush.brushType).toBe('lineX');
     expect(o.brush.xAxisIndex).toBe(0);
+  });
+});
+
+describe('elevationOption colours', () => {
+  it('draws the profile in navy on light grid lines, the chosen stretch in coral', () => {
+    const p = elevationProfile(track({ points: 20, altitude: (i) => i }))!;
+    const o = elevationOption(p) as unknown as {
+      xAxis: { axisLabel: { color: string } };
+      yAxis: { axisLabel: { color: string }; splitLine: { lineStyle: { color: string } } };
+      series: { lineStyle: object; areaStyle: { color: string } }[];
+      brush: { brushStyle: object };
+    };
+    expect(o.xAxis.axisLabel.color).toBe(MUTED);
+    expect(o.yAxis.axisLabel.color).toBe(MUTED);
+    expect(o.yAxis.splitLine.lineStyle.color).toBe(GRID);
+    expect(o.series[0].lineStyle).toEqual({ color: NAVY, width: 2 });
+    expect(o.series[0].areaStyle.color).toBe(withAlpha(NAVY, 0.08));
+    expect(o.brush.brushStyle).toEqual({
+      color: withAlpha(CORAL, 0.1),
+      borderColor: CORAL,
+      borderWidth: 1,
+    });
   });
 });

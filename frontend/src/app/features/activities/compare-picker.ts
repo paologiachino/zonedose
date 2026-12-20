@@ -1,4 +1,5 @@
 import { DatePipe } from '@angular/common';
+import { badge, button, chip, INPUT, LINK } from '../../shared/ui/ui-classes';
 import { Component, computed, inject, input, OnDestroy, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
@@ -26,30 +27,25 @@ const PICK_LIMIT = 20;
   selector: 'app-compare-picker',
   imports: [DatePipe, RouterLink],
   template: `
-    <button
-      type="button"
-      class="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-50"
-      [attr.aria-expanded]="open()"
-      (click)="toggle()"
-    >
+    <button type="button" [class]="onNavyButton" [attr.aria-expanded]="open()" (click)="toggle()">
       Confronta con…
     </button>
     @if (open()) {
-      <div class="mt-2 flex flex-col gap-3 rounded-md border border-slate-200 bg-white p-3">
+      <div
+        class="mt-2 flex w-full max-w-md flex-col gap-3 rounded-2xl bg-white p-4 text-navy shadow-raised"
+      >
         <input
           type="search"
           placeholder="Cerca per nome"
           aria-label="Cerca un'attività per nome"
-          class="rounded-md border border-slate-300 px-2 py-1 text-sm"
+          [class]="input"
           [value]="text()"
           (input)="search($any($event.target).value)"
         />
-        <div class="flex flex-wrap gap-2 text-sm">
+        <div class="flex flex-wrap gap-2">
           <button
             type="button"
-            class="rounded-full border px-2.5 py-0.5"
-            [class.bg-indigo-600]="!filtering()"
-            [class.text-white]="!filtering()"
+            [class]="chipClass(!filtering())"
             [attr.aria-pressed]="!filtering()"
             (click)="reset()"
           >
@@ -58,9 +54,7 @@ const PICK_LIMIT = 20;
           @for (s of sports(); track s.sport) {
             <button
               type="button"
-              class="rounded-full border px-2.5 py-0.5"
-              [class.bg-indigo-600]="sport() === s.sport"
-              [class.text-white]="sport() === s.sport"
+              [class]="chipClass(sport() === s.sport)"
               [attr.aria-pressed]="sport() === s.sport"
               (click)="pickSport(s.sport)"
             >
@@ -71,34 +65,33 @@ const PICK_LIMIT = 20;
         <a
           routerLink="/activities"
           [queryParams]="{ compare: activity().id }"
-          class="self-start text-sm text-indigo-700 hover:underline"
+          class="self-start text-sm"
+          [class]="link"
           >Scegli un'altra attività</a
         >
         @if (error(); as message) {
-          <p role="alert" class="text-sm text-red-800">{{ message }}</p>
+          <p role="alert" class="text-sm font-bold text-danger">{{ message }}</p>
         }
         @if (loading()) {
-          <p class="text-sm text-slate-500">Caricamento…</p>
+          <p class="text-sm text-muted">Caricamento…</p>
         } @else if (items().length === 0) {
-          <p class="text-sm text-slate-500">Nessuna attività da confrontare.</p>
+          <p class="text-sm text-muted">Nessuna attività da confrontare.</p>
         } @else {
-          <ul class="flex flex-col divide-y divide-slate-100">
+          <ul class="flex flex-col divide-y divide-hairline">
             @for (item of items(); track item.id) {
               <li>
                 <a
                   routerLink="/activities/compare"
                   [queryParams]="query(item)"
-                  class="flex flex-wrap items-baseline justify-between gap-2 py-1.5 text-sm hover:bg-slate-50"
+                  class="-mx-2 flex flex-wrap items-baseline justify-between gap-2 rounded-lg px-2 py-2 text-sm hover:bg-pearl focus-visible:outline-2 focus-visible:outline-navy"
                 >
-                  <span>
-                    <span class="font-medium">{{ item.name ?? 'Attività' }}</span>
+                  <span class="min-w-0">
+                    <span class="font-bold wrap-anywhere">{{ item.name ?? 'Attività' }}</span>
                     @if (item.same_route) {
-                      <span class="ml-1 rounded bg-emerald-100 px-1.5 text-xs text-emerald-800"
-                        >stesso percorso</span
-                      >
+                      <span class="ml-1" [class]="badge">stesso percorso</span>
                     }
                   </span>
-                  <span class="text-slate-500">
+                  <span class="text-muted">
                     {{ item.start_time | date: 'd MMM y' }} · {{ distance(item.distance_m) }} ·
                     {{ duration(item.duration_s) }}
                   </span>
@@ -112,6 +105,12 @@ const PICK_LIMIT = 20;
   `,
 })
 export class ComparePicker implements OnDestroy {
+  protected readonly onNavyButton = button('on-navy');
+  protected readonly chipClass = chip;
+  protected readonly input = INPUT;
+  protected readonly link = LINK;
+  protected readonly badge = badge();
+
   private readonly api = inject(GarminService);
 
   /** The activity of the page, compared with the one picked. */

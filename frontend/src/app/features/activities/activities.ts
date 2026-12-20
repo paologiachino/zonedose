@@ -4,6 +4,9 @@ import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 
 import { PageHeader } from '../../shared/page-header';
 import { SEARCH_DELAY_MS } from '../../shared/search';
+import { Card } from '../../shared/ui/card';
+import { ChipGroup, ChipOption, OptionValue } from '../../shared/ui/chip-group';
+import { ALERT, badge, button, FIELD_LABEL, INPUT, LINK } from '../../shared/ui/ui-classes';
 import {
   ActivityFilter,
   describeGarminError,
@@ -18,7 +21,6 @@ import {
   formatDuration,
   formatPace,
   formatSpeed,
-  SPORT_BADGES,
   SPORT_LABELS,
   usesPace,
 } from './format';
@@ -108,7 +110,7 @@ function readQuery(params: ParamMap): ListQuery {
  */
 @Component({
   selector: 'app-activities',
-  imports: [DatePipe, PageHeader, RouterLink],
+  imports: [Card, ChipGroup, DatePipe, PageHeader, RouterLink],
   templateUrl: './activities.html',
 })
 export class Activities {
@@ -141,7 +143,36 @@ export class Activities {
 
   protected readonly periods = PERIODS;
   protected readonly sportLabels = SPORT_LABELS;
-  protected readonly sportBadges = SPORT_BADGES;
+  protected readonly ui = {
+    alert: ALERT,
+    badge: badge(),
+    fieldLabel: FIELD_LABEL,
+    input: INPUT,
+    link: LINK,
+    onNavy: button('on-navy'),
+    secondary: button('secondary'),
+  };
+  /** The bar of a comparison being chosen: navy, like the bands. */
+  protected readonly compareBar =
+    'flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-navy px-4 py-3 text-sm text-white shadow-band';
+  /** The small label above each figure of a row. */
+  protected readonly figureLabel = 'text-xs font-semibold text-muted';
+
+  /** Every sport (''), then the user's sports, each with how many activities it has. */
+  protected readonly sportOptions = computed((): ChipOption[] => [
+    { value: '', label: 'Tutti', count: this.total() },
+    ...this.sports().map((s) => ({ value: s.sport, label: SPORT_LABELS[s.sport], count: s.count })),
+  ]);
+
+  /** The second row: every type ('') and each Garmin type of the chosen sport. */
+  protected readonly typeOptions = computed(
+    (): ChipOption[] | null =>
+      (this.types() ?? null)?.map((t) => ({
+        value: t.type,
+        label: t.type ? activityTypeLabel(t.type) : 'Tutti i tipi',
+        count: t.count,
+      })) ?? null,
+  );
   protected readonly typeLabel = activityTypeLabel;
   protected readonly distance = formatDistance;
   protected readonly duration = formatDuration;
@@ -190,6 +221,11 @@ export class Activities {
   protected search(text: string): void {
     clearTimeout(this.searchTimer);
     this.searchTimer = setTimeout(() => this.change({ q: text }), SEARCH_DELAY_MS);
+  }
+
+  /** The chip group hands back '' (every sport) or one of the user's sports. */
+  protected chooseSportValue(value: OptionValue): void {
+    this.chooseSport(value as Sport | '');
   }
 
   protected chooseSport(sport: Sport | ''): void {

@@ -1,5 +1,6 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 
+import { button, chip } from '../../shared/ui/ui-classes';
 import type { TrackRange } from './elevation';
 import type { Axis, Series } from './format';
 import { LineChart } from './line-chart';
@@ -42,10 +43,7 @@ const SINGLE_HEIGHT = 'min(24rem, 60vh)';
               @for (s of charts().series; track s.key) {
                 <button
                   type="button"
-                  class="rounded-full border px-3 py-1 text-sm"
-                  [class]="
-                    s.key === chosen().key ? 'border-indigo-600 bg-indigo-50' : 'border-slate-300'
-                  "
+                  [class]="chipClass(s.key === chosen().key)"
                   [attr.aria-pressed]="s.key === chosen().key"
                   (click)="change({ key: s.key })"
                 >
@@ -77,11 +75,7 @@ const SINGLE_HEIGHT = 'min(24rem, 60vh)';
                 </svg>
               </button>
             }
-            <button
-              type="button"
-              class="flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-50"
-              (click)="change({ single: !single() })"
-            >
+            <button type="button" [class]="secondaryButton" (click)="change({ single: !single() })">
               <!-- The view it goes to -->
               <svg aria-hidden="true" viewBox="0 0 16 16" class="h-4 w-4" fill="currentColor">
                 @if (single()) {
@@ -125,7 +119,9 @@ export class TrackCharts {
   protected readonly gridHeight = GRID_HEIGHT;
   protected readonly singleHeight = SINGLE_HEIGHT;
   protected readonly arrowClasses =
-    'flex h-8 w-8 items-center justify-center rounded-full border border-slate-300 bg-white hover:bg-slate-50';
+    'flex h-8 w-8 items-center justify-center rounded-full border border-line bg-white text-navy hover:bg-pearl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy';
+  protected readonly chipClass = chip;
+  protected readonly secondaryButton = button('secondary');
 
   private readonly view = signal<View>(readView());
   /** With one measure there is nothing to switch. */

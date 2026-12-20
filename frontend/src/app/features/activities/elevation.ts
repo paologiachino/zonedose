@@ -1,5 +1,6 @@
 /** The elevation profile of a track and the figures of a stretch of it, kept pure for the tests. */
 
+import { CORAL, GRID, MUTED, NAVY, withAlpha } from '../../shared/charts/palette';
 import type { ChartOption } from '../../shared/charts/chart-renderer';
 import type { GarminTrack } from '../garmin/garmin.service';
 import {
@@ -188,14 +189,14 @@ export function elevationOption(profile: ElevationProfile): ChartOption {
       type: 'value',
       min: axis.values[0] ?? 0,
       max: axis.values.at(-1) ?? 0,
-      axisLabel: { formatter: (v: number) => axis.format(v), color: '#64748b' },
+      axisLabel: { formatter: (v: number) => axis.format(v), color: MUTED },
       splitLine: { show: false },
     },
     yAxis: {
       type: 'value',
       scale: true,
-      axisLabel: { formatter: '{value} m', color: '#64748b' },
-      splitLine: { lineStyle: { color: '#f1f5f9' } },
+      axisLabel: { formatter: '{value} m', color: MUTED },
+      splitLine: { lineStyle: { color: GRID } },
     },
     tooltip: {
       trigger: 'axis',
@@ -213,15 +214,15 @@ export function elevationOption(profile: ElevationProfile): ChartOption {
       transformable: false,
       // Only the band: ECharts' own toolbox buttons stay hidden
       toolbox: [],
-      brushStyle: { color: 'rgba(249, 115, 22, 0.15)', borderColor: '#f97316', borderWidth: 1 },
+      brushStyle: { color: withAlpha(CORAL, 0.1), borderColor: CORAL, borderWidth: 1 },
     },
     series: [
       {
         type: 'line',
         showSymbol: false,
         smooth: false,
-        lineStyle: { color: '#475569', width: 1.5 },
-        areaStyle: { color: '#cbd5e1', opacity: 0.6 },
+        lineStyle: { color: NAVY, width: 2 },
+        areaStyle: { color: withAlpha(NAVY, 0.08) },
         data: axis.values.map((x, i) => [x, profile.altitude[i]]),
       },
     ],

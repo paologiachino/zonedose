@@ -397,6 +397,92 @@ describe('activities pages', () => {
     return [...page.querySelectorAll('a')].find((a) => a.textContent?.trim() === 'Confronta');
   }
 
+  it('filters with the shared chip groups, counts included', async () => {
+    const page = await openList([activity(1, '2026-11-01T06:30:00Z')], '/activities?sport=running');
+    const sports = page.querySelector('app-chip-group [role=group][aria-label=Sport]')!;
+    const on = sports.querySelector('button[aria-pressed=true]')!;
+    expect(on.textContent?.replace(/\s+/g, ' ').trim()).toBe('Corsa 12');
+    expect(on.classList).toContain('bg-navy');
+    expect(page.querySelector('app-chip-group [role=group][aria-label=Tipo]')).not.toBeNull();
+    expect(page.querySelector('section[aria-label=Filtri]')?.closest('app-card')).not.toBeNull();
+    expect(page.querySelector('#activity-search')?.classList).toContain('bg-paper');
+  });
+
+  it('shows the list in one card, each figure with its label', async () => {
+    const page = await openList([
+      activity(1, '2026-11-01T06:30:00Z'),
+      activity(2, '2026-10-30T06:30:00Z', { type: 'road_biking', sport: 'cycling' }),
+    ]);
+    const list = page.querySelector('main ul')!;
+    expect(list.classList).toContain('rounded-2xl');
+    expect(list.classList).toContain('divide-hairline');
+    const [run, ride] = [...list.querySelectorAll(':scope > li')];
+    const labels = (li: Element) =>
+      [...li.querySelectorAll('dt')].map((d) => [
+        d.textContent?.trim(),
+        d.classList.contains('sr-only'),
+      ]);
+    expect(labels(run)).toEqual([
+      ['Distanza', false],
+      ['Durata', false],
+      ['Passo', false],
+      ['FC media', false],
+    ]);
+    expect(labels(ride).map(([l]) => l)).toContain('Velocità media');
+    // One width for every figure, so the columns line up from row to row
+    for (const d of list.querySelectorAll('dl > div')) {
+      expect(d.classList).toContain('sm:w-24');
+    }
+  });
+
+  it('names each activity in navy bold, wrapping, with a pearl sport badge', async () => {
+    const page = await openList([activity(1, '2026-11-01T06:30:00Z')]);
+    const row = page.querySelector('main ul > li')!;
+    const name = [...row.querySelectorAll('span')].find(
+      (s) => s.textContent?.trim() === 'Synthetic run 1',
+    )!;
+    // A flex item shrinks below its longest word only with min-w-0, and a word
+    // with no spaces breaks only with wrap-anywhere
+    for (const c of ['font-bold', 'text-navy', 'min-w-0', 'wrap-anywhere']) {
+      expect(name.classList).toContain(c);
+    }
+    const badge = [...row.querySelectorAll('span')].find((s) => s.textContent?.trim() === 'Corsa');
+    expect(badge?.classList).toContain('bg-pearl');
+    expect(page.querySelector('main')!.innerHTML).not.toMatch(/slate-|indigo-|red-|truncate/);
+  });
+
+  it('tints a row chosen for comparison and draws the compare bar on navy', async () => {
+    const page = await openList([
+      activity(1, '2026-10-01T06:30:00Z'),
+      activity(2, '2026-11-01T06:30:00Z'),
+    ]);
+    tick(page, 1).click();
+    await settle(harness);
+    expect(tick(page, 1).closest('li')?.classList).toContain('bg-chosen');
+    expect(tick(page, 2).closest('li')?.classList).not.toContain('bg-chosen');
+    const bar = page.querySelector('section[aria-label=Selezione]')!;
+    expect(bar.classList).toContain('bg-navy');
+    const picked = [...bar.querySelectorAll('span.font-bold')][0];
+    expect(picked.classList).toContain('min-w-0');
+    expect(picked.classList).toContain('wrap-anywhere');
+    expect(bar.classList).toContain('text-white');
+    expect(bar.querySelector('button[aria-label^=Togli]')?.classList).toContain('border-white/16');
+    tick(page, 2).click();
+    await settle(harness);
+    const go = compareLink(page)!;
+    expect(go.classList).toContain('bg-coral');
+    expect(go.classList).toContain('text-navy');
+  });
+
+  it('draws the compare-with bar on navy, Annulla on navy', async () => {
+    const page = await openList([activity(1, '2026-10-01T06:30:00Z')], '/activities?compare=9');
+    backend.expectOne('/api/garmin/activities/9').flush(detail(9));
+    await settle(harness);
+    const bar = page.querySelector('section[aria-label=Confronto]')!;
+    expect(bar.classList).toContain('bg-navy');
+    expect(button(page, 'Annulla').classList).toContain('border-white/16');
+  });
+
   it('compares two ticked activities, newer first, and refuses a third', async () => {
     const page = await openList([
       activity(1, '2026-10-01T06:30:00Z'),
@@ -684,18 +770,127 @@ describe('activities pages', () => {
     expect(page.querySelector('app-page-header nav')?.textContent).toContain('Allenamento');
   });
 
+  it('opens with a navy band: name, sport badge, date, visibility, compare and four tiles', async () => {
+    const page = await openDetail(1, detail(1), TRACK);
+    const band = page.querySelector('app-page-band') as HTMLElement;
+    expect(band.querySelector('h1')?.textContent).toContain('Synthetic run 1');
+    expect(band.querySelector('h1')?.classList).toContain('wrap-break-word');
+    const badge = [...band.querySelectorAll('span')].find((b) => b.textContent?.trim() === 'Corsa');
+    expect(badge?.classList).toContain('bg-white/10');
+    expect(band.textContent).toContain('2026');
+    // On the right of the title, not under it
+    const header = band.querySelector('app-page-header')!;
+    expect(header.querySelector('app-visibility-switch')).not.toBeNull();
+    expect(header.querySelector('app-compare-picker')).not.toBeNull();
+    const tiles = [...band.querySelectorAll('app-figure-tile')];
+    expect(tiles.map((t) => t.querySelector('[data-part=label]')?.textContent?.trim())).toEqual([
+      'Distanza',
+      'Durata',
+      'FC media',
+      'Dislivello',
+    ]);
+    expect(tiles[0].classList).toContain('bg-navy-raised');
+    // The unit is drawn small beside the number, never on a line of its own
+    const value = tiles[0].querySelector('[data-part=value]')!;
+    expect(value.firstChild?.textContent?.trim()).toBe('10,00');
+    expect(value.querySelector('span')?.textContent?.trim()).toBe('km');
+  });
+
+  it('puts the training effect inside the band, out of the section menu', async () => {
+    const page = await openDetail(1, detail(1), TRACK);
+    expect(page.querySelector('app-page-band app-training-effect')).not.toBeNull();
+    const menu = [...page.querySelectorAll('app-section-menu li')].map((li) =>
+      li.textContent?.trim(),
+    );
+    expect(menu).not.toContain('Effetto allenamento');
+  });
+
+  it('draws the elevation line along the bottom of the band, hidden from screen readers', async () => {
+    const page = await openDetail(1, detail(1), TRACK);
+    const path = page.querySelector('app-page-band svg[aria-hidden="true"] path');
+    expect(path?.getAttribute('d')).toBe('M0 60L1000 0');
+    expect(path?.getAttribute('stroke')).toBe('#ff5a4e');
+    expect(path?.getAttribute('stroke-opacity')).toBe('0.35');
+    // Room under the band's last block, so the line never runs behind it
+    expect(page.querySelector('app-page-band [data-test=profile-room]')).not.toBeNull();
+  });
+
+  it('draws no elevation line without altitudes or without a track', async () => {
+    const flat = await openDetail(1, detail(1), { ...TRACK, altitude_m: [null, null, null] });
+    expect(flat.querySelector('app-page-band svg[aria-hidden="true"]')).toBeNull();
+    const none = await openDetail(2, detail(2), null);
+    expect(none.querySelector('app-page-band svg[aria-hidden="true"]')).toBeNull();
+  });
+
+  it('lists the other figures in one Altri dati card', async () => {
+    const page = await openDetail(1, detail(1), TRACK);
+    const lists = [...page.querySelectorAll('app-figure-list')];
+    const other = lists.find((l) => l.querySelector('h3')?.textContent?.trim() === 'Altri dati')!;
+    const labels = [...other.querySelectorAll('dt')].map((d) => d.textContent?.trim());
+    expect(labels).toContain('Tempo in movimento');
+    expect(labels).toContain('Calorie');
+    expect(labels).not.toContain('Distanza');
+  });
+
+  it('shows a gym workout with the figures it has, and no Altri dati', async () => {
+    const gym = detail(1);
+    gym.activity = {
+      ...gym.activity,
+      sport: 'fitness',
+      type: 'strength_training',
+      distance_m: null,
+      max_hr: null,
+      calories: null,
+    };
+    gym.durations = { moving_s: null, elapsed_s: null };
+    gym.speed = { average_mps: null, max_mps: null, grade_adjusted_mps: null };
+    gym.elevation = { loss_m: null, min_m: null, max_m: null };
+    const page = await openDetail(1, gym, null);
+    const tiles = [...page.querySelectorAll('app-page-band app-figure-tile')];
+    expect(tiles.map((t) => t.querySelector('[data-part=label]')?.textContent?.trim())).toEqual([
+      'Durata',
+      'FC media',
+      'Dislivello',
+    ]);
+    expect(page.textContent).not.toContain('Altri dati');
+    expect(page.innerHTML).not.toMatch(/>\s*—\s*</);
+  });
+
+  it('draws Cadenza e tecnica and Potenza figures as lists, with no old colours', async () => {
+    const page = await openDetail(1, detail(1), TRACK);
+    for (const key of ['form', 'power']) {
+      expect(page.querySelector(`#${key}-content app-figure-list`)).not.toBeNull();
+    }
+    const main = page.querySelector('main')!;
+    expect(main.innerHTML).not.toMatch(/slate-|indigo-|red-|truncate/);
+  });
+
+  it('shows a load error in the shared alert', async () => {
+    harness ??= await RouterTestingHarness.create();
+    void harness.navigateByUrl('/activities/1');
+    await settle(harness);
+    backend
+      .expectOne('/api/garmin/activities/1')
+      .flush({ detail: 'boom' }, { status: 500, statusText: 'Server Error' });
+    backend.expectOne('/api/garmin/activities/1/track').flush(TRACK);
+    await settle(harness);
+    const page = harness.routeNativeElement as HTMLElement;
+    expect(page.querySelector('[role=alert]')?.classList).toContain('border-danger-line');
+  });
+
   it('shows an activity with its training effect, zones, power, map and charts', async () => {
     const page = await openDetail(1, detail(1), TRACK);
-    const text = page.textContent ?? '';
+    // The band's tiles keep number and unit together with a no-break space
+    const text = (page.textContent ?? '').replace(/\u00a0/g, ' ');
 
     expect(page.querySelector('app-page-header h1')?.textContent).toContain('Synthetic run 1');
     expect(text).toContain('Corsa');
     expect(text).toContain('10,00 km');
     expect(text).toContain('5:00 /km'); // moving time over distance
     expect(text).toContain('148 bpm');
-    expect(
-      page.querySelector('app-training-effect-card [data-test="benefit"]')?.textContent,
-    ).toContain('Tempo');
+    expect(page.querySelector('app-training-effect [data-test="benefit"]')?.textContent).toContain(
+      'Tempo',
+    );
     expect(text).toContain('3,4');
     const zoneCharts = [...page.querySelectorAll('app-zone-bars [role="img"]')];
     expect(zoneCharts.map((c) => c.getAttribute('aria-label'))).toEqual([
@@ -762,7 +957,6 @@ describe('activities pages', () => {
     await settle(harness);
     const toggles = [...page.querySelectorAll<HTMLButtonElement>('h2 button[aria-expanded]')];
     expect(toggles.map((b) => b.textContent?.trim())).toEqual([
-      'Effetto allenamento',
       'Cadenza e tecnica',
       'Percorso',
       'Segmenti',
@@ -774,11 +968,11 @@ describe('activities pages', () => {
       toggles.map((b) => b.textContent?.trim()),
     );
     // Closing the route keeps its map
-    toggles[2].click();
+    toggles[1].click();
     await harness.fixture.whenStable();
-    expect(toggles[2].getAttribute('aria-expanded')).toBe('false');
+    expect(toggles[1].getAttribute('aria-expanded')).toBe('false');
     expect(drawn).toHaveLength(1);
-    toggles[2].click();
+    toggles[1].click();
     await harness.fixture.whenStable();
     expect(drawn).toHaveLength(1);
   });

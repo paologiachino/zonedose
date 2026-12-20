@@ -15,13 +15,14 @@ import {
   zoneRows,
 } from './compare';
 import { formatDuration, formatNumber, formatSpan, SPORT_LABELS } from './format';
-import { LineChart } from './line-chart';
+import { CHART_FRAME, LineChart } from './line-chart';
+import { ALERT, button, LINK } from '../../shared/ui/ui-classes';
 
-/** Text colour of a delta: green better, red worse, grey otherwise. */
-const TONES: Record<Tone, string> = {
-  better: 'text-emerald-700',
-  worse: 'text-rose-700',
-  neutral: 'text-slate-500',
+/** Text colour of a delta: ok better, danger worse, muted otherwise. */
+export const TONES: Record<Tone, string> = {
+  better: 'text-ok',
+  worse: 'text-danger',
+  neutral: 'text-muted',
 };
 
 /**
@@ -49,6 +50,8 @@ export class ActivityCompare {
   protected readonly sameActivity = signal(false);
 
   protected readonly tones = TONES;
+  protected readonly frame = CHART_FRAME;
+  protected readonly ui = { alert: ALERT, link: LINK, secondary: button('secondary') };
   protected readonly sportLabels = SPORT_LABELS;
   protected readonly duration = formatDuration;
   protected readonly span = formatSpan;
