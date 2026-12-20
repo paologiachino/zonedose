@@ -1,236 +1,246 @@
-<main class="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 md:px-10">
+<main class="mx-auto flex max-w-7xl flex-col gap-6 px-3.5 py-6 sm:px-6 md:px-10">
   @if (info(); as m) {
     @if (day(); as date) {
-      <a
-        routerLink="/"
-        class="self-start text-sm font-medium text-navy underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
-        >← Dashboard</a
-      >
-      <app-page-header
+      <a routerLink="/" class="self-start text-sm {{ ui.link }}">← Dashboard</a>
+      <app-page-band
         [trail]="['Allenamento', 'Dashboard', m.label]"
         [heading]="m.label"
         [subtitle]="subtitle()"
       >
-        <a
-          [routerLink]="['/recovery', m.metric, previous()]"
-          aria-label="Giorno precedente"
-          class="rounded-full bg-white px-3 py-1.5 text-navy shadow-sm ring-1 ring-navy/10 hover:bg-navy/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
-          >‹</a
+        <div bandActions class="flex flex-wrap items-center gap-2">
+          <a
+            [routerLink]="['/recovery', m.metric, previous()]"
+            aria-label="Giorno precedente"
+            [class]="ui.onNavy"
+            >‹</a
+          >
+          <input
+            #field
+            type="date"
+            aria-label="Giorno"
+            [value]="date"
+            [max]="today"
+            (change)="choose(field)"
+            class="rounded-lg border border-white/16 bg-white/8 px-3 py-2 text-sm font-bold text-white [color-scheme:dark] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          />
+          @if (next(); as following) {
+            <a
+              [routerLink]="['/recovery', m.metric, following]"
+              aria-label="Giorno successivo"
+              [class]="ui.onNavy"
+              >›</a
+            >
+          } @else {
+            <span
+              aria-hidden="true"
+              class="rounded-lg border border-white/10 px-3.5 py-2 text-sm font-bold text-white/30"
+              >›</span
+            >
+          }
+        </div>
+
+        <nav
+          aria-label="Misure"
+          class="flex w-fit max-w-full flex-wrap gap-1 rounded-xl bg-white/8 p-1"
         >
-        <input
-          #field
-          type="date"
-          aria-label="Giorno"
-          [value]="date"
-          [max]="today"
-          (change)="choose(field)"
-          class="rounded-full bg-white px-3 py-1.5 text-sm text-navy shadow-sm ring-1 ring-navy/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
-        />
-        @if (next(); as following) {
-          <a
-            [routerLink]="['/recovery', m.metric, following]"
-            aria-label="Giorno successivo"
-            class="rounded-full bg-white px-3 py-1.5 text-navy shadow-sm ring-1 ring-navy/10 hover:bg-navy/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
-            >›</a
-          >
-        } @else {
-          <span
-            aria-hidden="true"
-            class="rounded-full bg-white px-3 py-1.5 text-navy/30 ring-1 ring-navy/5"
-            >›</span
-          >
-        }
-      </app-page-header>
+          @for (other of metrics; track other.metric) {
+            <a
+              [routerLink]="['/recovery', other.metric, date]"
+              [attr.aria-current]="other.metric === m.metric ? 'page' : null"
+              [class]="ui.segment(other.metric === m.metric)"
+              >{{ other.label }}</a
+            >
+          }
+        </nav>
 
-      <nav aria-label="Misure" class="flex flex-wrap gap-2 text-sm font-medium">
-        @for (other of metrics; track other.metric) {
-          <a
-            [routerLink]="['/recovery', other.metric, date]"
-            [attr.aria-current]="other.metric === m.metric ? 'page' : null"
-            class="rounded-full px-4 py-1.5 ring-1 ring-navy/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
-            [class]="
-              other.metric === m.metric
-                ? 'bg-navy text-white'
-                : 'bg-white text-navy hover:bg-navy/5'
-            "
-            >{{ other.label }}</a
-          >
-        }
-      </nav>
-
-      @switch (detail().state) {
-        @case ('failed') {
-          <p role="alert" class="rounded-2xl bg-white p-4 text-sm text-navy ring-1 ring-navy/5">
-            Non riesco a leggere i dati di questo giorno. Riprova più tardi.
-          </p>
-        }
-        @case ('loading') {
-          <div
-            aria-busy="true"
-            aria-label="Caricamento"
-            class="h-28 animate-pulse rounded-2xl bg-white/70 ring-1 ring-navy/5"
-          ></div>
-        }
-        @default {
-          <section
-            aria-label="Valori del giorno"
-            class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-navy/5"
-          >
-            <dl class="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-5">
-              @for (f of figures(); track f.label) {
-                <div class="min-w-0">
-                  <dt class="text-xs font-medium text-navy/70">{{ f.label }}</dt>
-                  <dd class="mt-1 font-display text-2xl text-navy">
-                    {{ f.value }}
-                    @if (f.note) {
-                      <span class="font-sans text-sm text-navy/60">{{ f.note }}</span>
-                    }
-                  </dd>
-                </div>
-              }
-            </dl>
-          </section>
-
-          @if (m.metric === 'sleep') {
-            <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
-              <section
-                aria-label="Fasi del sonno"
-                class="min-w-0 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-navy/5"
-              >
-                <h2 class="font-semibold text-navy">Fasi del sonno</h2>
-                @if (phases().length > 0) {
-                  <div
-                    class="mt-4 flex h-4 gap-0.5 overflow-hidden rounded-full"
-                    aria-hidden="true"
+        @switch (detail().state) {
+          @case ('loading') {
+            <div
+              aria-busy="true"
+              aria-label="Caricamento"
+              class="h-28 animate-pulse rounded-2xl bg-navy-raised"
+            ></div>
+          }
+          @case ('ready') {
+            <section aria-label="Valori del giorno" class="flex flex-col gap-4">
+              @if (badge(); as b) {
+                <p>
+                  <span
+                    data-test="status"
+                    class="inline-block rounded-md px-2 py-0.5 text-xs font-bold {{ b.classes }}"
+                    >{{ b.label }}</span
                   >
-                    @for (p of phases(); track p.key) {
-                      <div [class]="p.classes" [style.width.%]="p.percent"></div>
-                    }
-                  </div>
-                  <ul class="mt-4 flex flex-col gap-2 text-sm text-navy">
-                    @for (p of phases(); track p.key) {
-                      <li class="flex items-center gap-2">
-                        <span class="h-2.5 w-2.5 rounded-sm" [class]="p.classes"></span>
-                        {{ p.label }}
-                        <b class="ml-auto font-semibold">{{ duration(p.seconds) }}</b>
-                        <span class="w-12 text-right text-navy/60"
-                          >{{ p.percent.toFixed(0) }} %</span
-                        >
-                      </li>
-                    }
-                  </ul>
-                } @else {
-                  <p class="mt-3 text-sm text-navy/70">Nessuna fase registrata per questa notte</p>
-                }
-              </section>
-              @if (components().length > 0) {
-                <section
-                  aria-label="Componenti del punteggio"
-                  class="min-w-0 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-navy/5"
-                >
-                  <h2 class="font-semibold text-navy">Cosa compone il punteggio</h2>
-                  <ul class="mt-3 divide-y divide-navy/5 text-sm text-navy">
-                    @for (c of components(); track c.label) {
-                      <li class="flex flex-wrap items-baseline gap-x-3 py-2">
-                        <span>{{ c.label }}</span>
-                        @if (c.optimal) {
-                          <span class="text-xs text-navy/60">{{ c.optimal }}</span>
-                        }
-                        <span class="ml-auto">{{ c.value }}</span>
-                        <b class="w-16 text-right font-semibold">{{ c.quality }}</b>
-                      </li>
-                    }
-                  </ul>
-                </section>
+                </p>
               }
-            </div>
+              <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                @for (f of band().tiles; track f.label) {
+                  <app-figure-tile
+                    tone="dark"
+                    [label]="f.label"
+                    [value]="f.value"
+                    [unit]="f.note || undefined"
+                    [detail]="f.detail"
+                  />
+                }
+              </div>
+              @if (band().chips.length > 0) {
+                <ul data-test="figure-chips" class="flex flex-wrap gap-2">
+                  @for (f of band().chips; track f.label) {
+                    <li
+                      data-test="figure-chip"
+                      class="rounded-lg bg-navy-raised px-3 py-1.5 text-sm"
+                    >
+                      <span data-part="label" class="text-muted-on-navy">{{ f.label }}</span>
+                      <span data-part="value" class="ml-1.5 font-bold text-white"
+                        >{{ f.value }}{{ f.note ? ' ' + f.note : '' }}</span
+                      >
+                    </li>
+                  }
+                </ul>
+              }
+            </section>
           }
         }
+      </app-page-band>
+
+      @if (detail().state === 'failed') {
+        <p role="alert" [class]="ui.alert">
+          Non riesco a leggere i dati di questo giorno. Riprova più tardi.
+        </p>
+      }
+
+      @if (detail().state === 'ready' && m.metric === 'sleep') {
+        <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          <app-card class="min-w-0">
+            <section aria-label="Fasi del sonno">
+              <h2 class="text-lg font-bold">Fasi del sonno</h2>
+              @if (phases().length > 0) {
+                <div class="mt-4 flex h-4 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
+                  @for (p of phases(); track p.key) {
+                    <div [class]="p.classes" [style.width.%]="p.percent"></div>
+                  }
+                </div>
+                <ul class="mt-4 flex flex-col gap-2 text-sm">
+                  @for (p of phases(); track p.key) {
+                    <li class="flex items-center gap-2">
+                      <span class="h-2.5 w-2.5 rounded-sm" [class]="p.classes"></span>
+                      {{ p.label }}
+                      <b class="ml-auto font-bold">{{ duration(p.seconds) }}</b>
+                      <span class="w-12 text-right text-muted">{{ p.percent.toFixed(0) }} %</span>
+                    </li>
+                  }
+                </ul>
+              } @else {
+                <p class="mt-3 text-sm text-muted">Nessuna fase registrata per questa notte</p>
+              }
+            </section>
+          </app-card>
+          @if (components().length > 0) {
+            <app-card class="min-w-0">
+              <section aria-label="Componenti del punteggio">
+                <h2 class="text-lg font-bold">Cosa compone il punteggio</h2>
+                <ul class="mt-3 divide-y divide-hairline text-sm">
+                  @for (c of components(); track c.label) {
+                    <li class="flex flex-wrap items-baseline gap-x-3 py-2">
+                      <span>{{ c.label }}</span>
+                      @if (c.optimal) {
+                        <span class="text-xs text-muted">{{ c.optimal }}</span>
+                      }
+                      <span class="ml-auto">{{ c.value }}</span>
+                      <b
+                        class="w-16 text-right font-bold"
+                        [class.text-ok]="c.quality === 'Ottimo'"
+                        >{{ c.quality }}</b
+                      >
+                    </li>
+                  }
+                </ul>
+              </section>
+            </app-card>
+          }
+        </div>
       }
 
       @if (m.curve; as name) {
-        <section class="min-w-0 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-navy/5">
-          <h2 class="font-semibold text-navy">{{ m.curveTitle }}</h2>
-          <div class="mt-3">
-            @let answer = curve();
-            @if (curveError(); as problem) {
-              <p role="alert" class="rounded-xl bg-coral/15 px-4 py-3 text-sm text-navy">
-                {{ problem.text }}
-                @if (problem.key) {
-                  <a
-                    routerLink="/profile"
-                    class="font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
-                    >Apri il profilo</a
-                  >
-                }
-              </p>
-            } @else if (answer.state === 'loading') {
-              <p
-                aria-busy="true"
-                class="flex h-64 animate-pulse items-center justify-center rounded-xl bg-navy/5 text-sm text-navy/70"
-              >
-                Carico le letture…
-              </p>
-            } @else if (answer.state === 'ready' && hasReadings()) {
-              <app-day-curve [name]="name" [curve]="answer.value" [reference]="reference()" />
-            } @else {
-              <p class="text-sm text-navy/70">Garmin non ha letture per questo giorno</p>
-            }
-          </div>
-        </section>
+        <app-card class="min-w-0">
+          <section>
+            <h2 class="text-lg font-bold">{{ m.curveTitle }}</h2>
+            <div class="mt-3">
+              @let answer = curve();
+              @if (curveError(); as problem) {
+                <p role="alert" class="rounded-xl bg-pearl px-4 py-3 text-sm text-navy">
+                  {{ problem.text }}
+                  @if (problem.key) {
+                    <a routerLink="/profile" [class]="ui.link">Apri il profilo</a>
+                  }
+                </p>
+              } @else if (answer.state === 'loading') {
+                <p
+                  aria-busy="true"
+                  class="flex h-64 animate-pulse items-center justify-center rounded-xl bg-pearl text-sm text-muted"
+                >
+                  Carico le letture…
+                </p>
+              } @else if (answer.state === 'ready' && hasReadings()) {
+                <app-day-curve [name]="name" [curve]="answer.value" [reference]="reference()" />
+              } @else {
+                <p class="text-sm text-muted">Garmin non ha letture per questo giorno</p>
+              }
+            </div>
+          </section>
+        </app-card>
       }
 
       @if (m.metric === 'body-battery' && events().length > 0) {
-        <section
-          aria-label="Cosa ha inciso"
-          class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-navy/5"
-        >
-          <h2 class="font-semibold text-navy">Cosa ha inciso</h2>
-          <ul class="mt-3 divide-y divide-navy/5 text-sm text-navy">
-            @for (e of events(); track $index) {
-              <li class="flex items-baseline gap-3 py-2">
-                <span class="font-medium">{{ eventLabel(e.type) }}</span>
-                <span class="text-navy/60"
-                  >{{ clock(e.start) }} · {{ duration(e.duration_s) }}</span
-                >
-                <b class="ml-auto font-semibold">{{ signed(e.impact ?? 0) }}</b>
-              </li>
-            }
-          </ul>
-        </section>
+        <app-card>
+          <section aria-label="Cosa ha inciso">
+            <h2 class="text-lg font-bold">Cosa ha inciso</h2>
+            <ul class="mt-3 divide-y divide-hairline text-sm">
+              @for (e of events(); track $index) {
+                <li class="flex items-baseline gap-3 py-2">
+                  <span class="font-bold">{{ eventLabel(e.type) }}</span>
+                  <span class="text-muted"
+                    >{{ clock(e.start) }} · {{ duration(e.duration_s) }}</span
+                  >
+                  <b class="ml-auto font-bold">{{ signed(e.impact ?? 0) }}</b>
+                </li>
+              }
+            </ul>
+          </section>
+        </app-card>
       }
 
-      <section class="min-w-0 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-navy/5">
-        <h2 class="font-semibold text-navy">{{ trendTitle() }}</h2>
-        <p class="text-xs text-navy/60">{{ m.trendTitle }} · scegli un giorno per aprirlo</p>
-        <div class="mt-3 min-h-44">
-          @if (trend(); as t) {
-            <app-day-trend
-              [dates]="t.dates"
-              [values]="t.values"
-              [day]="date"
-              [title]="m.trendTitle"
-              [unit]="m.unit"
-              (picked)="open($event)"
-            />
-          } @else if (days().state === 'failed') {
-            <p class="text-sm text-navy">
-              Non riesco a leggere gli altri giorni. Riprova più tardi.
-            </p>
-          }
-        </div>
-      </section>
+      <app-card class="min-w-0">
+        <section aria-label="Andamento">
+          <h2 class="text-lg font-bold">{{ trendTitle() }}</h2>
+          <p class="text-xs text-muted">{{ m.trendTitle }} · scegli un giorno per aprirlo</p>
+          <div class="mt-3 min-h-44">
+            @if (trend(); as t) {
+              <app-day-trend
+                [dates]="t.dates"
+                [values]="t.values"
+                [day]="date"
+                [title]="m.trendTitle"
+                [unit]="m.unit"
+                (picked)="open($event)"
+              />
+            } @else if (days().state === 'failed') {
+              <p class="text-sm">Non riesco a leggere gli altri giorni. Riprova più tardi.</p>
+            }
+          </div>
+        </section>
+      </app-card>
     }
   }
   @if (!info() || !day()) {
-    <section class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-navy/5">
-      <h1 class="font-display text-2xl font-semibold text-navy">Pagina non trovata</h1>
-      <p class="mt-2 text-navy">Questo giorno non esiste o non è ancora arrivato.</p>
+    <app-card>
+      <h1 class="text-2xl font-bold">Pagina non trovata</h1>
+      <p class="mt-2">Questo giorno non esiste o non è ancora arrivato.</p>
       <a
         [routerLink]="['/recovery', info()?.metric ?? 'hrv', today]"
-        class="mt-4 inline-block font-medium text-navy underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral"
+        class="mt-4 inline-block {{ ui.link }}"
         >Apri il giorno di oggi</a
       >
-    </section>
+    </app-card>
   }
 </main>

@@ -792,7 +792,7 @@ describe('activities pages', () => {
     // The unit is drawn small beside the number, never on a line of its own
     const value = tiles[0].querySelector('[data-part=value]')!;
     expect(value.firstChild?.textContent?.trim()).toBe('10,00');
-    expect(value.querySelector('span')?.textContent?.trim()).toBe('km');
+    expect(value.querySelector('[data-part=unit]')?.textContent?.trim()).toBe('km');
   });
 
   it('puts the training effect inside the band, out of the section menu', async () => {
