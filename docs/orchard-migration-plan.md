@@ -98,7 +98,9 @@ Status: in progress. Done (2026-12-05): Zonedose runs on the homelab at `https:/
 - the server follows `main`: a merge reaches it within 5 minutes through the homelab's `deploy-on-main` timer, which goes back to the previous commit if the new one does not build, migrate or become healthy;
 - the nightly backup dumps the database and copies App_Data (restic).
 
-Still open: the Google OAuth client of this environment, a restore test of database and App_Data together, and whether a separate staging environment is needed. Until the site is declared production-ready it holds test data only.
+Done (2026-12-20): the Google OAuth client of this environment is in place, the nightly restic backup to the NAS runs (homelab chapter 6), and a restore drill on the live site rebuilt database and App_Data from restic alone: same row counts and RLS policies, sessions and the Garmin key still valid (homelab 16.4.1, [design](superpowers/specs/2026-12-20-phase-6-backup-restore-design.md)).
+
+Still open: whether a separate staging environment is needed. Until the site is declared production-ready it holds test data only.
 
 ### Phase 7: cut-over and new sites
 

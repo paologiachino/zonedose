@@ -1,6 +1,6 @@
 # Phase 6: first backup and restore drill (design)
 
-Date: 2026-12-20. Status: proposed.
+Date: 2026-12-20. Status: done (2026-12-20). The drill passed on the first try: no `pg_restore` errors, identical counts in all 28 tables, the same 9 RLS policies, no pending migration, session and Garmin key still valid. Unlike this design assumed, the site held the owner's own Garmin data rather than synthetic data; the fresh snapshot and the safety copies covered that.
 
 ## Intent
 
