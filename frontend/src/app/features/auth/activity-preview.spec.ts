@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 
-import { HR_ZONE_COLOURS } from '../activities/format';
+import { HR_ZONE_RAMP } from '../../shared/charts/palette';
 import { isWellFormedPath } from '../../../testing/svg-path';
 import { ActivityPreview } from './activity-preview';
 
@@ -29,7 +29,7 @@ describe('ActivityPreview', () => {
 
   it('colours the zones like the activity charts', async () => {
     const segments = [...(await render()).querySelectorAll<HTMLElement>('[data-zone]')];
-    expect(segments.map((s) => s.style.backgroundColor)).toEqual(HR_ZONE_COLOURS.map(hexToRgb));
+    expect(segments.map((s) => s.style.backgroundColor)).toEqual(HR_ZONE_RAMP.map(hexToRgb));
     expect(segments.map((s) => s.style.flexGrow)).toEqual(['12', '38', '30', '15', '5']);
   });
 
@@ -38,7 +38,7 @@ describe('ActivityPreview', () => {
     const strip = el.querySelector('[data-zone]')!.parentElement as HTMLElement;
     expect(strip.classList).toContain('gap-0.5');
     const swatches = [...el.querySelectorAll<HTMLElement>('[data-zone-swatch]')];
-    expect(swatches.map((s) => s.style.backgroundColor)).toEqual(HR_ZONE_COLOURS.map(hexToRgb));
+    expect(swatches.map((s) => s.style.backgroundColor)).toEqual(HR_ZONE_RAMP.map(hexToRgb));
     expect(swatches.map((s) => s.parentElement?.textContent?.trim())).toEqual([
       'Z1 12%',
       'Z2 38%',

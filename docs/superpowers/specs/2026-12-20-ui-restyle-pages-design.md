@@ -102,6 +102,10 @@ Names and file split are the builder's call; the look is decided. Each piece liv
 - **Inputs** (search, select, date): `paper` background, `line` border, 8 px radius,
   label above in 13 px bold.
 - **Colour constants** in `shared/charts/palette.ts`:
+  - **Revised 2026-12-20 (Paolo, after PR 3)**: on the activity detail the heart rate and
+    power zone bars and the best power by duration keep Garmin's colours
+    (`HR_ZONE_COLOURS`, `POWER_ZONE_COLOURS`), because the hue itself tells the effort
+    apart. The navy ramp below stays only on the landing's activity preview.
   - **zone ramp**: navy at rising opacity on white, Z1 lightest, last zone full navy —
     five steps for heart rate, seven for power — replacing `HR_ZONE_COLOURS` and
     `POWER_ZONE_COLOURS` everywhere (zone bars, power curve, the landing's activity

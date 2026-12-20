@@ -1,7 +1,7 @@
 /** Formatting and simple measures for activities and tracks, kept pure for the tests. */
 
 import type { ChartOption } from '../../shared/charts/chart-renderer';
-import { HR_ZONE_RAMP, MUTED, NAVY, POWER_ZONE_RAMP } from '../../shared/charts/palette';
+import { MUTED, NAVY } from '../../shared/charts/palette';
 import type { GarminTrack, Sport } from '../garmin/garmin.service';
 
 /** 10512 m -> "10,51 km"; short distances in metres. */
@@ -235,13 +235,28 @@ export function zones(seconds: readonly (number | null)[] | null): Zone[] | null
 }
 
 /**
- * Heart rate zone colours, Z1 first: navy shades, Z1 lightest. Every zone is
- * labelled where it is drawn, so the shade is never the only cue.
+ * Heart rate zone colours, Z1 first: the ones Garmin users recognise. They are
+ * kept on the restyled pages because the hue itself tells the effort apart;
+ * every zone is also labelled where it is drawn.
  */
-export const HR_ZONE_COLOURS: readonly string[] = HR_ZONE_RAMP;
+export const HR_ZONE_COLOURS: readonly string[] = [
+  '#C0C0C0',
+  '#66B2FF',
+  '#00CC00',
+  '#FF9933',
+  '#CC0000',
+];
 
-/** Power zone colours, Z1 first: navy shades, Z1 lightest, each zone labelled. */
-export const POWER_ZONE_COLOURS: readonly string[] = POWER_ZONE_RAMP;
+/** Power zone colours, Z1 first, Garmin's as well; each zone labelled. */
+export const POWER_ZONE_COLOURS: readonly string[] = [
+  '#C0C0C0',
+  '#66B2FF',
+  '#00CC00',
+  '#FFCC33',
+  '#FF9933',
+  '#CC0000',
+  '#B266FF',
+];
 
 /** "20:00 · 40%": time in a zone and its share. */
 function zoneText(z: Zone): string {
@@ -269,15 +284,10 @@ export function zoneBarsOption(zones: readonly Zone[], colours: readonly string[
       {
         type: 'bar',
         barWidth: '60%',
-        // No grey track: a thin navy outline keeps the lightest zones visible on white
+        // No grey track: each zone in its own colour, named by its label
         data: zones.map((z, i) => ({
           value: z.percent,
-          itemStyle: {
-            color: colours[i % colours.length],
-            borderColor: NAVY,
-            borderWidth: 1,
-            borderRadius: 4,
-          },
+          itemStyle: { color: colours[i % colours.length], borderRadius: 4 },
           label: {
             show: true,
             position: 'right',
