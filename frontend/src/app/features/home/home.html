@@ -1,31 +1,18 @@
 <main class="mx-auto flex max-w-7xl flex-col gap-6 px-3.5 py-6 sm:px-6 md:px-10">
   <!-- The recovery block sits in a navy band, like the landing hero: data drawn in coral -->
-  <div
+  <app-page-band
     data-testid="recovery-band"
-    class="flex flex-col gap-7 rounded-band-sm bg-navy px-5 py-7 text-white shadow-band md:rounded-band md:px-9 md:pt-8 md:pb-9"
+    [trail]="['Allenamento', 'Dashboard']"
+    [heading]="heading()"
+    [subtitle]="'Recupero e allenamento degli ultimi ' + period() + ' giorni'"
   >
-    <app-page-header
-      tone="dark"
-      [trail]="['Allenamento', 'Dashboard']"
-      [heading]="heading()"
-      [subtitle]="'Recupero e allenamento degli ultimi ' + period() + ' giorni'"
-    >
-      <div role="group" aria-label="Periodo" class="flex gap-1 rounded-lg bg-white/8 p-1">
-        @for (p of periods; track p) {
-          <button
-            type="button"
-            class="rounded-lg px-3 py-2 text-sm font-bold whitespace-nowrap sm:px-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-            [class]="
-              period() === p ? 'bg-coral text-navy shadow-sm' : 'text-white hover:bg-white/10'
-            "
-            [attr.aria-pressed]="period() === p"
-            (click)="choose(p)"
-          >
-            {{ p }} giorni
-          </button>
-        }
-      </div>
-    </app-page-header>
+    <app-segmented
+      bandActions
+      label="Periodo"
+      [options]="periodOptions"
+      [selected]="period()"
+      (selectedChange)="choosePeriod($event)"
+    />
 
     @switch (garmin.state()) {
       @case ('disconnected') {
@@ -203,7 +190,7 @@
         }
       }
     }
-  </div>
+  </app-page-band>
 
   @if (garmin.state() !== 'loading' && garmin.state() !== 'disconnected') {
     <!-- Training on paper: data in navy, today's bar the only coral -->
@@ -214,41 +201,12 @@
     >
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 id="training-heading" class="text-[22px] font-bold">Allenamento</h2>
-        <!-- On phones one row that scrolls sideways -->
-        <div
-          role="group"
-          aria-label="Sport"
-          class="-mx-3.5 flex max-w-[calc(100%+1.75rem)] gap-2 overflow-x-auto px-3.5 pb-1 max-sm:pt-1 sm:mx-0 sm:max-w-full sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
-        >
-          <button
-            type="button"
-            class="shrink-0 rounded-lg border px-3.5 py-1.5 text-sm font-bold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
-            [class]="
-              sport() === null
-                ? 'border-navy bg-navy text-white'
-                : 'border-line bg-white hover:bg-pearl'
-            "
-            [attr.aria-pressed]="sport() === null"
-            (click)="chooseSport(null)"
-          >
-            Tutti gli sport
-          </button>
-          @for (s of sports(); track s.sport) {
-            <button
-              type="button"
-              class="shrink-0 rounded-lg border px-3.5 py-1.5 text-sm font-bold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
-              [class]="
-                sport() === s.sport
-                  ? 'border-navy bg-navy text-white'
-                  : 'border-line bg-white hover:bg-pearl'
-              "
-              [attr.aria-pressed]="sport() === s.sport"
-              (click)="chooseSport(s.sport)"
-            >
-              {{ sportLabels[s.sport] }}
-            </button>
-          }
-        </div>
+        <app-chip-group
+          label="Sport"
+          [options]="sportOptions()"
+          [selected]="sport()"
+          (selectedChange)="chooseSportValue($event)"
+        />
       </div>
 
       @if (trainingFailed()) {
@@ -271,13 +229,11 @@
               ];
               track total.label
             ) {
-              <div class="rounded-2xl bg-white p-4 shadow-raised sm:p-5">
-                <p class="text-[15px] font-bold">{{ total.label }}</p>
-                <p class="mt-0.5 text-3xl font-bold tracking-tight sm:text-[34px]">
-                  {{ total.value }}
-                </p>
-                <p class="text-[13px] font-medium text-muted">{{ total.detail }}</p>
-              </div>
+              <app-figure-tile
+                [label]="total.label"
+                [value]="total.value"
+                [detail]="total.detail"
+              />
             }
           </div>
 

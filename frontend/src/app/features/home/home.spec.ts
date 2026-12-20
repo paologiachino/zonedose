@@ -735,4 +735,17 @@ describe('Home', () => {
     expect(home().trainingFailed()).toBe(false);
     expect(home().training()?.count).toBe(5);
   });
+
+  it('draws its recovery band, period, sport filter and totals with the shared pieces', async () => {
+    const page = await render();
+    await settle();
+    expect(page.querySelector('[data-testid=recovery-band]')?.tagName).toBe('APP-PAGE-BAND');
+    expect(page.querySelector('app-segmented [role=group]')?.getAttribute('aria-label')).toBe(
+      'Periodo',
+    );
+    expect(page.querySelector('app-chip-group [role=group]')?.getAttribute('aria-label')).toBe(
+      'Sport',
+    );
+    expect(page.querySelectorAll('[data-testid=training-totals] app-figure-tile')).toHaveLength(4);
+  });
 });
