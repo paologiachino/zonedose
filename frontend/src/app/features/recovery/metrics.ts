@@ -1,6 +1,6 @@
 import type { GarminCurveName, GarminDaily, GarminDayDetail } from '../garmin/garmin.service';
 import { hoursMinutes } from '../home/daily-summary';
-import { HRV_BADGES, num, SLEEP_LABELS } from './labels';
+import { BAND_BADGE, HRV_BADGES, num, SLEEP_LABELS } from './labels';
 
 /** The measures with a page of their own, as they are written in its address. */
 export type RecoveryMetric = 'hrv' | 'sleep' | 'body-battery' | 'heart-rate';
@@ -87,15 +87,19 @@ export function signed(value: number): string {
   return value > 0 ? `+${num(value)}` : `−${num(-value)}`;
 }
 
-function hrvFigures(d: GarminDayDetail): Figure[] {
+/** The HRV status, a word: a badge on the navy band, not a figure. */
+export function hrvBadge(d: GarminDayDetail): { label: string; classes: string } | null {
   const badge = d.hrv_status ? HRV_BADGES[d.hrv_status] : null;
+  return badge ? { label: badge.label, classes: BAND_BADGE[badge.tone] } : null;
+}
+
+function hrvFigures(d: GarminDayDetail): Figure[] {
   const band = d.hrv_balanced_low !== null && d.hrv_balanced_high !== null;
   return [
     figure('Media della notte', num(d.hrv_last_night), 'ms'),
     figure('Media 7 giorni', num(d.hrv_weekly_avg), 'ms'),
     figure('Massimo su 5 minuti', num(d.hrv_5min_high), 'ms'),
     figure('Fascia equilibrata', band ? `${d.hrv_balanced_low}–${d.hrv_balanced_high}` : '—', 'ms'),
-    ...(badge ? [figure('Stato', badge.label)] : []),
   ];
 }
 
@@ -161,6 +165,11 @@ export function figures(
     case 'heart-rate':
       return heartFigures(day, week);
   }
+}
+
+/** The band's tiles (the first four figures) and its chips (the rest), in order. */
+export function splitFigures(all: readonly Figure[]): { tiles: Figure[]; chips: Figure[] } {
+  return { tiles: all.slice(0, 4), chips: all.slice(4) };
 }
 
 /** The components of the sleep score seen in Garmin's answers; their list is not documented. */

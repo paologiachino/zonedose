@@ -21,6 +21,13 @@ export const HRV_BADGES: Record<HrvStatus, Badge | null> = {
   NONE: null,
 };
 
+/** Badge colours on the navy band, by what the badge says (text on coral is navy, never white). */
+export const BAND_BADGE: Record<Badge['tone'], string> = {
+  ok: 'bg-ok-glow/16 text-ok-on-navy',
+  neutral: 'bg-white/10 text-white',
+  alert: 'bg-coral text-navy',
+};
+
 export const SLEEP_LABELS: Record<SleepQuality, string> = {
   EXCELLENT: 'Ottimo',
   GOOD: 'Buono',

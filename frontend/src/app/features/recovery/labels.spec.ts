@@ -1,4 +1,4 @@
-import { num } from './labels';
+import { BAND_BADGE, num } from './labels';
 
 describe('num', () => {
   it('writes Italian digits with a dot every three digits, four-digit numbers included', () => {
@@ -13,5 +13,13 @@ describe('num', () => {
   it('writes a dash when there is no value', () => {
     expect(num(null)).toBe('—');
     expect(num(undefined)).toBe('—');
+  });
+});
+
+describe('BAND_BADGE', () => {
+  it('colours badges on the band by tone, never white text on coral', () => {
+    expect(BAND_BADGE.alert).toBe('bg-coral text-navy');
+    expect(BAND_BADGE.ok).toBe('bg-ok-glow/16 text-ok-on-navy');
+    expect(BAND_BADGE.neutral).toBe('bg-white/10 text-white');
   });
 });

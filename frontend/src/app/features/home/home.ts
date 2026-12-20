@@ -20,7 +20,7 @@ import {
   GarminSport,
   Sport,
 } from '../garmin/garmin.service';
-import { Badge, HRV_BADGES, num, SLEEP_LABELS } from '../recovery/labels';
+import { BAND_BADGE, HRV_BADGES, num, SLEEP_LABELS } from '../recovery/labels';
 import type { RecoveryMetric } from '../recovery/metrics';
 import {
   Dated,
@@ -60,13 +60,6 @@ const STAGES = [
   { key: 'rem_s', label: 'REM', classes: 'bg-sleep-rem' },
   { key: 'awake_s', label: 'sveglio', classes: 'bg-sleep-awake' },
 ] as const;
-
-/** Badge colours on the navy band, by what the badge says (text on coral is navy, never white). */
-export const BAND_BADGE: Record<Badge['tone'], string> = {
-  ok: 'bg-ok-glow/16 text-ok-on-navy',
-  neutral: 'bg-white/10 text-white',
-  alert: 'bg-coral text-navy',
-};
 
 /** One answer of GET /api/garmin/daily and the period it was asked for. */
 interface DailyData {

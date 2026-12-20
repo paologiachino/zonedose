@@ -127,7 +127,6 @@ describe('Recovery', () => {
       'Media 7 giorni': '49 ms',
       'Massimo su 5 minuti': '78 ms',
       'Fascia equilibrata': '44–60 ms',
-      Stato: 'Bilanciato',
     });
     expect(api.curve).toHaveBeenCalledExactlyOnceWith(DAY, 'hrv');
     expect(page.querySelector('app-day-curve [role="img"]')?.getAttribute('aria-label')).toBe(
