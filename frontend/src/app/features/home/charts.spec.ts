@@ -177,6 +177,14 @@ describe('hrvOption', () => {
     expect(markLine?.lineStyle.type).toBe('dashed');
   });
 
+  it('labels only the round ticks, so the padded ends do not crowd them', () => {
+    const y = option([58, 62, 60], { low: 44, high: 51 }, 50).yAxis as unknown as {
+      axisLabel: { showMinLabel: boolean; showMaxLabel: boolean };
+    };
+    expect(y.axisLabel.showMinLabel).toBe(false);
+    expect(y.axisLabel.showMaxLabel).toBe(false);
+  });
+
   it('keeps the band and the average inside the y range', () => {
     const o = option([58, 62, 60], { low: 40, high: 70 }, 75);
     expect(o.yAxis.min).toBeLessThanOrEqual(40);
