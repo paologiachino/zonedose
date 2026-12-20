@@ -113,57 +113,21 @@ describe('Shell', () => {
     expect(aside.querySelector('[data-testid=pending-badge]')).toBeNull();
   });
 
-  it.each([
-    ['synced', 'Garmin sincronizzato'],
-    ['error', 'Sincronizzazione non riuscita'],
-    ['disconnected', 'Collega Garmin'],
-  ] as const)('shows the Garmin box when %s', (state, text) => {
+  it('leaves the Garmin status to the profile, out of the side menu', () => {
     const { fixture, el, garmin } = setup(USERS.active);
     garmin.status.set({
-      connected: state !== 'disconnected',
+      connected: true,
       created_at: null,
       updated_at: null,
       last_sync_at: new Date().toISOString(),
       last_sync_error: null,
       key_rejected: false,
     });
-    garmin.state.set(state);
-    fixture.detectChanges();
-    const box = el.querySelector('aside app-garmin-status-box') as HTMLElement;
-    expect(box.textContent).toContain(text);
-    const card = box.firstElementChild as HTMLElement;
-    expect(card.classList).toContain('bg-white');
-    expect(card.classList).not.toContain('text-white');
-    if (state === 'synced') {
-      expect(box.textContent).toContain('ultimo aggiornamento');
-    } else {
-      expect(box.querySelector('a')?.getAttribute('href')).toBe('/profile');
-    }
-  });
-
-  it('says a key without a first sync is connected, not synced', () => {
-    const { fixture, el, garmin } = setup(USERS.active);
-    garmin.status.set({
-      connected: true,
-      created_at: null,
-      updated_at: null,
-      last_sync_at: null,
-      last_sync_error: null,
-      key_rejected: false,
-    });
     garmin.state.set('synced');
     fixture.detectChanges();
-    const text = el.querySelector('aside app-garmin-status-box')?.textContent;
-    expect(text).toContain('Garmin collegato');
-    expect(text).toContain('in attesa della prima sincronizzazione');
-    expect(text).not.toContain('Garmin sincronizzato');
-  });
-
-  it('shows nothing in the Garmin box when the status is unavailable', () => {
-    const { fixture, el, garmin } = setup(USERS.active);
-    garmin.state.set('unavailable');
-    fixture.detectChanges();
-    expect(el.querySelector('aside app-garmin-status-box')?.textContent?.trim()).toBe('');
+    const aside = el.querySelector('aside') as HTMLElement;
+    expect(aside.querySelector('app-garmin-status-box')).toBeNull();
+    expect(aside.textContent).not.toContain('Garmin');
   });
 
   it('returns the focus to the Menu button when Escape closes the drawer', () => {
@@ -183,11 +147,6 @@ describe('Shell', () => {
     fixture.detectChanges();
     expect(document.activeElement).toBe(menu);
     el.remove();
-  });
-
-  it('shows nothing in the Garmin box while loading', () => {
-    const { el } = setup(USERS.active);
-    expect(el.querySelector('aside app-garmin-status-box')?.textContent?.trim()).toBe('');
   });
 
   it('closes the drawer on navigation and Escape', async () => {

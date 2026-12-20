@@ -18,7 +18,6 @@ import { LogoutButton } from '../../shared/logout-button';
 import { UserAvatar } from '../../shared/user-avatar';
 import { PendingUsersStore } from '../admin/pending-users.store';
 import { GarminStatusStore } from '../garmin/garmin-status.store';
-import { GarminStatusBox } from './garmin-status-box';
 
 interface NavItem {
   label: string;
@@ -56,7 +55,6 @@ const NAV: readonly { label: string; items: readonly NavItem[] }[] = [
     RouterLinkActive,
     Logo,
     LogoutButton,
-    GarminStatusBox,
     UserAvatar,
   ],
   templateUrl: './shell.html',
