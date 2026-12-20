@@ -37,6 +37,14 @@ describe('charts', () => {
     expect(el.querySelector('svg')?.getAttribute('aria-label')).toBe('HRV');
   });
 
+  it('sparkline draws a flat series across the middle, not on the bottom edge', () => {
+    const el = render(Sparkline, { values: [50, 50, 50], label: 'FC' });
+    const d = el.querySelector('path[fill="none"]')?.getAttribute('d') ?? '';
+    const ys = [...d.matchAll(/[ML][\d.]+ ([\d.]+)/g)].map((m) => Number(m[1]));
+    expect(ys).toHaveLength(3);
+    expect(ys.every((y) => y === 18)).toBe(true);
+  });
+
   it('sparkline stays empty with one value', () => {
     const el = render(Sparkline, { values: [null, 5, null], label: 'HRV' });
     expect(el.querySelector('svg')).not.toBeNull();
