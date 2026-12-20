@@ -51,7 +51,8 @@ export function hrvOption(
       type: 'value',
       min,
       max,
-      axisLabel: { color: MUTED_ON_NAVY },
+      // min and max are padded off the round ticks: their labels (e.g. 53 above 51) would overlap
+      axisLabel: { color: MUTED_ON_NAVY, showMinLabel: false, showMaxLabel: false },
       splitLine: { lineStyle: { color: withAlpha(WHITE, 0.08) } },
     },
     series: [
