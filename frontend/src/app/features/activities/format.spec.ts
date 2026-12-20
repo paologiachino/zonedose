@@ -68,6 +68,9 @@ describe('format', () => {
     expect(activityTypeLabel('enduro_mtb')).toBe('Enduro');
     expect(activityTypeLabel('e_enduro_mtb')).toBe('E-enduro');
     expect(activityTypeLabel('inline_skating')).toBe('Pattinaggio in linea');
+    expect(activityTypeLabel('paddelball')).toBe('Padel');
+    expect(activityTypeLabel('padelball')).toBe('Padel');
+    expect(activityTypeLabel('volleyball')).toBe('Pallavolo');
     expect(activityTypeLabel('resort_skiing_snowboarding_ws')).toBe('Sci alpino e snowboard');
     expect(activityTypeLabel(null)).toBe('Attività');
   });
