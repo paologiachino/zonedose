@@ -250,4 +250,68 @@ describe('SegmentDetailPage', () => {
     await settle(fixture);
     expect(navigate).toHaveBeenCalledWith(['/segments']);
   });
+
+  describe('look', () => {
+    const OLD = /slate-|indigo-|emerald-|amber-|red-/;
+
+    it('has the shared buttons', async () => {
+      await open();
+      expect(button('Rinomina').classList).toContain('border-line');
+      expect(button('Modifica inizio e fine').classList).toContain('border-line');
+      expect(button('Elimina').classList).toContain('text-danger');
+      button('Rinomina').click();
+      await settle(fixture);
+      expect(button('Salva').classList).toContain('bg-navy');
+      expect(button('Annulla').classList).toContain('border-line');
+      expect(el().querySelector('form input')?.classList).toContain('bg-paper');
+    });
+
+    it('shows its figures in one card', async () => {
+      await open();
+      const list = el().querySelector('app-figure-list')!;
+      expect(list.querySelectorAll('dt')).toHaveLength(6);
+      const badge = [...el().querySelectorAll('span')].find((b) => text(b) === 'Ciclismo');
+      expect(badge?.classList).toContain('bg-pearl');
+    });
+
+    it('ranks the passes in a card, the first in coral', async () => {
+      await open();
+      const wrapper = el().querySelector('table')!.parentElement!;
+      expect(wrapper.classList).toContain('rounded-2xl');
+      expect(wrapper.classList).toContain('border-hairline');
+      const place = (row: Element) => row.querySelector('td span')!;
+      expect(place(rows()[0]).classList).toContain('bg-coral');
+      expect(place(rows()[0]).classList).toContain('text-navy');
+      expect(text(place(rows()[0]))).toBe('1');
+      expect(place(rows()[1]).classList).toContain('bg-pearl');
+      expect(rows()[0].querySelector('a')?.classList).toContain('text-navy');
+      expect(el().querySelector('thead')?.classList).toContain('text-muted');
+    });
+
+    it('keeps notices and the chart in the shared look', async () => {
+      await open(segmentDetail({ complete: false }));
+      for (const h of el().querySelectorAll('h2')) {
+        expect(h.classList).toContain('text-[22px]');
+        expect(h.classList).toContain('font-bold');
+      }
+      expect(el().querySelector('[role=status]')?.classList).toContain('bg-pearl');
+      const figure = el().querySelector('app-segment-times')!.closest('figure')!;
+      expect(figure.classList).toContain('shadow-raised');
+      expect(figure.classList).toContain('rounded-2xl');
+      expect(el().innerHTML).not.toMatch(OLD);
+    });
+
+    it('puts a proposal in a pearl box', async () => {
+      await open(segmentDetail({ status: 'proposed', kind: 'climb', name: '' }));
+      expect(el().querySelector('section[aria-label="Proposta"]')?.classList).toContain('bg-pearl');
+    });
+
+    it('shows errors in the shared alert', async () => {
+      fixture.componentRef.setInput('id', '9');
+      await settle(fixture);
+      backend.expectOne('/api/garmin/segments/9').flush(null, { status: 500, statusText: 'Error' });
+      await settle(fixture);
+      expect(el().querySelector('[role=alert]')?.classList).toContain('border-danger-line');
+    });
+  });
 });
