@@ -21,7 +21,7 @@ import {
   zonesLabel,
 } from './format';
 import { elevationProfile } from './elevation';
-import { NAVY } from '../../shared/charts/palette';
+import { HR_ZONE_RAMP, NAVY, POWER_ZONE_RAMP } from '../../shared/charts/palette';
 
 /** A synthetic track of four points, one every 10 s, about 33 m apart. */
 const TRACK: GarminTrack = {
@@ -190,7 +190,7 @@ describe('zone bars', () => {
     expect(o.yAxis.inverse).toBe(true);
     const bars = o.series[0].data;
     expect(bars.map((d) => d.value)).toEqual([20, 80]);
-    expect(bars.map((d) => d.itemStyle.color)).toEqual(['#C0C0C0', '#66B2FF']);
+    expect(bars.map((d) => d.itemStyle.color)).toEqual(HR_ZONE_RAMP.slice(0, 2));
     expect(bars.map((d) => d.label.formatter)).toEqual(['10:00 · 20%', '40:00 · 80%']);
   });
 
@@ -202,17 +202,9 @@ describe('zone bars', () => {
     expect(o.series[0].data[0].label.color).toBe(NAVY);
   });
 
-  it('has the agreed colours', () => {
-    expect(HR_ZONE_COLOURS).toEqual(['#C0C0C0', '#66B2FF', '#00CC00', '#FF9933', '#CC0000']);
-    expect(POWER_ZONE_COLOURS).toEqual([
-      '#C0C0C0',
-      '#66B2FF',
-      '#00CC00',
-      '#FFCC33',
-      '#FF9933',
-      '#CC0000',
-      '#B266FF',
-    ]);
+  it('draws the zones in navy shades', () => {
+    expect(HR_ZONE_COLOURS).toEqual(HR_ZONE_RAMP);
+    expect(POWER_ZONE_COLOURS).toEqual(POWER_ZONE_RAMP);
   });
 
   it('describes the zones for screen readers', () => {
