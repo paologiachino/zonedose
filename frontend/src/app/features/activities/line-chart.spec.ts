@@ -89,6 +89,15 @@ describe('LineChart', () => {
     expect(o.legend?.data).toEqual(['Giro di oggi', 'Giro di ieri']);
     expect(o.series.map((s) => s.lineStyle.color)).toEqual([SERIES.first, SERIES.second]);
   });
+
+  it('sits in a white raised card with no old colours', async () => {
+    const { el } = await render({ axis: axis([0, 1]), series: series([120, 140]) });
+    const figure = el.querySelector('figure');
+    for (const c of ['rounded-2xl', 'border-hairline', 'bg-white', 'shadow-raised']) {
+      expect(figure?.classList).toContain(c);
+    }
+    expect(el.innerHTML).not.toMatch(/slate-|indigo-|gray-/);
+  });
 });
 
 /** The parts of a line option the tests read. */

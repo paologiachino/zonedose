@@ -16,15 +16,19 @@ const SECOND_COLOUR = SERIES.second;
  * joins the page's group, so its pointer moves with the elevation profile's
  * and the other charts', and it shades the stretch selected on the profile.
  */
+/** The frame of every chart on the activity pages: a white raised card. */
+export const CHART_FRAME =
+  'block rounded-2xl border border-hairline bg-white p-4 shadow-raised sm:p-5';
+
 @Component({
   selector: 'app-line-chart',
   imports: [Chart],
   template: `
-    <figure class="rounded-md border border-slate-200 bg-white p-3">
+    <figure class="rounded-2xl border border-hairline bg-white p-4 shadow-raised sm:p-5">
       <figcaption class="mb-1 flex items-baseline justify-between text-sm">
-        <span class="font-medium">{{ series().label }}</span>
+        <span class="font-bold">{{ series().label }}</span>
         @if (range(); as r) {
-          <span class="text-slate-500">{{ r.low }} – {{ r.high }}</span>
+          <span class="text-muted">{{ r.low }} – {{ r.high }}</span>
         }
       </figcaption>
       <app-chart

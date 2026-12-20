@@ -114,6 +114,16 @@ describe('PowerCurve', () => {
     expect(run.querySelector('[data-testid="zones"]')).toBeNull();
     expect(text(run)).not.toContain('FTP');
   });
+
+  it('sits in a white raised card with no old colours', async () => {
+    const el = await show('cycling', POWER);
+    const card = el.firstElementChild;
+    for (const c of ['rounded-2xl', 'border-hairline', 'bg-white', 'shadow-raised']) {
+      expect(card?.classList).toContain(c);
+    }
+    expect(el.querySelector('[data-testid="zones"]')?.classList).toContain('text-navy');
+    expect(el.innerHTML).not.toMatch(/slate-|indigo-|gray-/);
+  });
 });
 
 describe('powerCurveOption colours', () => {

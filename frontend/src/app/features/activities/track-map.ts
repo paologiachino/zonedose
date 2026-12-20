@@ -372,7 +372,7 @@ export class TrackMapRenderer {
 /** The map of one track, with an optional stretch and point drawn over it. */
 @Component({
   selector: 'app-track-map',
-  template: `<div class="relative h-96 w-full overflow-hidden rounded-md border border-slate-200">
+  template: `<div class="relative h-96 w-full overflow-hidden rounded-2xl border border-hairline">
     <div #map class="h-full w-full" role="img" aria-label="Mappa del percorso"></div>
     @if (status() === 'ready') {
       <button
@@ -388,13 +388,13 @@ export class TrackMapRenderer {
     }
     @if (status() === 'failed') {
       <p
-        class="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-slate-600"
+        class="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-muted"
       >
         Non è stato possibile caricare la mappa.
       </p>
     } @else if (status() === 'unavailable') {
       <p
-        class="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-slate-600"
+        class="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-muted"
       >
         Il browser non riesce a mostrare la mappa (WebGL non disponibile).
       </p>

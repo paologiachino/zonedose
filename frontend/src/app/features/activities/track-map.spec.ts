@@ -63,6 +63,18 @@ describe('TrackMap', () => {
   const toggle = (fixture: { nativeElement: HTMLElement }) =>
     fixture.nativeElement.querySelector<HTMLButtonElement>('button[aria-label="Vista 3D"]');
 
+  it('frames the map with a hairline border and muted messages', async () => {
+    const fixture = await create();
+    renderer.resolve(null);
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    const frame = el.firstElementChild;
+    expect(frame?.classList).toContain('rounded-2xl');
+    expect(frame?.classList).toContain('border-hairline');
+    expect(el.querySelector('p')?.classList).toContain('text-muted');
+    expect(el.innerHTML).not.toMatch(/slate-|indigo-|gray-/);
+  });
+
   it('shows the toggle only once the map is ready', async () => {
     const fixture = await create();
     expect(toggle(fixture)).toBeNull();

@@ -97,14 +97,14 @@ export function powerCurveOption(
   selector: 'app-power-curve',
   imports: [Chart],
   template: `
-    <div class="rounded-md border border-slate-200 bg-white p-3">
-      <h3 class="mb-2 text-sm font-medium">{{ title }}</h3>
+    <div class="rounded-2xl border border-hairline bg-white p-4 shadow-raised sm:p-5">
+      <h3 class="mb-2 text-[15px] font-bold">{{ title }}</h3>
       <app-chart [option]="option()" [label]="label()" [height]="height()" />
       @if (zones(); as z) {
         <ul
           data-testid="zones"
           aria-label="Limiti delle zone di potenza"
-          class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-700"
+          class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-navy"
         >
           @for (r of ranges(); track r.zone) {
             <li class="flex items-center gap-1.5">
@@ -113,12 +113,12 @@ export function powerCurveOption(
             </li>
           }
         </ul>
-        <p class="mt-2 text-xs text-slate-500">
+        <p class="mt-2 text-xs text-muted">
           Zone calcolate dalla FTP di questa attività ({{ z.ftp }} W) con le percentuali standard di
           Garmin.
         </p>
       } @else if (sport() === 'cycling') {
-        <p class="mt-2 text-xs text-slate-500">
+        <p class="mt-2 text-xs text-muted">
           Garmin non indica la FTP di questa attività: le zone non si possono calcolare.
         </p>
       }

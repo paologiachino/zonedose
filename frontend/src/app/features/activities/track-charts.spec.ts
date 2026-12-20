@@ -90,6 +90,19 @@ describe('TrackCharts', () => {
     expect(captions()).toEqual(['Frequenza cardiaca']);
   });
 
+  it('switches charts with the shared chips and secondary buttons', async () => {
+    await show();
+    await press('Grafico singolo');
+    const chips = [...el().querySelectorAll('[role=group][aria-label=Grafico] button')];
+    const on = chips.find((b) => b.getAttribute('aria-pressed') === 'true')!;
+    expect(on.classList).toContain('bg-navy');
+    expect(on.classList).toContain('text-white');
+    expect(chips.find((b) => b !== on)!.classList).toContain('border-line');
+    expect(button('Grafico precedente')!.classList).toContain('border-line');
+    expect(button('Tutti i grafici')!.classList).toContain('border-line');
+    expect(el().innerHTML).not.toMatch(/slate-|indigo-|gray-/);
+  });
+
   it('has nothing to switch with a single chart', async () => {
     await show(['heart_rate']);
     expect(captions()).toEqual(['Frequenza cardiaca']);
