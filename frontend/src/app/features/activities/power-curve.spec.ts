@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { settle } from '../../../testing/settle';
 import { ChartRenderer } from '../../shared/charts/chart-renderer';
 import { FakeChartRenderer } from '../../shared/charts/fake-chart-renderer';
-import { NAVY, POWER_ZONE_RAMP } from '../../shared/charts/palette';
+import { MUTED, NAVY, POWER_ZONE_RAMP } from '../../shared/charts/palette';
 import { PowerCurve, powerCurveOption, powerZone, powerZoneStarts } from './power-curve';
 
 /** Synthetic: 230 W normalized at 0.92 of the FTP, which is 250 W. */
@@ -113,5 +113,14 @@ describe('PowerCurve', () => {
     const run = await show('running', POWER);
     expect(run.querySelector('[data-testid="zones"]')).toBeNull();
     expect(text(run)).not.toContain('FTP');
+  });
+});
+
+describe('powerCurveOption colours', () => {
+  it('labels its axis in muted', () => {
+    const o = powerCurveOption(CURVE, null) as unknown as {
+      yAxis: { axisLabel: { color: string } };
+    };
+    expect(o.yAxis.axisLabel.color).toBe(MUTED);
   });
 });

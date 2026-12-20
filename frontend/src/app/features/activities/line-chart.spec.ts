@@ -3,7 +3,7 @@ import { beforeEach } from 'vitest';
 
 import { ChartRenderer } from '../../shared/charts/chart-renderer';
 import { FakeChartRenderer } from '../../shared/charts/fake-chart-renderer';
-import { SERIES } from '../../shared/charts/palette';
+import { CORAL, GRID, MUTED, NAVY, SERIES, withAlpha } from '../../shared/charts/palette';
 
 import { Axis, Series } from './format';
 import { LineChart, lineOption, selectionOnAxis } from './line-chart';
@@ -233,5 +233,27 @@ describe('selectionOnAxis', () => {
   it('has nothing to shade without a range or between two kept points', () => {
     expect(selectionOnAxis([0, 2, 4], axis, null)).toBeNull();
     expect(selectionOnAxis([0, 4], { ...axis, values: [0, 0.4] }, { from: 1, to: 3 })).toBeNull();
+  });
+});
+
+describe('lineOption colours', () => {
+  it('draws its lines 2 px on light grid lines, the selection in coral', () => {
+    const o = lineOption(KM, HR, {
+      colour: NAVY,
+      selection: [1, 2],
+      firstLabel: 'Oggi',
+      second: { axis: KM, series: HR, label: 'Ieri', colour: CORAL },
+    }) as unknown as {
+      legend: { textStyle: { color: string } };
+      xAxis: { axisLabel: { color: string } };
+      yAxis: { axisLabel: { color: string }; splitLine: { lineStyle: { color: string } } };
+      series: { lineStyle: { width: number }; markArea?: { itemStyle: { color: string } } }[];
+    };
+    expect(o.xAxis.axisLabel.color).toBe(MUTED);
+    expect(o.yAxis.axisLabel.color).toBe(MUTED);
+    expect(o.yAxis.splitLine.lineStyle.color).toBe(GRID);
+    expect(o.legend.textStyle.color).toBe(NAVY);
+    expect(o.series.map((s) => s.lineStyle.width)).toEqual([2, 2]);
+    expect(o.series[0].markArea?.itemStyle.color).toBe(withAlpha(CORAL, 0.1));
   });
 });

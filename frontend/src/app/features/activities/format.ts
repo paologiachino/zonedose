@@ -1,7 +1,7 @@
 /** Formatting and simple measures for activities and tracks, kept pure for the tests. */
 
 import type { ChartOption } from '../../shared/charts/chart-renderer';
-import { HR_ZONE_RAMP, NAVY, POWER_ZONE_RAMP } from '../../shared/charts/palette';
+import { HR_ZONE_RAMP, MUTED, NAVY, POWER_ZONE_RAMP } from '../../shared/charts/palette';
 import type { GarminTrack, Sport } from '../garmin/garmin.service';
 
 /** 10512 m -> "10,51 km"; short distances in metres. */
@@ -287,18 +287,21 @@ export function zoneBarsOption(zones: readonly Zone[], colours: readonly string[
       data: zones.map((z) => `Z${z.zone}`),
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: '#475569' },
+      axisLabel: { color: MUTED },
     },
     series: [
       {
         type: 'bar',
         barWidth: '60%',
-        // The track behind each bar, as the page showed before
-        showBackground: true,
-        backgroundStyle: { color: '#f1f5f9', borderRadius: 4 },
+        // No grey track: a thin navy outline keeps the lightest zones visible on white
         data: zones.map((z, i) => ({
           value: z.percent,
-          itemStyle: { color: colours[i % colours.length], borderRadius: 4 },
+          itemStyle: {
+            color: colours[i % colours.length],
+            borderColor: NAVY,
+            borderWidth: 1,
+            borderRadius: 4,
+          },
           label: {
             show: true,
             position: 'right',

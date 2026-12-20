@@ -2,7 +2,7 @@ import { Component, computed, input } from '@angular/core';
 
 import { Chart } from '../../shared/charts/chart';
 import type { ChartOption } from '../../shared/charts/chart-renderer';
-import { NAVY } from '../../shared/charts/palette';
+import { MUTED, NAVY } from '../../shared/charts/palette';
 import type { GarminActivityDetail, Sport } from '../garmin/garmin.service';
 import { formatSpan, POWER_ZONE_COLOURS } from './format';
 
@@ -65,7 +65,7 @@ export function powerCurveOption(
       axisLine: { show: false },
       axisTick: { show: false },
       // Every duration, also where the chart would skip some for space
-      axisLabel: { color: '#475569', interval: 0 },
+      axisLabel: { color: MUTED, interval: 0 },
     },
     series: [
       {

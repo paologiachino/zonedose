@@ -21,7 +21,7 @@ import {
   zonesLabel,
 } from './format';
 import { elevationProfile } from './elevation';
-import { HR_ZONE_RAMP, NAVY, POWER_ZONE_RAMP } from '../../shared/charts/palette';
+import { HR_ZONE_RAMP, MUTED, NAVY, POWER_ZONE_RAMP } from '../../shared/charts/palette';
 
 /** A synthetic track of four points, one every 10 s, about 33 m apart. */
 const TRACK: GarminTrack = {
@@ -252,5 +252,19 @@ describe('effectColours', () => {
     expect(effectColours('NO_BENEFIT')).toEqual({ background: '#475569', text: '#ffffff' });
     expect(effectColours('SOMETHING_NEW')).toEqual({ background: '#475569', text: '#ffffff' });
     expect(effectColours(null)).toEqual({ background: '#475569', text: '#ffffff' });
+  });
+});
+
+describe('zoneBarsOption colours', () => {
+  it('labels its axis in muted and outlines every bar in navy, with no grey track', () => {
+    const o = zoneBarsOption(zones([60, 30])!, HR_ZONE_RAMP) as unknown as {
+      yAxis: { axisLabel: { color: string } };
+      series: { showBackground?: boolean; data: { itemStyle: object }[] }[];
+    };
+    expect(o.yAxis.axisLabel.color).toBe(MUTED);
+    expect(o.series[0].showBackground).toBeFalsy();
+    for (const bar of o.series[0].data) {
+      expect(bar.itemStyle).toMatchObject({ borderColor: NAVY, borderWidth: 1 });
+    }
   });
 });

@@ -15,7 +15,7 @@ import {
 // Types only: MapLibre itself is loaded on demand
 import type { GeoJSONSource, MapMouseEvent } from 'maplibre-gl';
 
-import { NAVY } from '../../shared/charts/palette';
+import { CORAL, NAVY, WHITE } from '../../shared/charts/palette';
 import { baseSource, loadMapLibre } from '../../shared/map/maplibre';
 import type { TrackRange } from './elevation';
 
@@ -44,11 +44,17 @@ const TERRAIN_ATTRIBUTION =
 /** How far the camera tilts in 3D, in degrees. */
 const TERRAIN_PITCH = 60;
 
-const ROUTE_COLOR = '#4f46e5';
-const START_COLOR = '#16a34a';
-const FINISH_COLOR = '#dc2626';
-/** The stretch selected on the elevation profile: the comparison colour. */
-const HIGHLIGHT_COLOR = '#f97316';
+/**
+ * The map's colours: every route coral, whatever the sport; the stretch chosen
+ * on the elevation profile navy on top of it; start white with a navy ring,
+ * finish navy with a white ring (the labels tell them apart too).
+ */
+export const TRACK_COLOURS = {
+  route: CORAL,
+  stretch: NAVY,
+  start: { fill: WHITE, ring: NAVY },
+  finish: { fill: NAVY, ring: WHITE },
+} as const;
 const EMPTY = { type: 'FeatureCollection' as const, features: [] };
 const FIT_PADDING = 16;
 /** Zoom for a track of one point, which has no extent to fit. */
@@ -142,11 +148,11 @@ export class TrackMapRenderer {
     const ends = {
       type: 'FeatureCollection' as const,
       features: [
-        { label: 'Partenza', color: START_COLOR, at: coordinates[0] },
-        { label: 'Arrivo', color: FINISH_COLOR, at: coordinates[coordinates.length - 1] },
-      ].map(({ label, color, at }) => ({
+        { label: 'Partenza', ...TRACK_COLOURS.start, at: coordinates[0] },
+        { label: 'Arrivo', ...TRACK_COLOURS.finish, at: coordinates[coordinates.length - 1] },
+      ].map(({ label, fill, ring, at }) => ({
         type: 'Feature' as const,
-        properties: { label, color },
+        properties: { label, color: fill, ring },
         geometry: { type: 'Point' as const, coordinates: [...at] },
       })),
     };
@@ -184,14 +190,14 @@ export class TrackMapRenderer {
               type: 'line',
               source: 'route',
               layout: { 'line-join': 'round', 'line-cap': 'round' },
-              paint: { 'line-color': ROUTE_COLOR, 'line-width': 4 },
+              paint: { 'line-color': TRACK_COLOURS.route, 'line-width': 4 },
             },
             {
               id: 'stretch',
               type: 'line',
               source: 'stretch',
               layout: { 'line-join': 'round', 'line-cap': 'round' },
-              paint: { 'line-color': HIGHLIGHT_COLOR, 'line-width': 6, 'line-opacity': 0.9 },
+              paint: { 'line-color': TRACK_COLOURS.stretch, 'line-width': 6, 'line-opacity': 0.9 },
             },
             // Circles rather than markers: no image files to ship
             {
@@ -201,7 +207,7 @@ export class TrackMapRenderer {
               paint: {
                 'circle-radius': 6,
                 'circle-color': ['get', 'color'],
-                'circle-stroke-color': '#ffffff',
+                'circle-stroke-color': ['get', 'ring'],
                 'circle-stroke-width': 2,
               },
             },
@@ -211,7 +217,7 @@ export class TrackMapRenderer {
               source: 'point',
               paint: {
                 'circle-radius': 5,
-                'circle-color': '#ffffff',
+                'circle-color': WHITE,
                 'circle-stroke-color': NAVY,
                 'circle-stroke-width': 2,
               },

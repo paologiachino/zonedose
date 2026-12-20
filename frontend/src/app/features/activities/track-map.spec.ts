@@ -3,7 +3,15 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TrackRange } from './elevation';
-import { nearestOnTrack, TrackMap, TrackMapHandle, TrackMapRenderer, trackView } from './track-map';
+import { CORAL, NAVY, WHITE } from '../../shared/charts/palette';
+import {
+  nearestOnTrack,
+  TRACK_COLOURS,
+  TrackMap,
+  TrackMapHandle,
+  TrackMapRenderer,
+  trackView,
+} from './track-map';
 
 const COORDINATES: [number, number][] = [
   [7.68, 45.07],
@@ -285,5 +293,16 @@ describe('TrackMap stretch and position', () => {
     host.shown.set(false);
     await fixture.whenStable();
     expect(map.removed).toBe(true);
+  });
+});
+
+describe('TRACK_COLOURS', () => {
+  it('draws the route coral, the chosen stretch navy, the start white with a navy ring', () => {
+    expect(TRACK_COLOURS).toEqual({
+      route: CORAL,
+      stretch: NAVY,
+      start: { fill: WHITE, ring: NAVY },
+      finish: { fill: NAVY, ring: WHITE },
+    });
   });
 });
