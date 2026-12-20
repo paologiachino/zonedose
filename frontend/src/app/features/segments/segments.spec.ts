@@ -280,10 +280,8 @@ describe('Segments', () => {
   it('says what a segment picked on the map is, and opens it', async () => {
     await open([RIDE, HIKE]);
     const map = el().querySelector('app-segments-map')!;
-    expect([...map.querySelectorAll('[aria-label="Legenda"] li')].map(text)).toEqual([
-      'Ciclismo',
-      'Escursionismo',
-    ]);
+    // One colour for every sport: no legend without proposals
+    expect(map.querySelector('[aria-label="Legenda"]')).toBeNull();
     pick(7);
     await settle(harness.fixture);
     const link = map.querySelector('a[href="/segments/7"]')!;
