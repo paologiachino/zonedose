@@ -672,4 +672,67 @@ describe('Home', () => {
       'max-sm:pt-1',
     );
   });
+
+  it('drops a later page of a request no longer current', async () => {
+    const secondPage = deferred<GarminActivity[]>();
+    const full = Array.from({ length: 200 }, (_, i) => activity(100 + i));
+    api.activities.mockImplementation(
+      (limit: number, before?: string, filter?: { sport?: Sport }) => {
+        if (limit !== 200) {
+          return Promise.resolve(ACTIVITIES);
+        }
+        if (filter?.sport) {
+          return Promise.resolve([activity(7, { sport: 'cycling' })]);
+        }
+        return before ? secondPage.promise : Promise.resolve(full);
+      },
+    );
+    await render();
+    home().sport.set('cycling');
+    await settle();
+    expect(home().training()?.count).toBe(1);
+    secondPage.resolve([activity(500)]);
+    await settle();
+    expect(home().training()?.count).toBe(1);
+  });
+
+  it('ignores a slow latest-five answer for a sport no longer chosen', async () => {
+    const slow = deferred<GarminActivity[]>();
+    api.activities.mockImplementation(
+      (limit: number, _before?: string, filter?: { sport?: Sport }) => {
+        if (limit === 5 && !filter?.sport) {
+          return slow.promise;
+        }
+        return Promise.resolve(limit === 5 ? [activity(7, { sport: 'cycling' })] : ACTIVITIES);
+      },
+    );
+    await render();
+    home().sport.set('cycling');
+    await settle();
+    expect(
+      home()
+        .latest()
+        ?.map((a) => a.id),
+    ).toEqual([7]);
+    slow.resolve(ACTIVITIES);
+    await settle();
+    expect(
+      home()
+        .latest()
+        ?.map((a) => a.id),
+    ).toEqual([7]);
+  });
+
+  it('clears the training error once a later request succeeds', async () => {
+    api.activities.mockImplementation((limit: number) =>
+      limit === 200 ? Promise.reject(new Error('offline')) : Promise.resolve(ACTIVITIES),
+    );
+    await render();
+    expect(home().trainingFailed()).toBe(true);
+    api.activities.mockResolvedValue(ACTIVITIES);
+    home().sport.set('running');
+    await settle();
+    expect(home().trainingFailed()).toBe(false);
+    expect(home().training()?.count).toBe(5);
+  });
 });
