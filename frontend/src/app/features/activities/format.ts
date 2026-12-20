@@ -105,6 +105,10 @@ const TYPES: Record<string, string> = {
   sailing: 'Vela',
   surfing: 'Surf',
   multi_sport: 'Multisport',
+  // Garmin spells padel with two d's; the single-d key is kept in case it is corrected
+  paddelball: 'Padel',
+  padelball: 'Padel',
+  volleyball: 'Pallavolo',
   other: 'Altro',
 };
 
