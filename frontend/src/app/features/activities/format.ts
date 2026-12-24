@@ -325,6 +325,8 @@ export interface Series {
   format: (value: number) => string;
   /** Lower is better and drawn higher (pace). */
   inverted: boolean;
+  /** The activity's average, drawn as a dashed line. */
+  average?: number | null;
 }
 
 /** The x axis of the charts: kilometres when the watch measured distance, else minutes. */

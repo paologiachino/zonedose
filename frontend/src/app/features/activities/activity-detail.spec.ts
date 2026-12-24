@@ -28,7 +28,7 @@ function detail(sport: Sport, type: string): GarminActivityDetail {
       duration_s: 999,
       distance_m: 9990,
       elevation_gain_m: 499,
-      average_hr: null,
+      average_hr: 134,
       max_hr: null,
       calories: null,
       start_lat: 45.07,
@@ -214,6 +214,10 @@ describe('ActivityDetail segments', () => {
     await open('other', 'padel', null, measured());
     expect(el().querySelector('#track-content')).toBeNull();
     const figures = [...el().querySelectorAll('#measures-content app-line-chart')];
+    const { series } = charts.options.at(-1) as unknown as {
+      series: { markLine: { data: unknown } }[];
+    };
+    expect(series[0].markLine.data).toEqual([{ yAxis: 134 }]);
     // Neither the speed, always zero, nor what the watch did not have
     expect(figures).toHaveLength(1);
     expect(figures[0].textContent).toContain('Frequenza cardiaca');

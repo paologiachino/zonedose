@@ -225,6 +225,34 @@ describe('lineOption', () => {
   });
 });
 
+describe('lineOption average', () => {
+  const HR = { ...series([120, 160]), average: 143 };
+  interface MarkLine {
+    label: { formatter: string };
+    lineStyle: { type: string };
+    data: { yAxis: number }[];
+  }
+  const markLines = (o: unknown) =>
+    (o as { series: { markLine?: MarkLine }[] }).series.map((s) => s.markLine);
+
+  it('draws the average as a dashed line with its value', () => {
+    const [line] = markLines(lineOption(axis([0, 1]), HR, { colour: CORAL }));
+    expect(line?.data).toEqual([{ yAxis: 143 }]);
+    expect(line?.lineStyle.type).toBe('dashed');
+    expect(line?.label.formatter).toBe('Media 143 bpm');
+  });
+
+  it('has none without an average, nor in a comparison', () => {
+    const none = { ...HR, average: null };
+    expect(markLines(lineOption(axis([0, 1]), none, { colour: CORAL }))).toEqual([undefined]);
+    const second = { axis: axis([0, 1]), series: HR, label: 'B', colour: NAVY };
+    expect(markLines(lineOption(axis([0, 1]), HR, { colour: CORAL, second }))).toEqual([
+      undefined,
+      undefined,
+    ]);
+  });
+});
+
 describe('lineOption comparison tooltip', () => {
   it('shows both activities even when ECharts offers only the nearer line', () => {
     const o = shape(
