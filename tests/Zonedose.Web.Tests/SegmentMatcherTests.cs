@@ -347,4 +347,67 @@ public sealed class SegmentMatcherTests
             Assert.True(laps >= 0.97 * 500, $"{laps} of 500 laps found with a GPS error of {error} m");
         }
     }
+
+    /// <summary>A line as a planner draws it: points at the corners only, no times.</summary>
+    private static SegmentLine Planned(params (double East, double North)[] corners) =>
+        Whole(Track(double.MaxValue, [.. corners.Select(c => (c.East, c.North, 0.0))]));
+
+    private static IReadOnlyList<CoveredStretch> Covered(
+        SegmentLine path, SegmentLine line, double lengthTolerance = SegmentSports.PlannedLengthTolerance) =>
+        SegmentMatcher.Covered(path, line, Cycling.ToleranceMeters, lengthTolerance);
+
+    [Fact]
+    public void A_planned_line_covers_the_segment_on_it()
+    {
+        // Two points 3 km apart: planners draw straight roads like this
+        var found = Assert.Single(Covered(Planned((0, -1000), (0, 2000)), North));
+
+        Assert.Equal(1000, found.FromMeters, 15.0);
+        Assert.Equal(2000, found.ToMeters, 15.0);
+        Assert.Equal((0, 1), (found.FromPoint, found.ToPoint));
+    }
+
+    [Fact]
+    public void The_points_of_a_covered_stretch_enclose_it()
+    {
+        var found = Assert.Single(Covered(Planned((0, -1000), (0, -500), (0, 500), (0, 1500), (0, 2000)), North));
+
+        Assert.Equal((1, 3), (found.FromPoint, found.ToPoint));
+    }
+
+    [Fact]
+    public void A_planned_line_in_the_other_direction_does_not_cover_it() =>
+        Assert.Empty(Covered(Planned((0, 2000), (0, -1000)), North));
+
+    [Fact]
+    public void A_planned_line_on_a_parallel_road_does_not_cover_it() =>
+        Assert.Empty(Covered(Planned((40, -1000), (40, 2000)), North));
+
+    [Fact]
+    public void A_segment_covered_in_part_is_not_listed() =>
+        Assert.Empty(Covered(Planned((0, 300), (0, 2000)), North));
+
+    [Fact]
+    public void Two_planned_laps_cover_it_twice()
+    {
+        var found = Covered(Planned((0, -100), (0, 1100), (300, 1100), (300, -100), (0, -100), (0, 1100)), North);
+
+        Assert.Equal(2, found.Count);
+        Assert.True(found[0].ToMeters <= found[1].FromMeters);
+    }
+
+    [Fact]
+    public void A_line_drawn_shorter_than_the_recording_covers_it()
+    {
+        // The recording swings 8 m to each side of the road, and is 7% longer than it
+        var recorded = Whole(Ride([.. Enumerable.Range(0, 25).Select(i => (i == 0 ? 0.0 : i % 2 == 0 ? -8.0 : 8.0, i * 42.0))]));
+        var drawn = Planned((0, -500), (0, 1500));
+
+        Assert.Single(Covered(drawn, recorded));
+        Assert.Empty(Covered(drawn, recorded, SegmentSports.LengthTolerance));
+    }
+
+    [Fact]
+    public void A_planned_line_of_one_point_covers_nothing() =>
+        Assert.Empty(Covered(Planned((0, 0)), North));
 }

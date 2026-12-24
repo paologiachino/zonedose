@@ -104,7 +104,7 @@ No separate staging environment (owner's decision, 2026-12-24): until the site i
 
 ### Phase 7: cut-over and new sites
 
-- Parity checklist signed off on `zonedose.lacrete.casa` (there is no separate staging environment, see phase 6), then retire the FastAPI backend and archive the `sportlab` repository (read-only, kept for its history); retire `sportlab-infra` and the `sportlab-postgres` container (empty Sportlab databases).
+- [Parity checklist](parity-checklist.md) signed off on `zonedose.lacrete.casa` (there is no separate staging environment, see phase 6), then retire the FastAPI backend and archive the `sportlab` repository (read-only, kept for its history); retire `sportlab-infra` and the `sportlab-postgres` container (empty Sportlab databases).
 - Blog and recipes as new tenants.
 
 ## 5. Order relative to the current roadmap
