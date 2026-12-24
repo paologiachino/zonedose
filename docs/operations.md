@@ -9,7 +9,7 @@ One PostgreSQL database per environment in a PostGIS 17 container (on the homela
 | Environment | Database | Migrator role (owner) | App role (data only) |
 | --- | --- | --- | --- |
 | Development | `zonedose_dev` | `zonedose_dev_migrator` | `zonedose_dev_app` |
-| Staging (not set up) | `zonedose_staging` | `zonedose_staging_migrator` | `zonedose_staging_app` |
+| Staging (not planned for now) | `zonedose_staging` | `zonedose_staging_migrator` | `zonedose_staging_app` |
 | Homelab (follows `main`) | `zonedose_prod` | `zonedose_prod_migrator` | `zonedose_prod_app` |
 
 The SQL is the one in `docker/dev/postgres-init/20_zonedose.sh` with the environment name in place of `dev`, run once as superuser: the migrator owns the database and the `public` schema, PostGIS is enabled by the superuser, the app role gets data rights on everything the migrator creates (default privileges) and nothing else. The migrator does not need `CREATEDB` outside development.
