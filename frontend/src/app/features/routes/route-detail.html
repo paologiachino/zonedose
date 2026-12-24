@@ -1,0 +1,148 @@
+<main class="mx-auto flex max-w-5xl flex-col gap-6 px-3.5 py-6 sm:px-6 md:px-10">
+  <app-page-header [trail]="['Allenamento', 'Percorsi', heading()]" [heading]="heading()">
+    @if (route(); as r) {
+      <button
+        type="button"
+        [class]="ui.secondary"
+        [disabled]="busy()"
+        [attr.aria-expanded]="draft() !== null"
+        (click)="edit(r)"
+      >
+        Modifica
+      </button>
+      <button type="button" [class]="ui.danger" [disabled]="busy()" (click)="remove()">
+        Elimina
+      </button>
+    }
+  </app-page-header>
+
+  @if (loadError() ?? actionError(); as message) {
+    <p role="alert" [class]="ui.alert">{{ message }}</p>
+  }
+
+  @if (loading()) {
+    <p class="text-muted">Caricamento…</p>
+  } @else if (route(); as r) {
+    @if (draft(); as d) {
+      <form
+        class="flex flex-col gap-4 rounded-2xl border border-hairline bg-white p-4"
+        (submit)="save($event)"
+      >
+        <label [class]="ui.fieldLabel">
+          <span>Nome del percorso</span>
+          <input
+            type="text"
+            [class]="ui.input"
+            [attr.maxlength]="maxName"
+            [value]="d.name"
+            (input)="typeName($any($event.target).value)"
+          />
+        </label>
+        <div class="flex min-w-0 flex-col gap-1.5">
+          <p class="text-[13px] font-bold">Sport</p>
+          <app-chip-group
+            label="Sport"
+            [options]="sports"
+            [selected]="d.sport"
+            (selectedChange)="chooseSport($event)"
+          />
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button type="submit" [class]="ui.primary" [disabled]="busy() || !d.name.trim()">
+            Salva
+          </button>
+          <button
+            type="button"
+            [class]="ui.secondary"
+            [disabled]="busy()"
+            (click)="draft.set(null)"
+          >
+            Annulla
+          </button>
+        </div>
+      </form>
+    }
+
+    <p>
+      <span [class]="ui.badge">{{ sportLabels[r.sport] }}</span>
+    </p>
+
+    <app-figure-list [figures]="figures()" />
+
+    @if (track(); as t) {
+      <section #line aria-labelledby="line-title" class="flex scroll-mt-4 flex-col gap-2">
+        <h2 id="line-title" [class]="ui.heading">Tracciato</h2>
+        <app-track-map
+          [coordinates]="t.coordinates"
+          [highlight]="stretch()"
+          [position]="mapHover() ?? hover()"
+          (hover)="hoverMap($event)"
+        />
+        <app-elevation-profile
+          [track]="t"
+          [selectable]="false"
+          [selected]="stretch()"
+          [pointer]="mapHover()"
+          (hover)="hover.set($event)"
+        />
+      </section>
+    }
+
+    <section aria-labelledby="segments-title" class="flex flex-col gap-2">
+      <h2 id="segments-title" [class]="ui.heading">I tuoi segmenti sul percorso</h2>
+      @if (r.segments.length > 0) {
+        <ol
+          aria-label="Segmenti"
+          class="flex flex-col divide-y divide-hairline rounded-2xl border border-hairline bg-white shadow-raised"
+        >
+          @for (s of r.segments; track $index) {
+            <li class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
+              <div class="min-w-0">
+                <p class="flex flex-wrap items-baseline gap-x-2">
+                  <span class="text-sm font-bold whitespace-nowrap text-muted tabular-nums">{{
+                    start(s)
+                  }}</span>
+                  <a [routerLink]="['/segments', s.id]" class="min-w-0 {{ ui.nameLink }}">{{
+                    s.name
+                  }}</a>
+                </p>
+                <p class="text-sm text-muted">
+                  {{ distance(s.length_m) }}
+                  @if (s.average_grade !== null) {
+                    · {{ grade(s.average_grade) }}
+                  }
+                  @if (s.passes > 0) {
+                    · {{ s.passes }} {{ s.passes === 1 ? 'passaggio' : 'passaggi' }} · migliore
+                    <span class="font-bold text-navy tabular-nums">{{ duration(s.best_s) }}</span>
+                  } @else {
+                    · Nessun passaggio
+                  }
+                </p>
+              </div>
+              <button
+                type="button"
+                [class]="chip(shown() === s)"
+                [attr.aria-pressed]="shown() === s"
+                (click)="toggle(s)"
+              >
+                Mostra sul percorso
+              </button>
+            </li>
+          }
+        </ol>
+      } @else if (r.sport === 'other') {
+        <p class="text-muted">Per questo sport non ci sono segmenti.</p>
+      } @else {
+        <p class="text-muted">
+          Nessuno dei tuoi segmenti è su questo percorso. Contano quelli dello stesso sport,
+          percorsi per intero e nella stessa direzione.
+        </p>
+      }
+    </section>
+  } @else if (!loadError()) {
+    <p class="text-muted">
+      Non c'è un percorso con questo indirizzo: forse è stato eliminato.
+      <a routerLink="/routes" [class]="ui.link">Tutti i percorsi</a>
+    </p>
+  }
+</main>

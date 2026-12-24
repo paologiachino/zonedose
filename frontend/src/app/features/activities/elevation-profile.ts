@@ -199,7 +199,8 @@ export class ElevationProfileView {
   protected readonly selecting = signal(false);
   protected readonly stats = computed(() => {
     const r = this.range();
-    return r ? selectionStats(this.track(), r) : null;
+    // Only to look at: a stretch shown from elsewhere has its figures there
+    return r && this.selectable() ? selectionStats(this.track(), r) : null;
   });
 
   private readonly chart = viewChild<Chart>('chart');
