@@ -9,7 +9,7 @@ using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 using Zonedose.Accounts.Profile;
 using Zonedose.Garmin.Api;
-
+using Zonedose.Routes.Weather;
 
 namespace Zonedose.Web.Tests;
 
@@ -45,6 +45,9 @@ public class OrchardFixture : IAsyncLifetime
     /// <summary>Garmin, as seen by the application.</summary>
     public FakeGarmin Garmin { get; } = new();
 
+    /// <summary>The weather service, as seen by the application.</summary>
+    public FakeWeather Weather { get; } = new();
+
     /// <summary>The application's clock, moved by the session lifetime tests.</summary>
     public FakeTimeProvider Clock { get; } = new(DateTimeOffset.UtcNow);
 
@@ -73,6 +76,7 @@ public class OrchardFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("ZONEDOSE_GOOGLE_CLIENT_ID", "test-client.apps.googleusercontent.com");
         Environment.SetEnvironmentVariable("ZONEDOSE_GOOGLE_CLIENT_SECRET", "test-secret");
         Environment.SetEnvironmentVariable("ZONEDOSE_ADMIN_EMAIL", AdminEmail);
+        Environment.SetEnvironmentVariable("ZONEDOSE_WEATHER_URL", FakeWeather.Address.ToString());
 
         // 1. Migrate step, with the migrator role
         Environment.SetEnvironmentVariable("ZONEDOSE_DB_CONNECTION", MigratorConnection);
@@ -118,6 +122,11 @@ public class OrchardFixture : IAsyncLifetime
                     options.Handler = Garmin;
                     // Tests run the hourly sync themselves, never in the middle of another test
                     options.ScheduledSync = false;
+                });
+                services.PostConfigure<WeatherOptions>(options =>
+                {
+                    options.Handler = Weather;
+                    options.Timeout = TimeSpan.FromSeconds(1);
                 });
             });
         });

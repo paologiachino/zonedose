@@ -81,11 +81,19 @@ describe('RouteDetailPage', () => {
     fixture.debugElement.query(By.directive(ElevationProfileView))
       ?.componentInstance as ElevationProfileView;
 
+  /** The weather is asked for once the route is there; here there is none. */
+  const weather = (id: number) =>
+    backend
+      .expectOne(`/api/routes/${id}/conditions`)
+      .flush(null, { status: 204, statusText: 'No Content' });
+
   async function open(changes: Partial<PlannedRouteDetail> = {}): Promise<void> {
     const route = plannedRouteDetail({ segments: [FIRST, SECOND], ...changes });
     fixture.componentRef.setInput('id', String(route.id));
     await settle(fixture);
     backend.expectOne(`/api/routes/${route.id}`).flush(route);
+    await settle(fixture);
+    weather(route.id);
     await settle(fixture);
   }
 
@@ -166,6 +174,24 @@ describe('RouteDetailPage', () => {
     expect(marked).toBe(1);
   });
 
+  it('has the weather between the line and the segments', async () => {
+    fixture.componentRef.setInput('id', '3');
+    await settle(fixture);
+    backend.expectNone('/api/routes/3/conditions');
+    backend.expectOne('/api/routes/3').flush(plannedRouteDetail());
+    await settle(fixture);
+    // The page does not wait for it
+    expect(rows()).toHaveLength(1);
+    backend.expectOne('/api/routes/3/conditions').flush(null, REFUSED(503));
+    await settle(fixture);
+    expect([...el().querySelectorAll('h2')].map((h) => text(h))).toEqual([
+      'Tracciato',
+      'Condizioni misurate vicino al percorso',
+      'I tuoi segmenti sul percorso',
+    ]);
+    expect(rows()).toHaveLength(1);
+  });
+
   it('says why there are no segments', async () => {
     await open({ segments: [] });
     expect(text()).toContain('Nessuno dei tuoi segmenti è su questo percorso.');
@@ -208,6 +234,8 @@ describe('RouteDetailPage', () => {
     req.flush(plannedRoute({ sport: 'other' }));
     await settle(fixture);
     backend.expectOne('/api/routes/3').flush(plannedRouteDetail({ sport: 'other', segments: [] }));
+    await settle(fixture);
+    weather(3);
     await settle(fixture);
     expect(text()).toContain('Per questo sport non ci sono segmenti.');
     expect(button('Modifica').disabled).toBe(false);

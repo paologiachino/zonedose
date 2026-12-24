@@ -2,7 +2,12 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 
-import { plannedRoute, plannedRouteDetail } from '../../../testing/routes';
+import {
+  placeConditions,
+  plannedRoute,
+  plannedRouteDetail,
+  routeConditions,
+} from '../../../testing/routes';
 import { RoutesService } from './routes.service';
 
 const NOT_FOUND = { status: 404, statusText: 'Not Found' };
@@ -36,6 +41,19 @@ describe('RoutesService', () => {
     const missing = api.get(4);
     backend.expectOne('/api/routes/4').flush(null, NOT_FOUND);
     expect(await missing).toBeNull();
+  });
+
+  it('reads the weather of a route, null without a weather service', async () => {
+    const answer = routeConditions([placeConditions()]);
+    const found = api.conditions(3);
+    backend.expectOne({ method: 'GET', url: '/api/routes/3/conditions' }).flush(answer);
+    expect(await found).toEqual(answer);
+
+    const none = api.conditions(3);
+    backend
+      .expectOne('/api/routes/3/conditions')
+      .flush(null, { status: 204, statusText: 'No Content' });
+    expect(await none).toBeNull();
   });
 
   it('imports a file', async () => {

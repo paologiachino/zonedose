@@ -29,6 +29,7 @@ import { formatDistance, formatDuration, formatNumber } from '../activities/form
 import { TrackMap } from '../activities/track-map';
 import type { GarminTrack } from '../garmin/garmin.service';
 import { formatGrade } from '../segments/segments.format';
+import { RouteConditionsView } from './route-conditions';
 import {
   describeRouteError,
   MAX_ROUTE_NAME,
@@ -40,7 +41,15 @@ import { PlannedRouteDetail, RouteSegment, RoutesService, RouteSport } from './r
 /** One planned route: where it goes, how it climbs, and the person's segments on it. */
 @Component({
   selector: 'app-route-detail',
-  imports: [ChipGroup, ElevationProfileView, FigureList, PageHeader, RouterLink, TrackMap],
+  imports: [
+    ChipGroup,
+    ElevationProfileView,
+    FigureList,
+    PageHeader,
+    RouteConditionsView,
+    RouterLink,
+    TrackMap,
+  ],
   templateUrl: './route-detail.html',
 })
 export class RouteDetailPage {
