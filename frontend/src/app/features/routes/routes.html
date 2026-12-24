@@ -57,7 +57,7 @@
             >
               <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span class="min-w-0 font-bold wrap-anywhere text-navy">{{ r.name }}</span>
-                <span [class]="ui.badge">{{ sportLabels[r.sport] }}</span>
+                <span [class]="ui.badge">{{ kind(r) }}</span>
               </p>
               <p class="text-sm text-muted">
                 {{ distance(r.length_m) }}

@@ -77,6 +77,54 @@ describe('RouteImport', () => {
     req.flush(plannedRouteDetail());
   });
 
+  const types = () =>
+    [...(el().querySelector('[aria-label="Tipo"]')?.querySelectorAll('button') ?? [])].map(
+      (b) => `${b.textContent?.trim()}${b.getAttribute('aria-pressed') === 'true' ? '*' : ''}`,
+    );
+
+  it('offers the types of the sport, and none is needed', async () => {
+    expect(types()).toEqual([]);
+    await sport('Ciclismo');
+    expect(types()).toEqual([
+      'Non indicato*',
+      'Bici da strada',
+      'Gravel',
+      'Mountain bike',
+      'E-bike',
+    ]);
+    await sport('Sci di fondo');
+    expect(types()).toEqual(['Non indicato*', 'Classico', 'Pattinato']);
+    await sport('Escursionismo');
+    expect(types()).toEqual([]);
+    await sport('Altro');
+    expect(types()).toEqual([
+      'Non indicato*',
+      'Corsa su strada',
+      'Trail',
+      'Camminata',
+      'Ciaspole',
+      'Scialpinismo',
+    ]);
+  });
+
+  it('sends the type, unless the sport was changed after it', async () => {
+    await choose(new File([GPX], 'tour.gpx'));
+    await sport('Ciclismo');
+    await sport('Bici da strada');
+    // Pressed again: still the same sport
+    await sport('Ciclismo');
+    expect(types()).toContain('Bici da strada*');
+    const req = await send();
+    expect(req.request.body).toEqual({ gpx: GPX, sport: 'cycling', type: 'road_biking' });
+    req.flush(null, { status: 500, statusText: 'Refused' });
+    await settle(fixture);
+
+    await sport('Sci di fondo');
+    const again = await send();
+    expect(again.request.body).toEqual({ gpx: GPX, sport: 'cross_country_skiing' });
+    again.flush(plannedRouteDetail());
+  });
+
   it('waits for both the file and the sport, and while sending', async () => {
     expect(submit().disabled).toBe(true);
     await choose(new File([GPX], 'tour.gpx'));

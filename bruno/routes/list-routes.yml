@@ -18,7 +18,7 @@ settings:
 
 docs: |-
   The signed-in user's planned routes, latest imported first: `name`, `sport`,
-  `length_m`, `gain_m` and `loss_m` (null when the file had no altitudes) and
+  `type` (null when not said), `length_m`, `gain_m` and `loss_m` (null when the file had no altitudes) and
   `imported_at`. Get route has the line too.
 
   `401` not signed in, `403` the account is not active.

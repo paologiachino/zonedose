@@ -15,7 +15,8 @@ http:
     data: |-
       {
         "name": "Another name",
-        "sport": "hiking"
+        "sport": "cycling",
+        "type": "gravel_cycling"
       }
 
 runtime:
@@ -28,8 +29,9 @@ settings:
   encodeUrl: true
 
 docs: |-
-  Changes the name, the sport or both of one of the signed-in user's planned routes,
-  and returns it as List routes does.
+  Changes the name, the sport or the type of one of the signed-in user's planned
+  routes, and returns it as List routes does. The types are those of Import route; an
+  empty one takes it away, and so does another sport without a type.
 
-  `404` not the user's route; `422` neither of the two, another sport, a name empty
-  or over 100 characters; `401` not signed in, `403` the account is not active.
+  `404` not the user's route; `422` none of the three, another sport, a type of another
+  sport, a name empty or over 100 characters; `401` not signed in, `403` the account is not active.

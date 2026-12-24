@@ -11,7 +11,8 @@ http:
     data: |-
       {
         "gpx": "<gpx version=\"1.1\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><name>Synthetic tour</name><trkseg><trkpt lat=\"45.5\" lon=\"7.25\"><ele>600</ele></trkpt><trkpt lat=\"45.51\" lon=\"7.25\"><ele>650</ele></trkpt></trkseg></trk></gpx>",
-        "sport": "cycling"
+        "sport": "cycling",
+        "type": "road_biking"
       }
 
 runtime:
@@ -27,9 +28,12 @@ docs: |-
   Imports a planned route. `gpx` is the text of the GPX file exported from the
   planner (Komoot or another): its track, or its route when there is no track. The
   file is not kept, and its times are ignored. `sport`: `cycling`,
-  `cross_country_skiing`, `hiking` or `other`. Optional `name`: without it, the one
-  in the file. The answer (`201`) is the route as Get route returns it.
+  `cross_country_skiing`, `hiking` or `other`. Optional `type`, one of the sport:
+  `road_biking`, `gravel_cycling`, `mountain_biking`, `e_bike_fitness`;
+  `cross_country_classic_skiing`, `skate_skiing`; none for `hiking`;
+  `street_running`, `trail_running`, `walking`, `snow_shoe`, `backcountry_skiing`.
+  Optional `name`: without it, the one in the file. The answer (`201`) is the route as Get route returns it.
 
   `413` a file over 5 MB; `422` not a usable GPX (not XML, with a DTD, fewer than two
-  different points, more than 50,000, coordinates not valid), another sport, a name
-  empty or over 100 characters; `401` not signed in, `403` the account is not active.
+  different points, more than 50,000, coordinates not valid), another sport, a type
+  of another sport, a name empty or over 100 characters; `401` not signed in, `403` the account is not active.

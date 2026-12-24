@@ -12,7 +12,6 @@ import { Router, RouterLink } from '@angular/router';
 
 import { Confirm } from '../../core/confirm';
 import { PageHeader } from '../../shared/page-header';
-import { ChipGroup, ChipOption, OptionValue } from '../../shared/ui/chip-group';
 import { FigureList } from '../../shared/ui/figure-list';
 import {
   ALERT,
@@ -30,24 +29,20 @@ import { TrackMap } from '../activities/track-map';
 import type { GarminTrack } from '../garmin/garmin.service';
 import { formatGrade } from '../segments/segments.format';
 import { RouteConditionsView } from './route-conditions';
-import {
-  describeRouteError,
-  MAX_ROUTE_NAME,
-  ROUTE_SPORT_LABELS,
-  ROUTE_SPORTS,
-} from './routes.format';
+import { describeRouteError, E_BIKE, MAX_ROUTE_NAME, routeKind } from './routes.format';
+import { RouteSportFields } from './route-sport';
 import { PlannedRouteDetail, RouteSegment, RoutesService, RouteSport } from './routes.service';
 
 /** One planned route: where it goes, how it climbs, and the person's segments on it. */
 @Component({
   selector: 'app-route-detail',
   imports: [
-    ChipGroup,
     ElevationProfileView,
     FigureList,
     PageHeader,
     RouteConditionsView,
     RouterLink,
+    RouteSportFields,
     TrackMap,
   ],
   templateUrl: './route-detail.html',
@@ -67,7 +62,11 @@ export class RouteDetailPage {
   protected readonly actionError = signal<string | null>(null);
   protected readonly busy = signal(false);
   /** What is being changed; null while the form is closed. */
-  protected readonly draft = signal<{ name: string; sport: RouteSport } | null>(null);
+  protected readonly draft = signal<{
+    name: string;
+    sport: RouteSport;
+    type: string | null;
+  } | null>(null);
   /** The segment shown on the map and the profile. */
   protected readonly shown = signal<RouteSegment | null>(null);
   protected readonly stretch = computed(() => {
@@ -81,11 +80,8 @@ export class RouteDetailPage {
   private readonly line = viewChild<ElementRef<HTMLElement>>('line');
 
   protected readonly maxName = MAX_ROUTE_NAME;
-  protected readonly sportLabels = ROUTE_SPORT_LABELS;
-  protected readonly sports: readonly ChipOption[] = ROUTE_SPORTS.map((value) => ({
-    value,
-    label: ROUTE_SPORT_LABELS[value],
-  }));
+  protected readonly kind = routeKind;
+  protected readonly eBike = E_BIKE;
   protected readonly ui = {
     alert: ALERT,
     badge: badge(),
@@ -172,15 +168,19 @@ export class RouteDetailPage {
 
   protected edit(route: PlannedRouteDetail): void {
     this.actionError.set(null);
-    this.draft.set({ name: route.name, sport: route.sport });
+    this.draft.set({ name: route.name, sport: route.sport, type: route.type });
   }
 
   protected typeName(name: string): void {
     this.draft.update((d) => d && { ...d, name });
   }
 
-  protected chooseSport(value: OptionValue): void {
-    this.draft.update((d) => d && { ...d, sport: value as RouteSport });
+  protected chooseSport(sport: RouteSport | null): void {
+    this.draft.update((d) => d && sport && { ...d, sport });
+  }
+
+  protected chooseType(type: string | null): void {
+    this.draft.update((d) => d && { ...d, type });
   }
 
   protected async save(event: Event): Promise<void> {
@@ -191,9 +191,13 @@ export class RouteDetailPage {
     if (!route || !draft || !name || this.busy()) {
       return;
     }
+    const otherSport = draft.sport !== route.sport;
+    // Another sport takes the type away by itself
+    const otherType = draft.type !== (otherSport ? null : route.type);
     const changes = {
       ...(name !== route.name && { name }),
-      ...(draft.sport !== route.sport && { sport: draft.sport }),
+      ...(otherSport && { sport: draft.sport }),
+      ...(otherType && { type: draft.type ?? '' }),
     };
     if (Object.keys(changes).length === 0) {
       this.draft.set(null);
@@ -204,8 +208,8 @@ export class RouteDetailPage {
       if (!isLatest()) {
         return;
       }
-      if (changes.sport) {
-        // Another sport has other segments
+      if (otherSport || otherType) {
+        // Another sport has other segments, and an e-bike has none
         await this.load(route.id);
       } else {
         this.route.set({ ...route, name: changed.name });

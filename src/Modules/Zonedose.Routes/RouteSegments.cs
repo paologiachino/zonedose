@@ -11,12 +11,12 @@ public sealed class RouteSegments(GarminSegmentStore segments)
 {
     /// <summary>
     /// In the order met along the line; a segment covered twice is there twice. Only
-    /// confirmed segments of the route's sport: a proposal is not a segment yet.
+    /// confirmed segments of the route's sport, whatever its type: a proposal is not a segment yet.
     /// </summary>
     public async Task<IReadOnlyList<(StoredSegment Segment, CoveredStretch Stretch)>> FindAsync(
-        string userId, string sport, SegmentLine line, CancellationToken ct)
+        string userId, string sport, string? type, SegmentLine line, CancellationToken ct)
     {
-        if (!SegmentSports.All.Contains(sport))
+        if (!RouteSports.HasSegments(sport, type))
         {
             return [];
         }

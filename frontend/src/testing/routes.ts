@@ -13,6 +13,7 @@ export function plannedRoute(changes: Partial<PlannedRoute> = {}): PlannedRoute 
     id: 3,
     name: 'Synthetic tour',
     sport: 'cycling',
+    type: null,
     length_m: 4448,
     gain_m: 50,
     loss_m: 20,

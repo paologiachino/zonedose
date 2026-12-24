@@ -6,7 +6,7 @@ import { Card } from '../../shared/ui/card';
 import { ALERT, badge, button } from '../../shared/ui/ui-classes';
 import { formatDistance, formatNumber } from '../activities/format';
 import { RouteImport } from './route-import';
-import { describeRouteError, ROUTE_SPORT_LABELS } from './routes.format';
+import { describeRouteError, routeKind } from './routes.format';
 import { PlannedRoute, RoutesService } from './routes.service';
 
 /** The planned routes, and the import of a new one. */
@@ -26,7 +26,7 @@ export class RoutesPage {
   protected readonly importing = signal(false);
   protected readonly importer = viewChild(RouteImport);
 
-  protected readonly sportLabels = ROUTE_SPORT_LABELS;
+  protected readonly kind = routeKind;
   protected readonly ui = { alert: ALERT, badge: badge(), primary: button('primary') };
   protected readonly distance = formatDistance;
   protected readonly number = formatNumber;
