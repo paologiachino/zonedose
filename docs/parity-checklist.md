@@ -33,15 +33,17 @@ They run in CI on every pull request. Backend tests are in `tests/Zonedose.Web.T
 
 These need a browser and real Google accounts. Use a second Google account that Zonedose does not know yet.
 
-- [ ] **Sign-in**: the owner signs in with Google and lands on the dashboard.
-- [ ] **Cookie**: in the browser's developer tools the session cookie is named `__Host-zonedose_session` and is marked Secure, HttpOnly and `SameSite=Strict`. The tests cover only the development cookie, which has no `Secure`.
-- [ ] **Cancel**: pressing "Cancel" on Google's page goes back to the login page with a message.
-- [ ] **New account**: the second account signs in and sees the waiting page, and no other page opens.
-- [ ] **Approval**: the administrator sees it under pending users and approves it; after a reload the second account enters the site.
-- [ ] **Role**: the administrator promotes the second account, which now sees the user administration, then demotes it.
-- [ ] **Last administrator**: with a single administrator left, demoting or disabling them is refused with a readable message.
-- [ ] **Disable**: the administrator disables the second account while it is signed in. Its next action leads to the login page, and a new sign-in is refused with the "disabled" message.
-- [ ] **Two tabs**: with two tabs open, logging out in one signs out the other at its next action.
+The owner did the first nine on 2026-12-24, all as described; "After a day" is for the day after.
+
+- [x] **Sign-in**: the owner signs in with Google and lands on the dashboard.
+- [x] **Cookie**: in the browser's developer tools the session cookie is named `__Host-zonedose_session` and is marked Secure, HttpOnly and `SameSite=Strict`. The tests cover only the development cookie, which has no `Secure`.
+- [x] **Cancel**: pressing "Cancel" on Google's page goes back to the login page with a message.
+- [x] **New account**: the second account signs in and sees the waiting page, and no other page opens.
+- [x] **Approval**: the administrator sees it under pending users and approves it; after a reload the second account enters the site.
+- [x] **Role**: the administrator promotes the second account, which now sees the user administration, then demotes it.
+- [x] **Last administrator**: with a single administrator left, demoting or disabling them is refused with a readable message. (By hand only the demotion, so as not to risk a lockout; disabling is covered by `AdminUsersTests`.)
+- [x] **Disable**: the administrator disables the second account while it is signed in. Its next action leads to the login page, and a new sign-in is refused with the "disabled" message.
+- [x] **Two tabs**: with two tabs open, logging out in one signs out the other at its next action.
 - [ ] **After a day**: the owner comes back the next day and is still signed in.
 
 Already checked from the LAN on 2026-12-24, signed out: the site and `/api/health` answer 200; `/api/auth/me` and `/api/admin/users` answer 401; a `POST` without `X-Requested-With` answers 403; the sign-in redirects to Google with PKCE, `state` and the right redirect URI.
