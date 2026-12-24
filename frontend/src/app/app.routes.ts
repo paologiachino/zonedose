@@ -65,6 +65,11 @@ export const routes: Routes = [
           import('./features/segments/segment-detail').then((m) => m.SegmentDetailPage),
       },
       {
+        path: 'routes',
+        title: 'Percorsi · Zonedose',
+        loadComponent: () => import('./features/routes/routes').then((m) => m.RoutesPage),
+      },
+      {
         // One day of HRV, sleep, Body Battery or resting heart rate
         path: 'recovery/:metric/:date',
         title: 'Recupero · Zonedose',
