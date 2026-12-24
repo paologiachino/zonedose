@@ -102,6 +102,8 @@ Dati non validati: Regione Autonoma Valle d'Aosta, Centro Funzionale, CC BY 4.0
 - Values of the same station at different hours each say their hour. A day other
   than today is said: "ieri alle 23:00".
 - A period whose last hour is more than 3 hours old says so: "fino alle 3:00".
+- A total measured on part of the hours says so: "3,4 mm in 14 ore misurate".
+- No change in the snow is "neve invariata": "neve 0 cm" would read as no snow.
 - "Precipitazioni", not "pioggia": in winter the gauge melts snow (my call).
 - "Mostra di più" opens humidity and the last 72 hours.
 - Wind in km/h, with the direction it comes from. The service gives m/s.

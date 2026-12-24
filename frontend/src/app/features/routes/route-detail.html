@@ -88,6 +88,8 @@
       </section>
     }
 
+    <app-route-conditions [routeId]="r.id" />
+
     <section aria-labelledby="segments-title" class="flex flex-col gap-2">
       <h2 id="segments-title" [class]="ui.heading">I tuoi segmenti sul percorso</h2>
       @if (r.segments.length > 0) {
