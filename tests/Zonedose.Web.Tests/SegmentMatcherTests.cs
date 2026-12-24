@@ -407,6 +407,53 @@ public sealed class SegmentMatcherTests
         Assert.Empty(Covered(drawn, recorded, SegmentSports.LengthTolerance));
     }
 
+    [Theory]
+    [InlineData(-500, 1500)] // beyond both ends and back
+    [InlineData(-500, 1000)] // turning at the segment's end
+    [InlineData(-500, 1030)]
+    [InlineData(0, 1500)]
+    public void A_planned_line_there_and_back_covers_it_once(double from, double turn)
+    {
+        // Both legs are one edge each: the same places are passed twice, just as near
+        var found = Assert.Single(Covered(Planned((0, from), (0, turn), (0, from)), North));
+
+        Assert.Equal(-from, found.FromMeters, 15.0);
+        Assert.Equal(1000 - from, found.ToMeters, 15.0);
+        Assert.Equal((0, 1), (found.FromPoint, found.ToPoint));
+    }
+
+    [Fact]
+    public void A_planned_line_that_turns_at_the_start_of_the_segment_covers_it()
+    {
+        var found = Assert.Single(Covered(Planned((0, 1500), (0, 0), (0, 1500)), North));
+
+        Assert.Equal(1500, found.FromMeters, 15.0);
+        Assert.Equal((1, 2), (found.FromPoint, found.ToPoint));
+    }
+
+    [Fact]
+    public void A_planned_climb_ridden_up_and_down_is_always_found()
+    {
+        // Winding roads drawn with few points, up past the end and back the same way
+        for (var seed = 0; seed < 200; seed++)
+        {
+            var random = new Random(seed);
+            var corners = new List<(double East, double North)> { (0, -400) };
+            while (corners[^1].North < 1500)
+            {
+                corners.Add((random.NextDouble() * 120 - 60, corners[^1].North + 60 + random.NextDouble() * 200));
+            }
+            var up = Planned([.. corners]);
+            var climb = Between(Track(10, [.. corners.Select(c => (c.East, c.North, 0.0))]), 400, up.LengthMeters - 30 - random.NextDouble() * 370);
+
+            Assert.True(Covered(Planned([.. corners, .. corners.SkipLast(1).Reverse()]), climb).Count == 1, $"seed {seed}");
+        }
+    }
+
+    [Fact]
+    public void A_line_as_long_as_the_world_is_compared_too() =>
+        Assert.Single(Covered(Planned((0, -8_000_000), (0, 2000)), North));
+
     [Fact]
     public void A_planned_line_of_one_point_covers_nothing() =>
         Assert.Empty(Covered(Planned((0, 0)), North));
