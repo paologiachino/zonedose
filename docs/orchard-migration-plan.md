@@ -89,6 +89,10 @@ Status: done (2026-12-20), except the leaderboards between people (below). Acces
 - Module-owned tables with `user_id` and RLS; Garmin keys encrypted; activity summaries and tracks (PostGIS), comparison endpoints.
 - Sync: a .NET background task in the module; a separate Python worker writing to the tables under RLS only if Garmin access needs a Python-only library ([decision 0003](decisions/0003-garmin-sync-placement.md)). Note: no Python sync exists yet.
 
+### Added outside the phases: planned routes
+
+Module `Zonedose.Routes` (2026-12-24): a person imports the GPX file of a planned outing, from Komoot or another planner, and sees which of their segments are on it ([design](superpowers/specs/2026-12-24-planned-routes-design.md)).
+
 ### Phase 6: infrastructure
 
 Status: done (2026-12-24). Since 2026-12-05 Zonedose runs on the homelab at `https://zonedose.lacrete.casa`, LAN and VPN only, from the `homelab` repository (stack `stacks/zonedose`, its chapter 16) instead of `sportlab-infra`:

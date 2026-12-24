@@ -1,0 +1,282 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { provideRouter, Router } from '@angular/router';
+
+import { plannedRoute, plannedRouteDetail, routeSegment } from '../../../testing/routes';
+import { settle } from '../../../testing/settle';
+import { Confirm } from '../../core/confirm';
+import { ChartRenderer } from '../../shared/charts/chart-renderer';
+import { FakeChartRenderer } from '../../shared/charts/fake-chart-renderer';
+import { ElevationProfileView } from '../activities/elevation-profile';
+import type { TrackRange } from '../activities/elevation';
+import { TrackMapHandle, TrackMapRenderer } from '../activities/track-map';
+import { RouteDetailPage } from './route-detail';
+import { PlannedRouteDetail } from './routes.service';
+
+const REFUSED = (status: number) => ({ status, statusText: 'Refused' });
+const FIRST = routeSegment({ id: 7, name: 'First climb', from_m: 1040, from: 0, to: 1 });
+const SECOND = routeSegment({
+  id: 8,
+  name: 'Second flat',
+  passes: 0,
+  best_s: null,
+  average_grade: null,
+  from_m: 2500,
+  from: 1,
+  to: 2,
+});
+
+describe('RouteDetailPage', () => {
+  let backend: HttpTestingController;
+  let fixture: ComponentFixture<RouteDetailPage>;
+  let confirmed: boolean;
+  let maps: number;
+  /** What the map was last asked to show. */
+  let highlighted: TrackRange | null;
+  let marked: number | null;
+  let hoverMap: (index: number | null) => void;
+
+  beforeEach(() => {
+    confirmed = true;
+    maps = 0;
+    highlighted = null;
+    marked = null;
+    const renderer: Pick<TrackMapRenderer, 'render'> = {
+      render: async (_element, _coordinates, onHover): Promise<TrackMapHandle> => {
+        maps++;
+        hoverMap = onHover!;
+        return {
+          highlight: (range) => (highlighted = range),
+          position: (index) => (marked = index),
+          setMode: () => undefined,
+          remove: () => undefined,
+        };
+      },
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: '**', children: [] }]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: Confirm, useValue: { ask: () => confirmed } },
+        { provide: ChartRenderer, useValue: new FakeChartRenderer() },
+        { provide: TrackMapRenderer, useValue: renderer },
+      ],
+    });
+    backend = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(RouteDetailPage);
+  });
+
+  afterEach(() => backend.verify());
+
+  const el = () => fixture.nativeElement as HTMLElement;
+  const text = (node: Element | null = el()) =>
+    node?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  const rows = () => [...el().querySelectorAll<HTMLElement>('ol[aria-label="Segmenti"] > li')];
+  const button = (label: string, within: Element = el()) =>
+    [...within.querySelectorAll('button')].find((b) => text(b) === label)!;
+  const profile = () =>
+    fixture.debugElement.query(By.directive(ElevationProfileView))
+      ?.componentInstance as ElevationProfileView;
+
+  async function open(changes: Partial<PlannedRouteDetail> = {}): Promise<void> {
+    const route = plannedRouteDetail({ segments: [FIRST, SECOND], ...changes });
+    fixture.componentRef.setInput('id', String(route.id));
+    await settle(fixture);
+    backend.expectOne(`/api/routes/${route.id}`).flush(route);
+    await settle(fixture);
+  }
+
+  async function press(label: string, within?: Element): Promise<void> {
+    button(label, within).click();
+    await settle(fixture);
+  }
+
+  it('shows the figures, the map and the profile', async () => {
+    await open();
+    expect(text(el().querySelector('h1'))).toBe('Synthetic tour');
+    const figures = text(el().querySelector('dl'));
+    expect(figures).toContain('4,45 km');
+    expect(figures).toContain('50 m');
+    expect(figures).toContain('20 m');
+    expect(text()).toContain('Ciclismo');
+    expect(maps).toBe(1);
+    expect(el().querySelector('[aria-label^="Profilo altimetrico, quota"]')).toBeTruthy();
+  });
+
+  it('lists the segments in the order met, with where they start and a link', async () => {
+    await open();
+    expect(rows()).toHaveLength(2);
+    const [first, second] = rows();
+    expect(first.querySelector('a')?.getAttribute('href')).toBe('/segments/7');
+    const words = text(first);
+    expect(words).toContain('First climb');
+    expect(words).toContain('km 1,0');
+    expect(words).toContain('1,10 km');
+    expect(words).toContain('4,5%');
+    expect(words).toContain('2 passaggi');
+    expect(words).toContain('5:02');
+    expect(text(second)).toContain('Nessun passaggio');
+    expect(text(second)).toContain('km 2,5');
+    expect(text(second)).not.toContain('—');
+  });
+
+  it('shows one segment at a time on the map and the profile', async () => {
+    await open();
+    const show = (row: number) => button('Mostra sul percorso', rows()[row]);
+    show(0).click();
+    await settle(fixture);
+    expect(highlighted).toEqual({ from: 0, to: 1 });
+    expect(profile().selected()).toEqual({ from: 0, to: 1 });
+    expect(show(0).getAttribute('aria-pressed')).toBe('true');
+
+    show(1).click();
+    await settle(fixture);
+    expect(highlighted).toEqual({ from: 1, to: 2 });
+    expect(show(0).getAttribute('aria-pressed')).toBe('false');
+    // A planned line has no times: nothing to say about the stretch but what the list says
+    expect(text()).not.toContain('Tempo');
+    expect(button('Ripristina')).toBeUndefined();
+
+    show(1).click();
+    await settle(fixture);
+    expect(highlighted).toBeNull();
+    expect(profile().selected()).toBeNull();
+  });
+
+  it('tells apart a segment covered twice', async () => {
+    await open({ segments: [FIRST, { ...FIRST, from_m: 3000, to_m: 4100, from: 1, to: 2 }] });
+    await press('Mostra sul percorso', rows()[1]);
+    expect(highlighted).toEqual({ from: 1, to: 2 });
+    const pressed = rows().map((r) => r.querySelector('button')?.getAttribute('aria-pressed'));
+    expect(pressed).toEqual(['false', 'true']);
+  });
+
+  it('marks on the map the point under the pointer, from the map or the profile', async () => {
+    await open();
+    hoverMap(2);
+    await settle(fixture);
+    expect(marked).toBe(2);
+    expect(profile().pointer()).toBe(2);
+    hoverMap(null);
+    profile().hover.emit(1);
+    await settle(fixture);
+    expect(marked).toBe(1);
+  });
+
+  it('says why there are no segments', async () => {
+    await open({ segments: [] });
+    expect(text()).toContain('Nessuno dei tuoi segmenti è su questo percorso.');
+    await open({ id: 4, sport: 'other', segments: [] });
+    expect(text()).toContain('Per questo sport non ci sono segmenti.');
+  });
+
+  it('shows the map alone without altitudes', async () => {
+    await open({ altitude_m: [null, null, null], gain_m: null, loss_m: null });
+    expect(maps).toBe(1);
+    expect(el().querySelector('figure')).toBeNull();
+    expect(text(el().querySelector('dl'))).not.toContain('Dislivello');
+  });
+
+  it('changes the name without reading the route again', async () => {
+    await open();
+    await press('Modifica');
+    const name = el().querySelector<HTMLInputElement>('form input')!;
+    expect(name.value).toBe('Synthetic tour');
+    name.value = ' Domenica ';
+    name.dispatchEvent(new Event('input'));
+    await press('Salva');
+    const req = backend.expectOne({ method: 'PATCH', url: '/api/routes/3' });
+    expect(req.request.body).toEqual({ name: 'Domenica' });
+    req.flush(plannedRoute({ name: 'Domenica' }));
+    await settle(fixture);
+    expect(text(el().querySelector('h1'))).toBe('Domenica');
+    expect(el().querySelector('form')).toBeNull();
+    expect(rows()).toHaveLength(2);
+    expect(maps).toBe(1);
+  });
+
+  it('reads the route again after a change of sport: its segments are others', async () => {
+    await open();
+    await press('Modifica');
+    await press('Altro');
+    await press('Salva');
+    const req = backend.expectOne({ method: 'PATCH', url: '/api/routes/3' });
+    expect(req.request.body).toEqual({ sport: 'other' });
+    req.flush(plannedRoute({ sport: 'other' }));
+    await settle(fixture);
+    backend.expectOne('/api/routes/3').flush(plannedRouteDetail({ sport: 'other', segments: [] }));
+    await settle(fixture);
+    expect(text()).toContain('Per questo sport non ci sono segmenti.');
+    expect(button('Modifica').disabled).toBe(false);
+  });
+
+  it('sends nothing when nothing changed, and no empty name', async () => {
+    await open();
+    await press('Modifica');
+    await press('Salva');
+    expect(el().querySelector('form')).toBeNull();
+
+    await press('Modifica');
+    const name = el().querySelector<HTMLInputElement>('form input')!;
+    name.value = '  ';
+    name.dispatchEvent(new Event('input'));
+    await settle(fixture);
+    expect(button('Salva').disabled).toBe(true);
+  });
+
+  it('keeps the form open when the change is refused', async () => {
+    await open();
+    await press('Modifica');
+    await press('Escursionismo');
+    await press('Salva');
+    backend.expectOne({ method: 'PATCH', url: '/api/routes/3' }).flush(null, REFUSED(500));
+    await settle(fixture);
+    expect(text(el().querySelector('[role="alert"]'))).toContain('modificare');
+    expect(button('Salva').disabled).toBe(false);
+    expect(rows()).toHaveLength(2);
+  });
+
+  it('deletes the route once confirmed, then goes to the list', async () => {
+    await open();
+    confirmed = false;
+    await press('Elimina');
+    confirmed = true;
+    await press('Elimina');
+    backend.expectOne({ method: 'DELETE', url: '/api/routes/3' }).flush(null);
+    await settle(fixture);
+    expect(TestBed.inject(Router).url).toBe('/routes');
+  });
+
+  it.each(['99', 'abc'])('says so when there is no route %s', async (id) => {
+    fixture.componentRef.setInput('id', id);
+    await settle(fixture);
+    if (id === '99') {
+      backend.expectOne('/api/routes/99').flush(null, REFUSED(404));
+    }
+    await settle(fixture);
+    expect(text(el().querySelector('h1'))).toBe('Percorso non trovato');
+    expect(el().querySelector('a[href="/routes"]')).toBeTruthy();
+  });
+
+  it('says so when the route cannot be loaded', async () => {
+    fixture.componentRef.setInput('id', '3');
+    await settle(fixture);
+    backend.expectOne('/api/routes/3').flush(null, REFUSED(500));
+    await settle(fixture);
+    expect(text(el().querySelector('[role="alert"]'))).toContain('caricare');
+    expect(text(el().querySelector('h1'))).toBe('Percorso');
+  });
+
+  it('drops the answer for a route left behind', async () => {
+    fixture.componentRef.setInput('id', '3');
+    await settle(fixture);
+    const old = backend.expectOne('/api/routes/3');
+    await open({ id: 4, name: 'The other' });
+    old.flush(plannedRouteDetail());
+    await settle(fixture);
+    expect(text(el().querySelector('h1'))).toBe('The other');
+  });
+});
