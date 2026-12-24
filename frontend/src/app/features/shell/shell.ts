@@ -33,6 +33,7 @@ const NAV: readonly { label: string; items: readonly NavItem[] }[] = [
       { label: 'Dashboard', link: '/', exact: true },
       { label: 'Attività', link: '/activities', exact: false },
       { label: 'Segmenti', link: '/segments', exact: false },
+      { label: 'Percorsi', link: '/routes', exact: false },
     ],
   },
   { label: 'Account', items: [{ label: 'Profilo', link: '/profile', exact: false }] },
