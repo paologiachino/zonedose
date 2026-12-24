@@ -1,0 +1,205 @@
+using System.Text;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using OrchardCore.Users;
+using Zonedose.Accounts.Controllers;
+using Zonedose.Accounts.Services;
+
+namespace Zonedose.Routes.Controllers;
+
+/// <summary>
+/// The signed-in user's planned routes, for active users only. Nobody sees anyone
+/// else's: a route of another person answers 404, like one that does not exist.
+///
+/// <list type="bullet">
+/// <item>GET    /api/routes: the routes, latest imported first, without their lines.</item>
+/// <item>POST   /api/routes: {"gpx", "sport", "name"}: a route from the text of a GPX
+/// file, which is not kept. Without a name, that of the file. 413 over 5 MB, 422 for
+/// a file that is not a usable GPX, a wrong sport or a bad name.</item>
+/// <item>GET    /api/routes/{routeId}: one route with its line.</item>
+/// <item>PATCH  /api/routes/{routeId}: {"name", "sport"}, at least one.</item>
+/// <item>DELETE /api/routes/{routeId}: deletes it (204).</item>
+/// </list>
+/// </summary>
+[Route("api/routes")]
+public sealed class RoutesController(UserManager<IUser> userManager, RouteStore routes, TimeProvider clock)
+    : ApiControllerBase(userManager)
+{
+    public const int MaxNameLength = 100;
+
+    /// <summary>For a file without a name; shown to the person, who can change it.</summary>
+    private const string DefaultName = "Percorso";
+
+    [HttpGet]
+    public async Task<IActionResult> List(CancellationToken ct)
+    {
+        var (user, error) = await RequireAsync(admin: false);
+        return error ?? Ok((await routes.ListAsync(user!.UserId, ct)).Select(ToOut));
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Import([FromBody] RouteImportIn? body, CancellationToken ct)
+    {
+        var (user, error) = await RequireAsync(admin: false);
+        if (error is not null)
+        {
+            return error;
+        }
+        if (body?.Gpx is not { } text)
+        {
+            return Invalid("gpx is required: the text of the file");
+        }
+        if (Encoding.UTF8.GetByteCount(text) > GpxReader.MaxBytes)
+        {
+            return Problem(statusCode: StatusCodes.Status413PayloadTooLarge,
+                detail: $"The file must be at most {GpxReader.MaxBytes / 1024 / 1024} MB");
+        }
+        if (!RouteSports.All.Contains(body.Sport))
+        {
+            return InvalidSport();
+        }
+        if (body.Name is not null && ValidName(body.Name) is null)
+        {
+            return InvalidName();
+        }
+        ImportedGpx gpx;
+        try
+        {
+            gpx = GpxReader.Read(text);
+        }
+        catch (InvalidGpxException exception)
+        {
+            return Invalid(exception.Message);
+        }
+        var climb = RouteClimb.Of(gpx.Line);
+        try
+        {
+            var id = await routes.AddAsync(user!.UserId, ValidName(body.Name) ?? Shortened(gpx.Name) ?? DefaultName, body.Sport!,
+                gpx.Line, climb?.Gain, climb?.Loss, clock.GetUtcNow(), ct);
+            return await DetailAsync(user.UserId, id, ct) is { } detail ? Created($"/api/routes/{id}", detail) : Missing();
+        }
+        catch (AccountDeletedException)
+        {
+            // Deleted while the file was being read: the answer every later request gets
+            return Problem(statusCode: StatusCodes.Status401Unauthorized, detail: "Not signed in");
+        }
+    }
+
+    [HttpGet("{routeId:long}")]
+    public async Task<IActionResult> Get(long routeId, CancellationToken ct)
+    {
+        var (user, error) = await RequireAsync(admin: false);
+        if (error is not null)
+        {
+            return error;
+        }
+        return await DetailAsync(user!.UserId, routeId, ct) is { } detail ? Ok(detail) : Missing();
+    }
+
+    [HttpPatch("{routeId:long}")]
+    public async Task<IActionResult> Update(long routeId, [FromBody] RouteChangeIn? body, CancellationToken ct)
+    {
+        var (user, error) = await RequireAsync(admin: false);
+        if (error is not null)
+        {
+            return error;
+        }
+        if (body is null or { Name: null, Sport: null })
+        {
+            return Invalid("name or sport is required");
+        }
+        if (body.Sport is not null && !RouteSports.All.Contains(body.Sport))
+        {
+            return InvalidSport();
+        }
+        var name = ValidName(body.Name);
+        if (body.Name is not null && name is null)
+        {
+            return InvalidName();
+        }
+        return await routes.UpdateAsync(user!.UserId, routeId, name, body.Sport, ct)
+            && await routes.GetAsync(user.UserId, routeId, ct) is var (route, _)
+            ? Ok(ToOut(route))
+            : Missing();
+    }
+
+    [HttpDelete("{routeId:long}")]
+    public async Task<IActionResult> Delete(long routeId, CancellationToken ct)
+    {
+        var (user, error) = await RequireAsync(admin: false);
+        if (error is not null)
+        {
+            return error;
+        }
+        return await routes.RemoveAsync(user!.UserId, routeId, ct) ? NoContent() : Missing();
+    }
+
+    private async Task<RouteDetailOut?> DetailAsync(string userId, long id, CancellationToken ct) =>
+        await routes.GetAsync(userId, id, ct) is var (route, line)
+            ? new RouteDetailOut(
+                ToOut(route),
+                [.. line.Longitudes.Zip(line.Latitudes, (lon, lat) => new[] { lon, lat })],
+                line.DistancesMeters,
+                line.AltitudesMeters)
+            : null;
+
+    /// <summary>The name without spaces around it; null if nothing is left, it is too long or has control characters.</summary>
+    private static string? ValidName(string? name) =>
+        name?.Trim() is { Length: > 0 and <= MaxNameLength } valid && !valid.Any(char.IsControl) ? valid : null;
+
+    /// <summary>The name of a file cut to the longest allowed, never in the middle of a character.</summary>
+    private static string? Shortened(string? name)
+    {
+        if (name is null || name.Length <= MaxNameLength)
+        {
+            return name;
+        }
+        var length = char.IsHighSurrogate(name[MaxNameLength - 1]) ? MaxNameLength - 1 : MaxNameLength;
+        return name[..length].TrimEnd();
+    }
+
+    private static RouteOut ToOut(StoredRoute r) =>
+        new(r.Id, r.Name, r.Sport, r.LengthMeters, r.GainMeters, r.LossMeters, r.ImportedAt);
+
+    private ObjectResult Invalid(string detail) => Problem(statusCode: StatusCodes.Status422UnprocessableEntity, detail: detail);
+
+    private ObjectResult InvalidSport() => Invalid($"sport must be one of {string.Join(", ", RouteSports.All)}");
+
+    private ObjectResult InvalidName() => Invalid($"name must have 1 to {MaxNameLength} characters, on one line");
+
+    private ObjectResult Missing() => Problem(statusCode: StatusCodes.Status404NotFound, detail: "No such route");
+}
+
+/// <summary>The body of POST /api/routes: <c>gpx</c> is the text of the file.</summary>
+public sealed record RouteImportIn(
+    [property: JsonPropertyName("gpx")] string? Gpx,
+    [property: JsonPropertyName("sport")] string? Sport,
+    [property: JsonPropertyName("name")] string? Name);
+
+/// <summary>The body of PATCH /api/routes/{routeId}: what is null stays as it is.</summary>
+public sealed record RouteChangeIn(
+    [property: JsonPropertyName("name")] string? Name,
+    [property: JsonPropertyName("sport")] string? Sport);
+
+/// <summary>A planned route, lengths in metres; gain and loss are null when the file had no altitudes.</summary>
+public record RouteOut(
+    [property: JsonPropertyName("id")] long Id,
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("sport")] string Sport,
+    [property: JsonPropertyName("length_m")] double LengthMeters,
+    [property: JsonPropertyName("gain_m")] double? GainMeters,
+    [property: JsonPropertyName("loss_m")] double? LossMeters,
+    [property: JsonPropertyName("imported_at")] DateTimeOffset ImportedAt);
+
+/// <summary>A route with its line: <c>coordinates</c> as [longitude, latitude], with distance and altitude aligned.</summary>
+public sealed record RouteDetailOut : RouteOut
+{
+    public RouteDetailOut(RouteOut route, double[][] coordinates, double[] distancesMeters, double?[] altitudesMeters) : base(route) =>
+        (Coordinates, DistancesMeters, AltitudesMeters) = (coordinates, distancesMeters, altitudesMeters);
+
+    [JsonPropertyName("coordinates")] public double[][] Coordinates { get; }
+    [JsonPropertyName("distance_m")] public double[] DistancesMeters { get; }
+    [JsonPropertyName("altitude_m")] public double?[] AltitudesMeters { get; }
+}

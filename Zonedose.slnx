@@ -6,6 +6,7 @@
     <Project Path="src/Modules/Zonedose.Accounts/Zonedose.Accounts.csproj" />
     <Project Path="src/Modules/Zonedose.Garmin/Zonedose.Garmin.csproj" />
     <Project Path="src/Modules/Zonedose.Platform/Zonedose.Platform.csproj" />
+    <Project Path="src/Modules/Zonedose.Routes/Zonedose.Routes.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Zonedose.Web.Tests/Zonedose.Web.Tests.csproj" />
