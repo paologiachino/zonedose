@@ -14,6 +14,9 @@ public sealed class WeatherOptions
     /// <summary>A person is waiting: one try, and not for long.</summary>
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(8);
 
+    /// <summary>To read a station, the service asks its source, at most for 45 seconds.</summary>
+    public TimeSpan ReadingTimeout { get; set; } = TimeSpan.FromSeconds(50);
+
     /// <summary>Replaces the network: tests put a fake service here.</summary>
     public HttpMessageHandler? Handler { get; set; }
 }

@@ -8,7 +8,13 @@ namespace Zonedose.Routes.Weather;
 /// </summary>
 public sealed record WeatherAnswer(
     [property: JsonPropertyName("source")] WeatherSource Source,
-    [property: JsonPropertyName("points")] IReadOnlyList<PlaceConditions> Points);
+    [property: JsonPropertyName("points")] IReadOnlyList<PlaceConditions> Points,
+    [property: JsonPropertyName("can_read_stations")] bool CanReadStations = false);
+
+/// <summary>When a station was last read from the source; not now, if it was less than an hour ago.</summary>
+public sealed record StationReading(
+    [property: JsonPropertyName("read")] bool Read,
+    [property: JsonPropertyName("read_at")] DateTimeOffset ReadAt);
 
 /// <summary>Whose data they are: the licence asks to say it.</summary>
 public sealed record WeatherSource(

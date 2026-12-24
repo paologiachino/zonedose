@@ -56,6 +56,13 @@ describe('RoutesService', () => {
     expect(await none).toBeNull();
   });
 
+  it('has a station read', async () => {
+    const answer = { read: true, read_at: '2026-12-24T14:20:00Z' };
+    const read = api.readStation(1340);
+    backend.expectOne({ method: 'POST', url: '/api/routes/stations/1340/read' }).flush(answer);
+    expect(await read).toEqual(answer);
+  });
+
   it('imports a file', async () => {
     const imported = api.import({ gpx: '<gpx/>', sport: 'other' });
     const req = backend.expectOne({ method: 'POST', url: '/api/routes' });
