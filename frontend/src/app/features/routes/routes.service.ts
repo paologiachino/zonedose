@@ -46,6 +46,58 @@ export interface PlannedRouteDetail extends PlannedRoute {
   segments: RouteSegment[];
 }
 
+/** Where a value was measured. */
+export interface Measured {
+  unit: string;
+  station: { id: number; name: string; elevation_m: number | null };
+  distance_km: number;
+  /** The station's elevation less the place's; null when one is not known. */
+  elevation_difference_m: number | null;
+}
+
+export interface CurrentValue extends Measured {
+  value: number;
+  measured_at: string;
+}
+
+/** A period ends with its last measured hour, which can be well before now. */
+export interface MeasuredPeriod extends Measured {
+  first_measured_at: string;
+  last_measured_at: string;
+}
+
+export interface PeriodConditions {
+  temperature: (MeasuredPeriod & { min: number; max: number; hours: number }) | null;
+  /** `hours`: how many of the period were measured. */
+  precipitation: (MeasuredPeriod & { total: number; hours: number }) | null;
+  snow_depth_change: (MeasuredPeriod & { value: number }) | null;
+}
+
+/** A place of a route and what was measured near it. Null is "no data", never zero. */
+export interface PlaceConditions {
+  /** More than one when they are close, as on a loop. */
+  roles: ('start' | 'highest' | 'finish')[];
+  from_start_m: number;
+  elevation_m: number | null;
+  current: {
+    /** °C, %, cm, m/s, degrees and mm. */
+    temperature: CurrentValue | null;
+    humidity: CurrentValue | null;
+    snow_depth: CurrentValue | null;
+    wind_speed: CurrentValue | null;
+    wind_direction: CurrentValue | null;
+    precipitation: CurrentValue | null;
+  };
+  last_24_hours: PeriodConditions;
+  last_72_hours: PeriodConditions;
+}
+
+/** GET /api/routes/{id}/conditions: the places in the order met, and whose data they are. */
+export interface RouteConditions {
+  source: { name: string; url: string; licence: string; note: string };
+  points: PlaceConditions[];
+}
+
 export interface NewRoute {
   /** The text of the GPX file. */
   gpx: string;
@@ -80,6 +132,11 @@ export class RoutesService {
       }
       throw error;
     }
+  }
+
+  /** The weather measured near a route; null where there is no weather service. */
+  conditions(id: number): Promise<RouteConditions | null> {
+    return firstValueFrom(this.http.get<RouteConditions | null>(`${BASE}/${id}/conditions`));
   }
 
   import(route: NewRoute): Promise<PlannedRouteDetail> {

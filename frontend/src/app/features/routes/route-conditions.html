@@ -1,0 +1,62 @@
+@if (state() !== 'none') {
+  <section aria-labelledby="conditions-title" class="flex flex-col gap-2">
+    <h2 id="conditions-title" class="text-[22px] font-bold">
+      Condizioni misurate vicino al percorso
+    </h2>
+    @switch (state()) {
+      @case ('loading') {
+        <p class="text-muted">Caricamento…</p>
+      }
+      @case ('failed') {
+        <p class="text-muted">Il meteo non è disponibile in questo momento.</p>
+      }
+      @case ('ready') {
+        <ul
+          class="flex flex-col divide-y divide-hairline rounded-2xl border border-hairline bg-white shadow-raised"
+        >
+          @for (p of places(); track $index) {
+            <li class="flex flex-col items-start gap-3 px-4 py-3">
+              <h3 class="font-bold">{{ p.title }}</h3>
+              @for (s of p.stations; track s.id) {
+                <div class="flex min-w-0 flex-col gap-0.5">
+                  <p class="text-sm text-muted">Stazione {{ s.name }} · {{ s.where }}</p>
+                  @for (line of s.current; track line) {
+                    <p class="font-bold tabular-nums">{{ line }}</p>
+                  }
+                  @for (line of s.day; track line) {
+                    <p class="text-sm tabular-nums">{{ line }}</p>
+                  }
+                  @if (p.open) {
+                    @for (line of s.more; track line) {
+                      <p class="text-sm tabular-nums">{{ line }}</p>
+                    }
+                  }
+                </div>
+              }
+              @if (p.noData) {
+                <p class="text-sm text-muted">Nessun dato da stazioni vicine</p>
+              }
+              @if (p.hasMore) {
+                <button
+                  type="button"
+                  [class]="ui.secondary"
+                  [attr.aria-expanded]="p.open"
+                  (click)="toggle($index)"
+                >
+                  {{ p.open ? 'Mostra di meno' : 'Mostra di più' }}
+                </button>
+              }
+            </li>
+          }
+        </ul>
+        @if (source(); as s) {
+          <p class="text-sm text-muted">
+            Dati non validati:
+            <a [href]="s.url" target="_blank" rel="noopener" [class]="ui.link">{{ s.name }}</a>,
+            {{ s.licence }}
+          </p>
+        }
+      }
+    }
+  </section>
+}
