@@ -41,7 +41,7 @@ The owner did the first nine on 2026-12-24, all as described; "After a day" is f
 - [x] **New account**: the second account signs in and sees the waiting page, and no other page opens.
 - [x] **Approval**: the administrator sees it under pending users and approves it; after a reload the second account enters the site.
 - [x] **Role**: the administrator promotes the second account, which now sees the user administration, then demotes it.
-- [x] **Last administrator**: with a single administrator left, demoting or disabling them is refused with a readable message.
+- [x] **Last administrator**: with a single administrator left, demoting or disabling them is refused with a readable message. (By hand only the demotion, so as not to risk a lockout; disabling is covered by `AdminUsersTests`.)
 - [x] **Disable**: the administrator disables the second account while it is signed in. Its next action leads to the login page, and a new sign-in is refused with the "disabled" message.
 - [x] **Two tabs**: with two tabs open, logging out in one signs out the other at its next action.
 - [ ] **After a day**: the owner comes back the next day and is still signed in.
