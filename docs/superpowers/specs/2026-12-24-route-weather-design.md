@@ -1,0 +1,128 @@
+# Weather on a planned route — design
+
+Date: 2026-12-24 · Status: approach approved by the owner on 2026-12-24
+
+"My call" marks a detail decided while writing: approving the plan confirms it.
+
+## Intent
+
+Before going out, the owner opens a planned route and sees what it is like there
+now: cold at the top, rain or snow in the last days. It is the step left open by
+"Weather, later" in the [design of the routes](2026-12-24-planned-routes-design.md).
+
+## Goals
+
+- The conditions measured near three places of the route: start, highest point,
+  finish.
+- For every value, where and when it was measured.
+
+## Non-goals
+
+- Forecasts (owner, 2026-12-24), warnings of danger, advice.
+- Weather on activities already done, or at each segment.
+- Keeping measurements in Zonedose: `meteo-vda` has the archive.
+
+## Anti-goals (a failure even if it works)
+
+- "No data" shown as 0, or an old value shown as today's.
+- A page of the route that does not open, or waits, because the weather does.
+- Positions in the logs, or sent with anything that says whose they are.
+
+## Approaches
+
+| Approach | For | Against |
+|---|---|---|
+| **1. Zonedose's backend asks `meteo-vda`** (chosen) | The browser talks to Zonedose only; the login protects the route; works outside the home network the day Zonedose does | One more call for the server |
+| 2. The browser asks `meteo-vda` | No backend work | The service must accept calls from other sites, and must be reachable wherever Zonedose is |
+| 3. Zonedose copies the measurements | No call at reading | Two archives, and old data |
+
+## Which places
+
+- Start, highest point (the first, if several are as high) and finish.
+- Two of them within 1 km in a straight line and 100 m of height become one
+  place with both names: "Partenza e arrivo" on a loop, "Arrivo e punto più alto"
+  on a climb (my call, starting values).
+- Without altitudes there is no highest point, and the station is chosen by
+  distance only: the page then does not give a height difference.
+
+## API
+
+`GET /api/routes/{id}/conditions`, active users only, own routes only:
+
+- `200`: `source`, and `points`, each with `roles` (`start`, `highest`,
+  `finish`), `from_start_m`, `elevation_m`, and `current`, `last_24_hours`,
+  `last_72_hours` as `meteo-vda` gives them.
+- `204`: this installation has no weather service. The page shows nothing.
+- `503`: the service does not answer, or not as expected.
+- `404`: not the person's route.
+
+It is a call of its own, made after the route is on the page. Its answer is not
+stored nor cached: the service answers in milliseconds.
+
+## The call to meteo-vda
+
+- Address in `ZONEDOSE_WEATHER_URL`; on the homelab `http://meteo-vda:8080`, over
+  the internal network. Empty: no weather, everything else works.
+- `POST /api/v1/conditions` with the places only: latitude, longitude, elevation.
+  No name, no user, no number of the route.
+- 8 seconds at most, no second try, an answer of 256 KB at most, no redirects
+  (my call).
+- A failure is logged with its kind, never with the places.
+
+**Privacy.** The design of the routes forbade sending positions to a service that
+did not receive them. The owner accepted this exception on 2026-12-24: at most
+three places, to the owner's own service, which neither stores nor logs them.
+
+## Page
+
+A section after the map and the profile, before "I tuoi segmenti":
+
+```
+Condizioni misurate vicino al percorso
+
+Partenza · 580 m
+  Stazione Aosta · a 2,1 km, 30 m più in alto
+  4,2 °C · vento 6 km/h da NO · alle 15:00
+  Ultime 24 ore: da -1 a 6 °C · precipitazioni 3,4 mm
+  [Mostra di più]
+
+Punto più alto · km 38,2 · 2.469 m
+  Stazione Gran San Bernardo · a 1,4 km
+  -7,8 °C · neve 84 cm · alle 15:00
+  Ultime 24 ore: da -11 a -5 °C · neve +12 cm
+
+Arrivo · 1.200 m
+  Nessun dato da stazioni vicine
+
+Dati non validati: Regione Autonoma Valle d'Aosta, Centro Funzionale, CC BY 4.0
+```
+
+- Values are grouped by station: a place can have more than one, each with its
+  own values.
+- Values of the same station at different hours each say their hour. A day other
+  than today is said: "ieri alle 23:00".
+- A period whose last hour is more than 3 hours old says so: "fino alle 3:00".
+- "Precipitazioni", not "pioggia": in winter the gauge melts snow (my call).
+- "Mostra di più" opens humidity and the last 72 hours.
+- Wind in km/h, with the direction it comes from. The service gives m/s.
+- `meteo-vda` does not say why a value is missing, so the page has one sentence
+  for a place without any: "Nessun dato da stazioni vicine". It is what routes
+  outside Valle d'Aosta will show.
+- Service not answering: "Il meteo non è disponibile in questo momento."
+- "Notte e corallo" rules, and no horizontal scroll at 375 px.
+
+## Testing
+
+A fake weather service, never the real one, and made-up values. The places
+chosen; each answer of the API; what is sent; nothing in the logs; the page with
+each case above.
+
+## Delivery
+
+1. Backend, to `staging`.
+2. Page, to `staging`.
+3. `staging` to `main`.
+4. One line in the `homelab` repository.
+
+Real values appear only once the collection of `meteo-vda` is switched on, which
+is a separate decision of the owner.
