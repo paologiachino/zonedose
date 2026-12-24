@@ -58,7 +58,13 @@ export function plannedRouteDetail(changes: Partial<PlannedRouteDetail> = {}): P
 export function measured(changes: Partial<Measured> = {}): Measured {
   return {
     unit: '',
-    station: { id: 1, name: 'Synthetic station', elevation_m: 630 },
+    station: {
+      id: 1,
+      name: 'Synthetic station',
+      elevation_m: 630,
+      latitude: 45.51,
+      longitude: 7.27,
+    },
     distance_km: 2.1,
     elevation_difference_m: 30,
     ...changes,

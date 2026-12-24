@@ -1,19 +1,22 @@
 import {
   afterNextRender,
+  afterRenderEffect,
   Component,
+  computed,
   DestroyRef,
   effect,
   ElementRef,
   inject,
   Injectable,
   input,
+  model,
   output,
   signal,
   viewChild,
 } from '@angular/core';
 
 // Types only: MapLibre itself is loaded on demand
-import type { GeoJSONSource, MapMouseEvent } from 'maplibre-gl';
+import type { GeoJSONSource, MapMouseEvent, Marker, Popup } from 'maplibre-gl';
 
 import { CORAL, NAVY, WHITE } from '../../shared/charts/palette';
 import { baseSource, loadMapLibre } from '../../shared/map/maplibre';
@@ -21,6 +24,25 @@ import type { TrackRange } from './elevation';
 
 /** A flat map, or the track on the terrain with the camera tilted. */
 export type TrackMapMode = '2d' | '3d';
+
+/** A place beside the track, such as a weather station: a numbered button on the map. */
+export interface MapPlace {
+  id: number;
+  number: number;
+  /** What it is, for who cannot see the map. */
+  label: string;
+  at: [number, number];
+}
+
+/** The numbered places of a map, and the one whose popover is open. */
+export interface MapPlaces {
+  places: readonly MapPlace[];
+  open: number | null;
+  /** What the popover shows: the page keeps it up to date. */
+  content: HTMLElement;
+  /** A place was pressed, or the map beside them (null). */
+  pick: (id: number | null) => void;
+}
 
 /** What the page keeps of a drawn map, and what it can change on it afterwards. */
 export interface TrackMapHandle {
@@ -30,6 +52,8 @@ export interface TrackMapHandle {
   highlight(range: TrackRange | null): void;
   /** Marks a point of the track, or removes the mark (null). */
   position(index: number | null): void;
+  /** Draws the numbered places and the popover of the open one. */
+  places(shown: MapPlaces): void;
   /** Removes the map and frees what it holds. */
   remove(): void;
 }
@@ -57,6 +81,10 @@ export const TRACK_COLOURS = {
 } as const;
 const EMPTY = { type: 'FeatureCollection' as const, features: [] };
 const FIT_PADDING = 16;
+/** With numbered places: half of one, which is drawn around its point, and some air. */
+const PLACES_PADDING = 28;
+/** Between the popover and the edges of the map: beside the zoom buttons, above the credit. */
+const POPOVER_MARGIN = { top: 8, right: 48, bottom: 28, left: 8 };
 /** Zoom for a track of one point, which has no extent to fit. */
 const POINT_ZOOM = 15;
 /** Pixels around the pointer that still touch the track: a hand is not that steady. */
@@ -144,7 +172,8 @@ export class TrackMapRenderer {
     onHover: (index: number | null) => void = () => undefined,
   ): Promise<TrackMapHandle | null> {
     const maplibre = await loadMapLibre();
-    const view = trackView(coordinates);
+    let view = trackView(coordinates);
+    let padding = FIT_PADDING;
     const ends = {
       type: 'FeatureCollection' as const,
       features: [
@@ -294,7 +323,7 @@ export class TrackMapRenderer {
     // The whole track in view, flat or tilted, north up
     const showWholeTrack = (pitch: number) =>
       'bounds' in view
-        ? map.fitBounds(view.bounds, { padding: FIT_PADDING, pitch, bearing: 0 })
+        ? map.fitBounds(view.bounds, { padding, pitch, bearing: 0 })
         : map.easeTo({ center: view.center, zoom: POINT_ZOOM, pitch, bearing: 0 });
     const applyMode = () => {
       if (!loaded) {
@@ -334,6 +363,101 @@ export class TrackMapRenderer {
         showWholeTrack(0);
       }
     };
+
+    // The numbered places: buttons, for the keyboard too
+    let moved = false;
+    map.on('movestart', (event) => {
+      // Moved by hand, not by this code
+      moved ||= 'originalEvent' in event && event.originalEvent !== undefined;
+    });
+    const markers = new Map<number, { marker: Marker; button: HTMLButtonElement }>();
+    let drawn: readonly MapPlace[] = [];
+    let popover: { id: number; popup: Popup } | null = null;
+    let pick: MapPlaces['pick'] = () => undefined;
+    map.on('click', () => pick(null));
+
+    const drawPlaces = (places: readonly MapPlace[]) => {
+      if (JSON.stringify(places) === JSON.stringify(drawn)) {
+        // Asked again with the same answer: the map stays as the person left it
+        return;
+      }
+      drawn = places;
+      markers.forEach(({ marker }) => marker.remove());
+      markers.clear();
+      for (const place of places) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className =
+          'flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-navy text-sm font-bold text-white shadow-md aria-expanded:border-navy aria-expanded:bg-white aria-expanded:text-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coral';
+        button.textContent = String(place.number);
+        button.setAttribute('aria-label', place.label);
+        button.setAttribute('aria-expanded', 'false');
+        button.addEventListener('click', (event) => {
+          // Not a click on the map under it
+          event.stopPropagation();
+          pick(popover?.id === place.id ? null : place.id);
+        });
+        const marker = new maplibre.Marker({ element: button }).setLngLat(place.at).addTo(map);
+        markers.set(place.id, { marker, button });
+      }
+      view = trackView([...coordinates, ...places.map((place) => place.at)]);
+      padding = places.length > 0 ? PLACES_PADDING : FIT_PADDING;
+      if (!moved) {
+        showWholeTrack(mode === '3d' ? TERRAIN_PITCH : 0);
+      }
+    };
+
+    /** Moves the map as little as needed for the whole popover to be seen. */
+    const showPopover = (popup: Popup) => {
+      const box = popup.getElement().getBoundingClientRect();
+      const frame = map.getContainer().getBoundingClientRect();
+      const over = (before: number, after: number) => (before < 0 ? before : Math.max(0, after));
+      const { top, right, bottom, left } = POPOVER_MARGIN;
+      const x = over(box.left - frame.left - left, box.right - frame.right + right);
+      const y = over(box.top - frame.top - top, box.bottom - frame.bottom + bottom);
+      if (x !== 0 || y !== 0) {
+        map.panBy([x, y]);
+      }
+    };
+
+    const drawPopover = (id: number | null, content: HTMLElement) => {
+      const place = drawn.find((p) => p.id === id);
+      if (popover?.id === place?.id) {
+        return;
+      }
+      const last = popover;
+      popover = null;
+      if (last) {
+        // What had it can be gone already, with what the popover showed
+        const { activeElement } = document;
+        const hadFocus = activeElement === document.body || content.contains(activeElement);
+        last.popup.remove();
+        const button = markers.get(last.id)?.button;
+        button?.setAttribute('aria-expanded', 'false');
+        if (hadFocus && !place) {
+          button?.focus({ preventScroll: true });
+        }
+      }
+      if (place) {
+        const popup = new maplibre.Popup({
+          // Over the zoom buttons, when the map is moved under it
+          className: 'z-3',
+          closeButton: false,
+          closeOnClick: false,
+          focusAfterOpen: false,
+          maxWidth: 'none',
+          offset: 18,
+        })
+          .setLngLat(place.at)
+          .setDOMContent(content)
+          .addTo(map);
+        popover = { id: place.id, popup };
+        markers.get(place.id)?.button.setAttribute('aria-expanded', 'true');
+        content.focus({ preventScroll: true });
+        showPopover(popup);
+      }
+    };
+
     map.on('load', () => {
       loaded = true;
       apply();
@@ -364,6 +488,11 @@ export class TrackMapRenderer {
         mode = next;
         applyMode();
       },
+      places: (shown) => {
+        pick = shown.pick;
+        drawPlaces(shown.places);
+        drawPopover(shown.open, shown.content);
+      },
       remove: () => map.remove(),
     };
   }
@@ -372,8 +501,37 @@ export class TrackMapRenderer {
 /** The map of one track, with an optional stretch and point drawn over it. */
 @Component({
   selector: 'app-track-map',
+  host: { '(keydown.escape)': 'place.set(null)' },
   template: `<div class="relative h-96 w-full overflow-hidden rounded-2xl border border-hairline">
-    <div #map class="h-full w-full" role="img" aria-label="Mappa del percorso"></div>
+    <!-- With buttons in it, it is not a picture any more -->
+    <div
+      #map
+      class="h-full w-full"
+      [attr.role]="places().length > 0 ? 'region' : 'img'"
+      aria-label="Mappa del percorso"
+    ></div>
+    <!-- The renderer moves the inner one into the popover -->
+    <div class="hidden">
+      <div
+        #popover
+        tabindex="-1"
+        role="group"
+        [attr.aria-label]="placeLabel()"
+        class="relative max-h-72 w-60 overflow-y-auto font-sans text-sm text-navy outline-none"
+      >
+        <ng-content />
+        <button
+          type="button"
+          aria-label="Chiudi"
+          class="absolute top-0 right-0 flex h-8 w-8 items-center justify-center rounded-lg hover:bg-pearl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-navy"
+          (click)="place.set(null)"
+        >
+          <svg aria-hidden="true" viewBox="0 0 16 16" class="h-4 w-4" fill="none">
+            <path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.8" />
+          </svg>
+        </button>
+      </div>
+    </div>
     @if (status() === 'ready') {
       <button
         type="button"
@@ -407,6 +565,13 @@ export class TrackMap {
   readonly highlight = input<TrackRange | null>(null);
   /** A point of the track to mark, as a track index. */
   readonly position = input<number | null>(null);
+  /** Numbered places beside the track, such as the weather stations. */
+  readonly places = input<readonly MapPlace[]>([]);
+  /** The place whose popover is open; what it shows is this component's content. */
+  readonly place = model<number | null>(null);
+  protected readonly placeLabel = computed(
+    () => this.places().find((p) => p.id === this.place())?.label,
+  );
   /** The point of the track under the pointer, as a track index; null beside it. */
   readonly hover = output<number | null>();
   /** Whether the map is still coming, drawn, impossible in this browser, or failed to load. */
@@ -415,9 +580,11 @@ export class TrackMap {
   readonly mode = signal<TrackMapMode>('2d');
 
   private readonly element = viewChild.required<ElementRef<HTMLElement>>('map');
+  private readonly popover = viewChild.required<ElementRef<HTMLElement>>('popover');
   private readonly renderer = inject(TrackMapRenderer);
 
   private handle: TrackMapHandle | null = null;
+  private hasPlaces = false;
 
   constructor() {
     const destroyRef = inject(DestroyRef);
@@ -461,6 +628,26 @@ export class TrackMap {
     effect(() => {
       const index = this.position();
       this.handle?.position(index);
+    });
+    // After the render: the popover is placed by the size of what it shows
+    afterRenderEffect(() => {
+      const [places, open] = [this.places(), this.place()];
+      if (this.status() === 'ready') {
+        this.drawPlaces(places, open);
+      }
+    });
+  }
+
+  private drawPlaces(places: readonly MapPlace[], open: number | null): void {
+    if (places.length === 0 && !this.hasPlaces) {
+      return;
+    }
+    this.hasPlaces = true;
+    this.handle?.places({
+      places,
+      open,
+      content: this.popover().nativeElement,
+      pick: (id) => this.place.set(id),
     });
   }
 

@@ -78,30 +78,33 @@ three places, to the owner's own service, which neither stores nor logs them.
 
 A section after the map and the profile, before "I tuoi segmenti":
 
+As cards, one for each place (the default), or as a table with the places side by
+side; the choice is kept in the browser. Paolo asked for both, with a switch.
+
 ```
-Condizioni misurate vicino al percorso
+Condizioni misurate vicino al percorso            [Schede] [Tabella]
 
-Partenza · 580 m
-  Stazione Aosta · a 2,1 km, 30 m più in alto
-  4,2 °C · vento 6 km/h da NO · alle 15:00
-  Ultime 24 ore: da -1,2 a 6,1 °C · precipitazioni 3,4 mm
-  [Mostra di più]
-
-Punto più alto · km 38,2 · 2.469 m
-  Stazione Gran San Bernardo · a 1,4 km
-  -7,8 °C · neve 84 cm · alle 15:00
-  Ultime 24 ore: da -11 a -5 °C · neve +12 cm
-
-Arrivo · 1.200 m
-  Nessun dato da stazioni vicine
-
-Dati non validati: Regione Autonoma Valle d'Aosta, Centro Funzionale, CC BY 4.0
+Partenza            Punto più alto        Arrivo
+580 m               km 38,2 · 2469 m      1200 m
+4,2 °C              -7,8 °C (2)           1,5 °C
+Vento  6 km/h NO    Neve  84 cm (3)       ...
+[Mostra di più]
+(1) Stazione Aosta  (2) Stazione ...      (4) Stazione ...
+    a 2,1 km ...
+    Misurato alle 15:00
+    [Aggiorna]
 ```
 
-- Values are grouped by station: a place can have more than one, each with its
-  own values.
-- Values of the same station at different hours each say their hour. A day other
-  than today is said: "ieri alle 23:00".
+On the map of the route, a numbered button for each station the section takes its values
+from, with the same number; the other stations are not shown. Pressed, it opens a popover
+with what that station says, its hour and "Aggiorna". It closes with Esc, its button, or a
+press on the map beside it. The first view takes in the stations too, unless the person has
+already moved the map. `meteo-vda` gives the position of each station; where it does not (an
+older version) there is only the section.
+
+- A place can have values of more than one station: then each has its station's number.
+- A station says the hour of its last value shown; an earlier value says its own. A day
+  other than today is said: "ieri alle 23:00".
 - A period whose last hour is more than 6 hours old says so: "fino alle 3:00". The
   stations are read every 4 hours, so 5 is normal.
 - A period with more than 2 hours missing says so: "(misurate 14 ore su 24)". Those
@@ -110,7 +113,7 @@ Dati non validati: Regione Autonoma Valle d'Aosta, Centro Funzionale, CC BY 4.0
   then the page asks for the conditions again. Only the number of the station is sent.
   The limits are those of `meteo-vda`: once an hour for a station ("Già aggiornata"),
   10 an hour in all. Not shown where the service cannot do it (`can_read_stations`).
-- No change in the snow is "neve invariata": "neve 0 cm" would read as no snow.
+- No change in the snow is "invariata": "0 cm" would read as no snow.
 - "Precipitazioni", not "pioggia": in winter the gauge melts snow (my call).
 - "Mostra di più" opens humidity, one hour of precipitation and the last 72 hours.
 - On a page left open the weather is asked again: when the person comes back, or every

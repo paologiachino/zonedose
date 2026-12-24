@@ -25,12 +25,14 @@ import {
 } from '../../shared/ui/ui-classes';
 import { ElevationProfileView } from '../activities/elevation-profile';
 import { formatDistance, formatDuration, formatNumber } from '../activities/format';
-import { TrackMap } from '../activities/track-map';
+import { MapPlace, TrackMap } from '../activities/track-map';
 import type { GarminTrack } from '../garmin/garmin.service';
 import { formatGrade } from '../segments/segments.format';
+import { ConditionsStore } from './conditions.store';
 import { RouteConditionsView } from './route-conditions';
 import { describeRouteError, E_BIKE, MAX_ROUTE_NAME, routeKind } from './routes.format';
 import { RouteSportFields } from './route-sport';
+import { StationPopover } from './station-popover';
 import { PlannedRouteDetail, RouteSegment, RoutesService, RouteSport } from './routes.service';
 
 /** One planned route: where it goes, how it climbs, and the person's segments on it. */
@@ -43,14 +45,17 @@ import { PlannedRouteDetail, RouteSegment, RoutesService, RouteSport } from './r
     RouteConditionsView,
     RouterLink,
     RouteSportFields,
+    StationPopover,
     TrackMap,
   ],
+  providers: [ConditionsStore],
   templateUrl: './route-detail.html',
 })
 export class RouteDetailPage {
   private readonly api = inject(RoutesService);
   private readonly router = inject(Router);
   private readonly confirm = inject(Confirm);
+  private readonly weather = inject(ConditionsStore);
 
   /** `:id` in the address, bound by the router. */
   readonly id = input.required<string>();
@@ -76,6 +81,17 @@ export class RouteDetailPage {
   /** The point under the pointer, on the profile and on the map. */
   protected readonly hover = signal<number | null>(null);
   protected readonly mapHover = signal<number | null>(null);
+
+  /** The weather stations the section below takes its values from. */
+  protected readonly stations = computed<MapPlace[]>(() =>
+    this.weather
+      .stations()
+      .flatMap(({ id, number, name, at }) =>
+        at ? [{ id, number, label: `Stazione meteo ${number}: ${name}`, at }] : [],
+      ),
+  );
+  /** The one whose popover is open on the map. */
+  protected readonly station = signal<number | null>(null);
 
   private readonly line = viewChild<ElementRef<HTMLElement>>('line');
 
@@ -267,6 +283,7 @@ export class RouteDetailPage {
     this.draft.set(null);
     this.shown.set(null);
     this.hoverMap(null);
+    this.station.set(null);
     this.route.set(null);
     try {
       const route = Number.isSafeInteger(id) ? await this.api.get(id) : null;

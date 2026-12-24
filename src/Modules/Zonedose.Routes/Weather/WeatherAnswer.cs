@@ -41,10 +41,13 @@ public sealed record PeriodConditions(
     [property: JsonPropertyName("precipitation")] PeriodTotal? Precipitation,
     [property: JsonPropertyName("snow_depth_change")] PeriodChange? SnowDepthChange);
 
+/// <summary>The position is null when the service is older than its position in the answer.</summary>
 public sealed record WeatherStation(
     [property: JsonPropertyName("id")] int Id,
     [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("elevation_m")] double? ElevationMeters);
+    [property: JsonPropertyName("elevation_m")] double? ElevationMeters,
+    [property: JsonPropertyName("latitude")] double? Latitude = null,
+    [property: JsonPropertyName("longitude")] double? Longitude = null);
 
 /// <summary>Where a value was measured. The difference is the station's elevation less the place's.</summary>
 public abstract record Measured(

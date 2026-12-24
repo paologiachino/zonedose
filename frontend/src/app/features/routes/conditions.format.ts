@@ -1,27 +1,70 @@
-/** The weather measured near a route as sentences, kept pure for the tests. */
+/** The weather measured near a route in words, kept pure for the tests. */
 
 import type { CurrentValue, Measured, MeasuredPeriod, PlaceConditions } from './routes.service';
 
-/** What one station says of a place. */
+/** What can be said of a place, in the order it is said. */
+const LABELS = {
+  temperature: 'Temperatura',
+  snow: 'Neve',
+  wind: 'Vento',
+  wind_from: 'Direzione del vento',
+  temperature_24: 'Temperatura 24 ore',
+  precipitation_24: 'Precipitazioni 24 ore',
+  snow_24: 'Neve 24 ore',
+  // Less asked for: the rest is behind "Mostra di più"
+  humidity: 'Umidità',
+  precipitation_1: 'Precipitazioni 1 ora',
+  temperature_72: 'Temperatura 72 ore',
+  precipitation_72: 'Precipitazioni 72 ore',
+  snow_72: 'Neve 72 ore',
+} as const;
+export type Kind = keyof typeof LABELS;
+export const KINDS = Object.keys(LABELS) as Kind[];
+const MORE = new Set<Kind>(KINDS.slice(KINDS.indexOf('humidity')));
+
+/** One value of a place, with the station it comes from. */
+export interface Row {
+  kind: Kind;
+  label: string;
+  value: string;
+  /** What there is to know of this value alone: its hour, if not its station's, or what is missing. */
+  note: string;
+  /** The hour of a value of now; null for a period. */
+  measured_at: string | null;
+  station: number;
+  /** Shown only when asked for. */
+  more: boolean;
+}
+
 export interface StationReport {
   id: number;
   name: string;
   /** How far from the place, and how much higher or lower. */
   where: string;
-  current: string[];
-  day: string[];
-  /** Less asked for: humidity, one hour of precipitation and the last three days. */
-  more: string[];
+  /** "alle 15:00": the last hour of its values of now; empty when it has only those of a period. */
+  measured: string;
 }
 
-type Part = 'current' | 'day' | 'more';
+/** A place of the route: its values, and the stations they come from, the nearest first. */
+export interface PlaceReport {
+  name: string;
+  detail: string;
+  rows: Row[];
+  stations: StationReport[];
+}
 
-/** Values of the same station and the same time make one line, between these two. */
-interface Entry {
-  part: Part;
-  before: string;
-  text: string;
-  after: string;
+/** A station with everything it says of the route. */
+export interface NumberedStation {
+  id: number;
+  /** The same on the map and in the section. */
+  number: number;
+  name: string;
+  /** Longitude and latitude; null when the service does not say them. */
+  at: [number, number] | null;
+  /** "Partenza: a 2,1 km, 30 m più in alto", for each place it is near. */
+  near: string[];
+  measured: string;
+  rows: Row[];
 }
 
 const HOUR_MS = 3_600_000;
@@ -57,8 +100,8 @@ function decimal(value: number, digits = 0): string {
   return text === '-0' ? '0' : text;
 }
 
-/** "Partenza e arrivo · 580 m": the distance only where the name does not say it. */
-export function placeTitle(place: PlaceConditions): string {
+/** "Partenza e arrivo", "580 m": the distance only where the name does not say it. */
+export function placeTitle(place: PlaceConditions): { name: string; detail: string } {
   const has = (role: PlaceConditions['roles'][number]) => place.roles.includes(role);
   const names = [
     has('start') && 'partenza',
@@ -66,98 +109,172 @@ export function placeTitle(place: PlaceConditions): string {
     has('highest') && 'punto più alto',
   ].filter((name) => name !== false);
   const last = names.pop() ?? '';
-  const name = names.length > 0 ? `${names.join(', ')} e ${last}` : last;
   const alone = !has('start') && !has('finish');
-  return [
-    capital(name),
-    alone && `km ${decimal(place.from_start_m / 1000, 1)}`,
-    place.elevation_m !== null && `${decimal(place.elevation_m)} m`,
-  ]
-    .filter((piece) => piece !== false)
-    .join(' · ');
+  return {
+    name: capital(names.length > 0 ? `${names.join(', ')} e ${last}` : last),
+    detail: [
+      alone && `km ${decimal(place.from_start_m / 1000, 1)}`,
+      place.elevation_m !== null && `${decimal(place.elevation_m)} m`,
+    ]
+      .filter((piece) => piece !== false)
+      .join(' · '),
+  };
 }
 
-/** What was measured near a place, by station, the nearest first. Empty: nothing. */
-export function byStation(place: PlaceConditions, now: Date): StationReport[] {
-  const found = new Map<number, { from: Measured; entries: Entry[] }>();
-  const add = (from: Measured, entry: Entry) => {
-    const station = found.get(from.station.id) ?? { from, entries: [] };
-    station.entries.push(entry);
-    found.set(from.station.id, station);
+/** What was measured near a place, also the less asked for unless told not to. No rows: nothing. */
+export function placeReport(place: PlaceConditions, now: Date, withMore = true): PlaceReport {
+  const rows: Row[] = [];
+  const stations = new Map<number, Measured>();
+  const add = (
+    kind: Kind,
+    from: Measured,
+    value: string,
+    measured_at: string | null,
+    note = '',
+  ) => {
+    const station = from.station.id;
+    const more = MORE.has(kind);
+    if (more && !withMore) {
+      return;
+    }
+    stations.set(station, from);
+    rows.push({ kind, label: LABELS[kind], value, note, measured_at, station, more });
   };
-  const addCurrent = (value: CurrentValue | null, text: string, part: Part = 'current') =>
-    value && add(value, { part, before: '', text, after: ` · ${moment(value, now)}` });
+  const addCurrent = (kind: Kind, from: CurrentValue | null, text: (value: number) => string) =>
+    from && add(kind, from, text(from.value), from.measured_at);
 
   const { temperature, snow_depth, wind_speed, wind_direction, humidity } = place.current;
-  const rain = place.current.precipitation;
-  addCurrent(temperature, temperature ? `${decimal(temperature.value, 1)} °C` : '');
-  addCurrent(snow_depth, snow_depth ? `neve ${decimal(snow_depth.value)} cm` : '');
+  addCurrent('temperature', temperature, (v) => `${decimal(v, 1)} °C`);
+  addCurrent('snow', snow_depth, (v) => `${decimal(v)} cm`);
   const sameWind =
     wind_speed?.station.id === wind_direction?.station.id &&
     wind_speed?.measured_at === wind_direction?.measured_at;
-  addCurrent(wind_speed, wind_speed ? wind(wind_speed.value, sameWind && wind_direction) : '');
-  if (!sameWind || !wind_speed) {
-    addCurrent(wind_direction, wind_direction ? `vento da ${compass(wind_direction.value)}` : '');
+  addCurrent('wind', wind_speed, (v) => wind(v, sameWind && wind_direction));
+  if (!sameWind) {
+    addCurrent('wind_from', wind_direction, (v) => `da ${compass(v)}`);
   }
-  addCurrent(humidity, humidity ? `umidità ${decimal(humidity.value)}%` : '', 'more');
-  addCurrent(rain, rain ? `precipitazioni ${decimal(rain.value, 1)} mm in un'ora` : '', 'more');
+  addCurrent('humidity', humidity, (v) => `${decimal(v)}%`);
+  addCurrent('precipitation_1', place.current.precipitation, (v) => `${decimal(v, 1)} mm`);
 
-  const periods = [
-    { hours: 24, part: 'day', values: place.last_24_hours },
-    { hours: 72, part: 'more', values: place.last_72_hours },
-  ] as const;
-  for (const { hours, part, values } of periods) {
-    const addPeriod = (value: MeasuredPeriod & { hours?: number }, text: string) => {
-      const measured = value.hours ?? hours;
-      // Those after the last value are not missing: they are still to come, or "until" says it
-      const toCome = Math.floor((now.getTime() - Date.parse(value.last_measured_at)) / HOUR_MS);
-      const notes = [
-        value.hours !== undefined &&
-          hours - toCome - measured > FEW_HOURS &&
-          `misurate ${measured} ore su ${hours}`,
-        until(value, now),
-      ].filter((note) => note);
-      const after = notes.length > 0 ? ` (${notes.join(', ')})` : '';
-      add(value, { part, before: `Ultime ${hours} ore: `, text, after });
-    };
+  for (const { hours, values } of [
+    { hours: 24, values: place.last_24_hours },
+    { hours: 72, values: place.last_72_hours },
+  ] as const) {
+    const addPeriod = (kind: Kind, from: MeasuredPeriod & { hours?: number }, value: string) =>
+      add(kind, from, value, null, missing(from, hours, now));
     const { temperature: range, precipitation, snow_depth_change: snow } = values;
     if (range) {
       const [min, max] = [decimal(range.min, 1), decimal(range.max, 1)];
-      addPeriod(range, min === max ? `${min} °C` : `da ${min} a ${max} °C`);
+      addPeriod(`temperature_${hours}`, range, min === max ? `${min} °C` : `da ${min} a ${max} °C`);
     }
     if (precipitation) {
-      addPeriod(precipitation, `precipitazioni ${decimal(precipitation.total, 1)} mm`);
+      addPeriod(`precipitation_${hours}`, precipitation, `${decimal(precipitation.total, 1)} mm`);
     }
     if (snow) {
       const change = decimal(snow.value);
       const sign = snow.value > 0 ? '+' : '';
-      addPeriod(snow, change === '0' ? 'neve invariata' : `neve ${sign}${change} cm`);
+      // "0 cm" would read as no snow
+      addPeriod(`snow_${hours}`, snow, change === '0' ? 'invariata' : `${sign}${change} cm`);
     }
   }
 
-  return [...found.values()]
-    .sort((a, b) => a.from.distance_km - b.from.distance_km)
-    .map(({ from, entries }) => ({
-      id: from.station.id,
-      name: from.station.name,
-      where: where(from),
-      current: lines(entries, 'current'),
-      day: lines(entries, 'day'),
-      more: lines(entries, 'more'),
-    }));
+  rows.sort(inOrder);
+  const said = [...stations.values()]
+    .sort((a, b) => a.distance_km - b.distance_km)
+    .map((from) => {
+      const { id, name } = from.station;
+      return {
+        id,
+        name,
+        where: where(from),
+        ...withHours(
+          rows.filter((row) => row.station === id),
+          now,
+        ),
+      };
+    });
+  const noted = new Map(said.flatMap((station) => station.rows).map((row) => [row.kind, row]));
+  return {
+    ...placeTitle(place),
+    rows: rows.map((row) => noted.get(row.kind) ?? row),
+    stations: said.map(({ id, name, where: far, measured }) => ({
+      id,
+      name,
+      where: far,
+      measured,
+    })),
+  };
 }
 
-function lines(entries: readonly Entry[], part: Part): string[] {
-  const texts = new Map<string, { entry: Entry; texts: string[] }>();
-  for (const entry of entries.filter((e) => e.part === part)) {
-    const key = `${entry.before}|${entry.after}`;
-    const line = texts.get(key) ?? { entry, texts: [] };
-    line.texts.push(entry.text);
-    texts.set(key, line);
+const inOrder = (a: Row, b: Row) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind);
+
+/** One hour for the values of a station, the last; the earlier ones say theirs. */
+function withHours(rows: readonly Row[], now: Date): { measured: string; rows: Row[] } {
+  const last = rows
+    .map((row) => row.measured_at)
+    .filter((at) => at !== null)
+    .reduce<string | null>((a, b) => (a === null || Date.parse(b) > Date.parse(a) ? b : a), null);
+  return {
+    measured: last === null ? '' : moment(last, now),
+    rows: rows.map((row) =>
+      row.measured_at === null
+        ? row
+        : { ...row, note: row.measured_at === last ? '' : moment(row.measured_at, now) },
+    ),
+  };
+}
+
+/** The stations of a route, numbered along it; last those with only values shown when asked for. */
+export function stationsOf(places: readonly PlaceConditions[], now: Date): NumberedStation[] {
+  const found = new Map<number, Omit<NumberedStation, 'number' | 'measured'>>();
+  for (const place of places) {
+    const report = placeReport(place, now);
+    const positions = new Map(
+      [place.current, place.last_24_hours, place.last_72_hours]
+        .flatMap((values) => Object.values(values) as (Measured | null)[])
+        .filter((value) => value !== null)
+        .map(({ station: s }) => [s.id, position(s)]),
+    );
+    for (const { id, name, where: far } of report.stations) {
+      const station = found.get(id) ?? {
+        id,
+        name,
+        at: positions.get(id) ?? null,
+        near: [],
+        rows: [],
+      };
+      station.near.push(`${report.name}: ${far}`);
+      // Near two places, a station says the same of both
+      const known = new Set(station.rows.map((row) => row.kind));
+      station.rows.push(...report.rows.filter((r) => r.station === id && !known.has(r.kind)));
+      found.set(id, station);
+    }
   }
-  return [...texts.values()].map(({ entry, texts: all }) =>
-    capital(`${entry.before}${all.join(' · ')}${entry.after}`),
-  );
+  const all = [...found.values()];
+  const secondary = (station: (typeof all)[number]) => station.rows.every((row) => row.more);
+  return [...all.filter((s) => !secondary(s)), ...all.filter(secondary)].map((station, i) => ({
+    ...station,
+    ...withHours(station.rows.filter((row) => !row.more || secondary(station)).sort(inOrder), now),
+    number: i + 1,
+  }));
+}
+
+function position({ latitude, longitude }: Measured['station']): [number, number] | null {
+  // Loose: an older answer has neither
+  return latitude == null || longitude == null ? null : [longitude, latitude];
+}
+
+/** "misurate 14 ore su 24, fino alle 3:00": what a period lacks; nothing for a whole one. */
+function missing(value: MeasuredPeriod & { hours?: number }, hours: number, now: Date): string {
+  const measured = value.hours ?? hours;
+  // Those after the last value are not missing: they are still to come, or "until" says it
+  const toCome = Math.floor((now.getTime() - Date.parse(value.last_measured_at)) / HOUR_MS);
+  return [
+    hours - toCome - measured > FEW_HOURS && `misurate ${measured} ore su ${hours}`,
+    until(value, now),
+  ]
+    .filter((note) => note)
+    .join(', ');
 }
 
 function capital(text: string): string {
@@ -184,9 +301,9 @@ function where(from: Measured): string {
 function wind(speed: number, direction: CurrentValue | null | false): string {
   const kmh = decimal(speed * 3.6);
   if (kmh === '0') {
-    return 'vento assente';
+    return 'assente';
   }
-  return `vento ${kmh} km/h${direction ? ` da ${compass(direction.value)}` : ''}`;
+  return `${kmh} km/h${direction ? ` da ${compass(direction.value)}` : ''}`;
 }
 
 function compass(degrees: number): string {
@@ -217,8 +334,8 @@ function when(instant: string, now: Date) {
 }
 
 /** "alle 15:00", "ieri alle 23:00", "il 22/12 alle 23:00". */
-function moment(value: CurrentValue, now: Date): string {
-  const { daysAgo, date, elided, hour } = when(value.measured_at, now);
+function moment(measured_at: string, now: Date): string {
+  const { daysAgo, date, elided, hour } = when(measured_at, now);
   const day = daysAgo === 1 ? 'ieri' : `${elided ? "l'" : 'il '}${date}`;
   return daysAgo === 0 ? hour : `${day} ${hour}`;
 }

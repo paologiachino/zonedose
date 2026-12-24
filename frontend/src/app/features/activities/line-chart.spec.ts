@@ -170,6 +170,20 @@ describe('lineOption', () => {
     expect(shape(lineOption(KM, HR, { colour: '#4f46e5' })).series[0].markArea).toBeUndefined();
   });
 
+  it('fills the heart rate like the elevation profile, no other measure', () => {
+    const fill = (series: Series, more = {}) =>
+      (
+        lineOption(KM, series, { colour: CORAL, ...more }) as unknown as {
+          series: { areaStyle?: { color: string } }[];
+        }
+      ).series.map((s) => s.areaStyle?.color);
+    expect(fill(HR)).toEqual([withAlpha(CORAL, 0.1)]);
+    expect(fill({ ...HR, key: 'pace', inverted: true })).toEqual([undefined]);
+    // Two activities: one fill over the other would hide which is which
+    const second = { axis: KM, series: HR, label: 'Ieri', colour: NAVY };
+    expect(fill(HR, { second })).toEqual([undefined, undefined]);
+  });
+
   it('formats the tooltip with "—" for a missing value', () => {
     const o = shape(lineOption(KM, HR, { colour: '#4f46e5' }));
     const text = o.tooltip.formatter([{ axisValue: 1, seriesIndex: 0, value: [1, null] }]);

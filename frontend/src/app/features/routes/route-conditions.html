@@ -1,9 +1,35 @@
-@if (state() !== 'none') {
-  <section aria-labelledby="conditions-title" class="flex flex-col gap-2">
-    <h2 id="conditions-title" class="text-[22px] font-bold">
-      Condizioni misurate vicino al percorso
-    </h2>
-    @switch (state()) {
+<ng-template #number let-station>
+  <span [class]="ui.number"><span class="sr-only">stazione </span>{{ numberOf(station) }}</span>
+</ng-template>
+
+<ng-template #more let-open="open" let-index="index" let-describedBy="describedBy">
+  <button
+    type="button"
+    [class]="ui.secondary"
+    [attr.aria-expanded]="open"
+    [attr.aria-describedby]="describedBy"
+    (click)="toggle(index)"
+  >
+    {{ open ? 'Mostra di meno' : 'Mostra di più' }}
+  </button>
+</ng-template>
+
+@if (store.state() !== 'none') {
+  <section aria-labelledby="conditions-title" class="flex flex-col gap-3">
+    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <h2 id="conditions-title" class="text-[22px] font-bold">
+        Condizioni misurate vicino al percorso
+      </h2>
+      @if (store.state() === 'ready') {
+        <app-chip-group
+          label="Vista delle condizioni"
+          [options]="views"
+          [selected]="view()"
+          (selectedChange)="choose($event)"
+        />
+      }
+    </div>
+    @switch (store.state()) {
       @case ('loading') {
         <p class="text-muted">Caricamento…</p>
       }
@@ -11,65 +37,193 @@
         <p class="text-muted">Il meteo non è disponibile in questo momento.</p>
       }
       @case ('ready') {
-        <ul
-          class="flex flex-col divide-y divide-hairline rounded-2xl border border-hairline bg-white shadow-raised"
-        >
-          @for (p of places(); track $index; let place = $index) {
-            <li class="flex flex-col items-start gap-3 px-4 py-3">
-              <h3 [id]="'conditions-place-' + $index" class="font-bold">{{ p.title }}</h3>
-              @for (s of p.stations; track s.id) {
-                <div class="flex min-w-0 flex-col gap-0.5">
-                  <p [id]="'conditions-station-' + place + '-' + s.id" class="text-sm text-muted">
-                    Stazione {{ s.name }} · {{ s.where }}
-                  </p>
-                  @for (line of s.current; track line) {
-                    <p class="font-bold tabular-nums">{{ line }}</p>
-                  }
-                  @for (line of s.day; track line) {
-                    <p class="text-sm tabular-nums">{{ line }}</p>
-                  }
-                  @if (p.open) {
-                    @for (line of s.more; track line) {
-                      <p class="text-sm tabular-nums">{{ line }}</p>
+        @if (view() === 'cards') {
+          <ul class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-3">
+            @for (p of cards(); track $index; let place = $index) {
+              <li
+                class="flex min-w-0 flex-col gap-3 rounded-2xl border border-hairline bg-white p-4 shadow-raised"
+              >
+                <h3 [id]="'conditions-place-' + place" class="leading-tight font-bold">
+                  {{ p.name }}
+                  <span class="block text-sm font-normal text-muted">{{ p.detail }}</span>
+                </h3>
+                @if (p.noData) {
+                  <p class="text-sm text-muted">Nessun dato da stazioni vicine</p>
+                }
+                @if (p.temperature; as t) {
+                  <p class="flex flex-wrap items-center gap-x-2">
+                    <span class="sr-only">{{ t.label }}</span>
+                    <span class="text-3xl font-bold tabular-nums">{{ t.value }}</span>
+                    @if (p.stations.length > 1) {
+                      <ng-container
+                        [ngTemplateOutlet]="number"
+                        [ngTemplateOutletContext]="{ $implicit: t.station }"
+                      />
                     }
-                  }
-                  @if (canRead()) {
-                    @let at = place + '-' + s.id;
-                    <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <!-- Not disabled, which would lose the focus -->
-                      <button
-                        type="button"
-                        [class]="ui.secondary + ' aria-disabled:opacity-50'"
-                        [attr.aria-disabled]="reading() !== null ? true : null"
-                        [attr.aria-describedby]="'conditions-station-' + at"
-                        (click)="read(at, s.id)"
-                      >
-                        {{ reading() === at ? 'Aggiornamento…' : 'Aggiorna' }}
-                      </button>
-                      <p role="status" class="text-sm text-muted">
-                        {{ outcome()?.at === at ? outcome()?.text : '' }}
-                      </p>
+                    @if (t.note) {
+                      <span class="text-xs text-muted">{{ t.note }}</span>
+                    }
+                  </p>
+                }
+                @if (p.rows.length > 0) {
+                  <dl class="divide-y divide-hairline border-y border-hairline text-sm">
+                    @for (row of p.rows; track row.kind) {
+                      <div class="flex items-baseline justify-between gap-3 py-2">
+                        <dt class="text-muted">{{ row.label }}</dt>
+                        <dd class="text-right font-bold tabular-nums">
+                          <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+                            {{ row.value }}
+                            @if (p.stations.length > 1) {
+                              <ng-container
+                                [ngTemplateOutlet]="number"
+                                [ngTemplateOutletContext]="{ $implicit: row.station }"
+                              />
+                            }
+                          </span>
+                          @if (row.note) {
+                            <span class="block text-xs font-normal text-muted">{{ row.note }}</span>
+                          }
+                        </dd>
+                      </div>
+                    }
+                  </dl>
+                }
+                @if (p.hasMore) {
+                  <div>
+                    <ng-container
+                      [ngTemplateOutlet]="more"
+                      [ngTemplateOutletContext]="{
+                        open: p.open,
+                        index: place,
+                        describedBy: 'conditions-place-' + place,
+                      }"
+                    />
+                  </div>
+                }
+                @for (s of p.stations; track s.id) {
+                  @let at = place + '-' + s.id;
+                  <div class="flex items-start gap-2 text-sm">
+                    <ng-container
+                      [ngTemplateOutlet]="number"
+                      [ngTemplateOutletContext]="{ $implicit: s.id }"
+                    />
+                    <div class="flex min-w-0 flex-col gap-1.5">
+                      <div class="wrap-break-word">
+                        <p [id]="'conditions-station-' + at">Stazione {{ s.name }}</p>
+                        <p class="text-xs text-muted">{{ s.where }}</p>
+                        @if (s.measured) {
+                          <p class="text-xs text-muted">Misurato {{ s.measured }}</p>
+                        }
+                      </div>
+                      <app-station-refresh
+                        [station]="s.id"
+                        [at]="at"
+                        [describedBy]="'conditions-station-' + at"
+                      />
                     </div>
+                  </div>
+                }
+              </li>
+            }
+          </ul>
+        } @else {
+          @let t = table();
+          <div
+            class="flex flex-col gap-4 rounded-2xl border border-hairline bg-white p-3 shadow-raised sm:p-5"
+          >
+            <table class="w-full table-fixed text-left text-xs sm:text-sm">
+              <thead>
+                <tr class="align-top">
+                  <th scope="col" class="w-[27%] pr-1"><span class="sr-only">Misura</span></th>
+                  @for (p of t.places; track $index) {
+                    <th scope="col" class="px-1 pb-2 leading-tight font-bold wrap-break-word">
+                      {{ p.name }}
+                      <span class="block text-xs font-normal text-muted">{{ p.detail }}</span>
+                      @if (p.stations.length === 1) {
+                        <span class="mt-1 block">
+                          <ng-container
+                            [ngTemplateOutlet]="number"
+                            [ngTemplateOutletContext]="{ $implicit: p.stations[0].id }"
+                          />
+                        </span>
+                      }
+                    </th>
                   }
-                </div>
-              }
-              @if (p.noData) {
-                <p class="text-sm text-muted">Nessun dato da stazioni vicine</p>
-              }
-              @if (p.hasMore) {
-                <button
-                  type="button"
-                  [class]="ui.secondary"
-                  [attr.aria-expanded]="p.open"
-                  [attr.aria-describedby]="'conditions-place-' + $index"
-                  (click)="toggle($index)"
-                >
-                  {{ p.open ? 'Mostra di meno' : 'Mostra di più' }}
-                </button>
-              }
-            </li>
-          }
-        </ul>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-hairline border-y border-hairline">
+                @for (row of t.rows; track row.kind) {
+                  <tr class="align-top">
+                    <th scope="row" class="py-2 pr-1 font-normal text-muted">{{ row.label }}</th>
+                    @for (cell of row.cells; track $index) {
+                      <td class="px-1 py-2 font-bold tabular-nums">
+                        @if (cell) {
+                          {{ cell.value }}
+                          @if (t.places[$index].stations.length > 1) {
+                            <ng-container
+                              [ngTemplateOutlet]="number"
+                              [ngTemplateOutletContext]="{ $implicit: cell.station }"
+                            />
+                          }
+                          @if (cell.note) {
+                            <span class="block text-xs font-normal text-muted">{{
+                              cell.note
+                            }}</span>
+                          }
+                        } @else {
+                          <span class="font-normal text-muted">—</span>
+                        }
+                      </td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+            @if (t.noData) {
+              <p class="text-sm text-muted">Nessun dato da stazioni vicine</p>
+            }
+            @if (t.hasMore) {
+              <div>
+                <ng-container
+                  [ngTemplateOutlet]="more"
+                  [ngTemplateOutletContext]="{
+                    open: t.open,
+                    index: tableIndex,
+                    describedBy: 'conditions-title',
+                  }"
+                />
+              </div>
+            }
+            @if (t.stations.length > 0) {
+              <ul class="grid gap-3 sm:grid-cols-2">
+                @for (s of t.stations; track s.id) {
+                  <li class="flex min-w-0 items-start gap-2 text-sm">
+                    <ng-container
+                      [ngTemplateOutlet]="number"
+                      [ngTemplateOutletContext]="{ $implicit: s.id }"
+                    />
+                    <div class="flex min-w-0 flex-col gap-1.5">
+                      <div class="wrap-break-word">
+                        <p [id]="'conditions-table-' + s.id">Stazione {{ s.name }}</p>
+                        @for (line of s.near; track line) {
+                          <p class="text-xs text-muted">{{ line }}</p>
+                        }
+                        @if (s.measured) {
+                          <p class="text-xs text-muted">Misurato {{ s.measured }}</p>
+                        }
+                      </div>
+                      <app-station-refresh
+                        [station]="s.id"
+                        [at]="'table-' + s.id"
+                        [describedBy]="'conditions-table-' + s.id"
+                      />
+                    </div>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+        }
         @if (source(); as s) {
           <p class="text-sm text-muted">
             Dati non validati:
