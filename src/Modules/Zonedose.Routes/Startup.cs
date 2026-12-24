@@ -15,6 +15,7 @@ public sealed class Startup : StartupBase
 
         services.AddDataMigration<RouteMigrations>();
         services.AddSingleton<RouteStore>();
+        services.AddSingleton<RouteSegments>();
         services.AddScoped<IUserEventHandler, RouteCleanup>();
     }
 }

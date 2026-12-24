@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using OrchardCore.Users;
 using Zonedose.Accounts.Controllers;
 using Zonedose.Accounts.Services;
+using Zonedose.Garmin.Segments;
 
 namespace Zonedose.Routes.Controllers;
 
@@ -18,13 +19,13 @@ namespace Zonedose.Routes.Controllers;
 /// <item>POST   /api/routes: {"gpx", "sport", "name"}: a route from the text of a GPX
 /// file, which is not kept. Without a name, that of the file. 413 over 5 MB, 422 for
 /// a file that is not a usable GPX, a wrong sport or a bad name.</item>
-/// <item>GET    /api/routes/{routeId}: one route with its line.</item>
+/// <item>GET    /api/routes/{routeId}: one route with its line and the person's segments on it.</item>
 /// <item>PATCH  /api/routes/{routeId}: {"name", "sport"}, at least one.</item>
 /// <item>DELETE /api/routes/{routeId}: deletes it (204).</item>
 /// </list>
 /// </summary>
 [Route("api/routes")]
-public sealed class RoutesController(UserManager<IUser> userManager, RouteStore routes, TimeProvider clock)
+public sealed class RoutesController(UserManager<IUser> userManager, RouteStore routes, RouteSegments segments, TimeProvider clock)
     : ApiControllerBase(userManager)
 {
     public const int MaxNameLength = 100;
@@ -136,14 +137,19 @@ public sealed class RoutesController(UserManager<IUser> userManager, RouteStore 
         return await routes.RemoveAsync(user!.UserId, routeId, ct) ? NoContent() : Missing();
     }
 
-    private async Task<RouteDetailOut?> DetailAsync(string userId, long id, CancellationToken ct) =>
-        await routes.GetAsync(userId, id, ct) is var (route, line)
-            ? new RouteDetailOut(
-                ToOut(route),
-                [.. line.Longitudes.Zip(line.Latitudes, (lon, lat) => new[] { lon, lat })],
-                line.DistancesMeters,
-                line.AltitudesMeters)
-            : null;
+    private async Task<RouteDetailOut?> DetailAsync(string userId, long id, CancellationToken ct)
+    {
+        if (await routes.GetAsync(userId, id, ct) is not var (route, line))
+        {
+            return null;
+        }
+        return new RouteDetailOut(
+            ToOut(route),
+            [.. line.Longitudes.Zip(line.Latitudes, (lon, lat) => new[] { lon, lat })],
+            line.DistancesMeters,
+            line.AltitudesMeters,
+            [.. (await segments.FindAsync(userId, route.Sport, line, ct)).Select(found => ToOut(found.Segment, found.Stretch))]);
+    }
 
     /// <summary>The name without spaces around it; null if nothing is left, it is too long or has control characters.</summary>
     private static string? ValidName(string? name) =>
@@ -162,6 +168,9 @@ public sealed class RoutesController(UserManager<IUser> userManager, RouteStore 
 
     private static RouteOut ToOut(StoredRoute r) =>
         new(r.Id, r.Name, r.Sport, r.LengthMeters, r.GainMeters, r.LossMeters, r.ImportedAt);
+
+    private static RouteSegmentOut ToOut(StoredSegment s, CoveredStretch on) =>
+        new(s.Id, s.Name, s.Kind, s.LengthMeters, s.AverageGrade, s.Passes, s.BestSeconds, on.FromMeters, on.ToMeters, on.FromPoint, on.ToPoint);
 
     private ObjectResult Invalid(string detail) => Problem(statusCode: StatusCodes.Status422UnprocessableEntity, detail: detail);
 
@@ -193,13 +202,36 @@ public record RouteOut(
     [property: JsonPropertyName("loss_m")] double? LossMeters,
     [property: JsonPropertyName("imported_at")] DateTimeOffset ImportedAt);
 
-/// <summary>A route with its line: <c>coordinates</c> as [longitude, latitude], with distance and altitude aligned.</summary>
+/// <summary>
+/// A segment on a route, with the person's passes and best time on it. The stretch is
+/// in metres from the start of the route, and as positions in its <c>coordinates</c>:
+/// the closest points that hold it all.
+/// </summary>
+public sealed record RouteSegmentOut(
+    [property: JsonPropertyName("id")] long Id,
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("kind")] string Kind,
+    [property: JsonPropertyName("length_m")] double LengthMeters,
+    [property: JsonPropertyName("average_grade")] double? AverageGrade,
+    [property: JsonPropertyName("passes")] int Passes,
+    [property: JsonPropertyName("best_s")] double? BestSeconds,
+    [property: JsonPropertyName("from_m")] double FromMeters,
+    [property: JsonPropertyName("to_m")] double ToMeters,
+    [property: JsonPropertyName("from")] int From,
+    [property: JsonPropertyName("to")] int To);
+
+/// <summary>
+/// A route with its line, <c>coordinates</c> as [longitude, latitude] with distance and
+/// altitude aligned, and the segments on it in the order met.
+/// </summary>
 public sealed record RouteDetailOut : RouteOut
 {
-    public RouteDetailOut(RouteOut route, double[][] coordinates, double[] distancesMeters, double?[] altitudesMeters) : base(route) =>
-        (Coordinates, DistancesMeters, AltitudesMeters) = (coordinates, distancesMeters, altitudesMeters);
+    public RouteDetailOut(RouteOut route, double[][] coordinates, double[] distancesMeters, double?[] altitudesMeters, RouteSegmentOut[] segments)
+        : base(route) =>
+        (Coordinates, DistancesMeters, AltitudesMeters, Segments) = (coordinates, distancesMeters, altitudesMeters, segments);
 
     [JsonPropertyName("coordinates")] public double[][] Coordinates { get; }
     [JsonPropertyName("distance_m")] public double[] DistancesMeters { get; }
     [JsonPropertyName("altitude_m")] public double?[] AltitudesMeters { get; }
+    [JsonPropertyName("segments")] public RouteSegmentOut[] Segments { get; }
 }

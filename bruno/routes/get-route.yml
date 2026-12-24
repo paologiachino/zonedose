@@ -25,4 +25,10 @@ docs: |-
   (`coordinates` as `[longitude, latitude]`, `distance_m` and `altitude_m` aligned
   with them).
 
+  `segments`: the user's confirmed segments of the same sport that the route covers from
+  end to end, in the order met: `id`, `name`, `kind`, `length_m`, `average_grade`,
+  `passes`, `best_s` (null without a pass), the stretch in metres from the start
+  (`from_m`, `to_m`) and as positions in `coordinates` (`from`, `to`). Always empty for
+  the sport `other`.
+
   `404` not the user's route, `401` not signed in, `403` the account is not active.
