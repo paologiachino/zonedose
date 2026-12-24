@@ -73,7 +73,11 @@ existing matcher tests must pass untouched.
 
 - Only **confirmed** segments of the route's sport are compared (the query the
   activity examiner uses also returns the proposals: they are left out).
-- The distance allowed from the line is the sport's: 25 m, 40 m on foot.
+- The distance allowed from the line is **35 m**, 40 m on foot. Activities keep
+  25 m (40 m on foot). It was the same 25 m at first: on a real route of 11 km
+  over a segment, the drawn line cut one bend by 28 m and the segment was
+  missing. A road that runs within 35 m of the segment for its whole length is
+  now taken for it.
 - The length may differ by **10%**, not 5% (my call, a starting value): a
   segment's length comes from the watch, a planned one from the drawn line, and
   on hairpins they differ more than two recordings do. The distance from the
