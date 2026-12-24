@@ -110,7 +110,7 @@ A new module, `Zonedose.Routes` (my call): routes are not Garmin data, and they
 exist without a Garmin key. It depends on `Zonedose.Garmin` for the segments.
 It is enabled by the site's recipe, so the migrate step creates its table.
 
-One table: id, `user_id`, name, sport, line (PostGIS, WGS 84), altitudes and
+One table: id, `user_id`, name, sport, type, line (PostGIS, WGS 84), altitudes and
 distances aligned with its points, length, gain, loss, when it was imported.
 
 - Row-Level Security on `user_id`, like every personal table (decision 0002).
@@ -118,6 +118,11 @@ distances aligned with its points, length, gain, loss, when it was imported.
   account is deleted, in the same transaction.
 - Sport: cycling, cross-country skiing, hiking, or other. "Other" has no
   segments. The person chooses it: the file is not a reliable source (my call).
+- Type, optional: a kind of the sport, with Garmin's names, so that routes and
+  activities can be compared. Road, gravel, mountain and e-bike; classic and
+  skating; for "other" road running, trail, walking, snowshoes and ski touring;
+  none for hiking. It is shown instead of the sport, and does not change the
+  segments, except on an e-bike: it has none, as its rides do not count for them.
 
 ## API
 
@@ -125,14 +130,15 @@ Active users only, each endpoint with a Bruno request:
 
 - `GET /api/routes`: the person's routes, latest imported first, with figures
   and without lines.
-- `POST /api/routes`: `{ gpx, sport, name? }`, with the text of the file. Without
+- `POST /api/routes`: `{ gpx, sport, type?, name? }`, with the text of the file. Without
   a name, the one in the file is used, or a generic one. 413 over the size
-  limit, 422 for a file that is not a usable GPX, a wrong sport or a bad name.
+  limit, 422 for a file that is not a usable GPX, a wrong sport or type, or a bad name.
 - `GET /api/routes/{id}`: the route with its line, distances, altitudes, and
   the segments covered: id, name, kind, length, average grade, start and end
   along the route (metres, and positions in the line to highlight it), passes,
   best time.
-- `PATCH /api/routes/{id}`: `{ name?, sport? }`.
+- `PATCH /api/routes/{id}`: `{ name?, sport?, type? }`. An empty type takes it away, and
+  so does another sport.
 - `DELETE /api/routes/{id}`.
 
 A route of someone else answers 404, like one that does not exist. Names have 1
@@ -150,7 +156,7 @@ Percorsi                               [Importa GPX]
 └──────────────────────────────────────────────────┘
 ```
 
-Import: choose the file, the sport, and change the name if wanted. The empty
+Import: choose the file, the sport and its type, and change the name if wanted. The empty
 page explains how to export the GPX from Komoot. Errors say what is wrong with
 the file.
 

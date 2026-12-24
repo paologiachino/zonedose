@@ -61,6 +61,12 @@ describe('RoutesPage', () => {
     expect(second.textContent).not.toContain('D+');
   });
 
+  it('has the type of a route in the place of its sport', async () => {
+    await open([plannedRoute({ type: 'road_biking' })]);
+    expect(rows()[0].textContent).toContain('Bici da strada');
+    expect(rows()[0].textContent).not.toContain('Ciclismo');
+  });
+
   it('explains how to export from Komoot when there are none, with the import ready', async () => {
     await open([]);
     expect(text()).toContain('Komoot');

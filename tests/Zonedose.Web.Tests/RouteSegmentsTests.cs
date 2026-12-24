@@ -50,14 +50,14 @@ public sealed class RouteSegmentsTests(OrchardFixture orchard)
     /// A route on the road of the rides, starting some 1.1 km before them and ending as far
     /// after, drawn with a few points only. The one in the middle can be some metres aside.
     /// </summary>
-    private static async Task<RouteOut> RouteAsync(HttpClient client, bool back = false, string sport = "cycling", double aside = 0)
+    private static async Task<RouteOut> RouteAsync(HttpClient client, bool back = false, string sport = "cycling", double aside = 0, string? type = null)
     {
         double[] steps = [-100, 30, 160];
         // One metre to the right of a road that goes 11.1 m north for every 7.9 m east
         var (south, east) = (0.0000052, 0.0000104);
         var points = string.Concat((back ? steps.Reverse() : steps).Select(i => string.Create(CultureInfo.InvariantCulture,
             $"<trkpt lat=\"{45.07 + i * 0.0001 - (i == 30 ? aside * south : 0)}\" lon=\"{7.68 + i * 0.0001 + (i == 30 ? aside * east : 0)}\"/>")));
-        var response = await client.PostAsync(Routes, new { gpx = $"<gpx><trk><trkseg>{points}</trkseg></trk></gpx>", sport });
+        var response = await client.PostAsync(Routes, new { gpx = $"<gpx><trk><trkseg>{points}</trkseg></trk></gpx>", sport, type });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<RouteOut>(Token))!;
     }
@@ -100,6 +100,22 @@ public sealed class RouteSegmentsTests(OrchardFixture orchard)
 
         Assert.Empty((await RouteAsync(user, back: true)).Segments);
         Assert.Single((await RouteAsync(user)).Segments);
+    }
+
+    [Theory]
+    [InlineData("road_biking", 1)]
+    [InlineData("gravel_cycling", 1)]
+    [InlineData("mountain_biking", 1)]
+    // Rides with a motor do not count for the segments either
+    [InlineData("e_bike_fitness", 0)]
+    public async Task Every_ride_without_a_motor_has_the_segments_of_cycling(string type, int found)
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var ride = Ride();
+        var user = await RiderAsync(ride);
+        await SegmentAsync(user, ride, 10, 40, "Any bike");
+
+        Assert.Equal(found, (await RouteAsync(user, type: type)).Segments.Length);
     }
 
     [Theory]

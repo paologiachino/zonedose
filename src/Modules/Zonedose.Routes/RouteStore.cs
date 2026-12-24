@@ -7,9 +7,9 @@ using Zonedose.Garmin.Segments;
 
 namespace Zonedose.Routes;
 
-/// <summary>A planned route without its line; gain and loss are null without altitudes.</summary>
+/// <summary>A planned route without its line; the type is null when not said, gain and loss without altitudes.</summary>
 public sealed record StoredRoute(
-    long Id, string Name, string Sport, double LengthMeters, double? GainMeters, double? LossMeters, DateTimeOffset ImportedAt);
+    long Id, string Name, string Sport, string? Type, double LengthMeters, double? GainMeters, double? LossMeters, DateTimeOffset ImportedAt);
 
 /// <summary>
 /// Each person's planned routes. Every query runs in a transaction that sets
@@ -18,7 +18,7 @@ public sealed record StoredRoute(
 /// </summary>
 public sealed class RouteStore(ShellSettings shellSettings) : IAsyncDisposable
 {
-    private const string Summary = "route_id, name, sport, length_m, gain_m, loss_m, imported_at";
+    private const string Summary = "route_id, name, sport, type, length_m, gain_m, loss_m, imported_at";
 
     private readonly NpgsqlDataSource _dataSource = NpgsqlDataSource.Create(shellSettings["ConnectionString"]!);
     private readonly AccountLock _account = new(shellSettings);
@@ -27,13 +27,14 @@ public sealed class RouteStore(ShellSettings shellSettings) : IAsyncDisposable
     /// <summary>Stores a route and returns its id.</summary>
     /// <exception cref="AccountDeletedException">The account no longer exists.</exception>
     public Task<long> AddAsync(
-        string userId, string name, string sport, SegmentLine line, double? gainMeters, double? lossMeters, DateTimeOffset now, CancellationToken ct) =>
+        string userId, string name, string sport, string? type, SegmentLine line, double? gainMeters, double? lossMeters, DateTimeOffset now,
+        CancellationToken ct) =>
         RunAsync(userId, $"""
-            INSERT INTO {_table} (user_id, name, sport, line, altitudes_m, distances_m, length_m, gain_m, loss_m, imported_at)
+            INSERT INTO {_table} (user_id, name, sport, line, altitudes_m, distances_m, length_m, gain_m, loss_m, imported_at, type)
             VALUES ($1, $2, $3,
                 ST_SetSRID(ST_MakeLine(ARRAY(
                     SELECT ST_MakePoint(p.lon, p.lat) FROM unnest($4::float8[], $5::float8[]) WITH ORDINALITY AS p(lon, lat, i) ORDER BY p.i)), 4326),
-                $6, $7, $8, $9, $10, $11)
+                $6, $7, $8, $9, $10, $11, $12)
             RETURNING route_id
             """, async cmd =>
         {
@@ -48,6 +49,7 @@ public sealed class RouteStore(ShellSettings shellSettings) : IAsyncDisposable
             Add(cmd, NpgsqlDbType.Double, gainMeters);
             Add(cmd, NpgsqlDbType.Double, lossMeters);
             cmd.Parameters.AddWithValue(now);
+            Add(cmd, NpgsqlDbType.Text, type);
             return (long)(await cmd.ExecuteScalarAsync(ct))!;
         }, ct);
 
@@ -79,20 +81,26 @@ public sealed class RouteStore(ShellSettings shellSettings) : IAsyncDisposable
             await using var reader = await cmd.ExecuteReaderAsync(ct);
             return await reader.ReadAsync(ct)
                 ? (Read(reader), new SegmentLine(
-                    reader.GetFieldValue<double[]>(7), reader.GetFieldValue<double[]>(8),
-                    reader.GetFieldValue<double?[]>(9), reader.GetFieldValue<double[]>(10)))
+                    reader.GetFieldValue<double[]>(8), reader.GetFieldValue<double[]>(9),
+                    reader.GetFieldValue<double?[]>(10), reader.GetFieldValue<double[]>(11)))
                 : null;
         }, ct);
 
-    /// <summary>Changes what is not null; false if there is no such route.</summary>
-    public Task<bool> UpdateAsync(string userId, long id, string? name, string? sport, CancellationToken ct) =>
+    /// <summary>
+    /// Changes what is not null; false if there is no such route. An empty type takes it away,
+    /// and so does another sport without a type of its own.
+    /// </summary>
+    public Task<bool> UpdateAsync(string userId, long id, string? name, string? sport, string? type, CancellationToken ct) =>
         RunAsync(userId, $"""
-            UPDATE {_table} SET name = COALESCE($3, name), sport = COALESCE($4, sport) WHERE user_id = $1 AND route_id = $2
+            UPDATE {_table} SET name = COALESCE($3, name), sport = COALESCE($4, sport),
+                type = CASE WHEN $5 IS NOT NULL THEN NULLIF($5, '') WHEN $4 <> sport THEN NULL ELSE type END
+            WHERE user_id = $1 AND route_id = $2
             """, async cmd =>
         {
             cmd.Parameters.AddWithValue(id);
             Add(cmd, NpgsqlDbType.Text, name);
             Add(cmd, NpgsqlDbType.Text, sport);
+            Add(cmd, NpgsqlDbType.Text, type);
             return await cmd.ExecuteNonQueryAsync(ct) > 0;
         }, ct);
 
@@ -114,8 +122,8 @@ public sealed class RouteStore(ShellSettings shellSettings) : IAsyncDisposable
     }
 
     private static StoredRoute Read(NpgsqlDataReader r) => new(
-        r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetDouble(3),
-        r.IsDBNull(4) ? null : r.GetDouble(4), r.IsDBNull(5) ? null : r.GetDouble(5), r.GetFieldValue<DateTimeOffset>(6));
+        r.GetInt64(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), r.GetDouble(4),
+        r.IsDBNull(5) ? null : r.GetDouble(5), r.IsDBNull(6) ? null : r.GetDouble(6), r.GetFieldValue<DateTimeOffset>(7));
 
     private static void Add(NpgsqlCommand cmd, NpgsqlDbType type, object? value) =>
         cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = type, Value = value ?? DBNull.Value });

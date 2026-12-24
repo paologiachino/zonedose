@@ -43,4 +43,14 @@ public sealed class RouteMigrations(ShellSettings shellSettings) : DataMigration
         await cmd.ExecuteNonQueryAsync();
         return 1;
     }
+
+    /// <summary>The type of a route within its sport; null where the person did not say it, as in every route there was.</summary>
+    public async Task<int> UpdateFrom1Async()
+    {
+        await using var conn = new NpgsqlConnection(shellSettings["ConnectionString"]);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand($"ALTER TABLE {RouteTable.Name(shellSettings)} ADD COLUMN type text;", conn);
+        await cmd.ExecuteNonQueryAsync();
+        return 2;
+    }
 }
