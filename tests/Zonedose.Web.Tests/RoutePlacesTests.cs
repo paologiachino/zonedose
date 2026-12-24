@@ -88,4 +88,27 @@ public sealed class RoutePlacesTests
         Assert.Equal(["start", "highest", "finish"], Roles(places));
         Assert.Equal([null, 2400, null], places.Select(p => p.ElevationMeters));
     }
+
+    /// <summary>Without it, the service would let any station speak for the place, also one far below.</summary>
+    [Theory]
+    [InlineData(null, 2400.0, 45.7, 600.0, "start+highest:2400|finish:600")]
+    [InlineData(null, 2400.0, 45.5, 600.0, "start+highest:2400|finish:600")]
+    [InlineData(600.0, 695.0, 45.5, 590.0, "start+highest+finish:695")]
+    public void A_shared_place_keeps_the_height_of_its_top(double? start, double? top, double finishLatitude, double? finish, string expected)
+    {
+        // The top is 55 m from the start
+        var places = Places((0, 45.5, start), (55, 45.5005, top), (40_000, finishLatitude, finish));
+
+        Assert.Equal(expected, string.Join('|', places.Select(p => FormattableString.Invariant($"{string.Join('+', p.Roles)}:{p.ElevationMeters}"))));
+        Assert.Equal((45.5, 0), (places[0].Latitude, places[0].FromStartMeters));
+    }
+
+    [Fact]
+    public void A_shared_place_takes_the_height_that_is_known()
+    {
+        var places = Places((0, 45.5, null), (20_000, 45.6, 2400), (40_000, 45.5, 600));
+
+        Assert.Equal(["start+finish", "highest"], Roles(places));
+        Assert.Equal(600, places[0].ElevationMeters);
+    }
 }

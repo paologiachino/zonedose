@@ -42,8 +42,9 @@ now: cold at the top, rain or snow in the last days. It is the step left open by
 - Two of them within 1 km in a straight line and 100 m of height become one
   place with both names: "Partenza e arrivo" on a loop, "Arrivo e punto più alto"
   on a climb (my call, starting values).
+- A shared place has the height of its top, or else the one that is known.
 - Without altitudes there is no highest point, and the station is chosen by
-  distance only: the page then does not give a height difference.
+  distance only: the page then gives the height of the station, not the difference.
 
 ## API
 
@@ -83,7 +84,7 @@ Condizioni misurate vicino al percorso
 Partenza · 580 m
   Stazione Aosta · a 2,1 km, 30 m più in alto
   4,2 °C · vento 6 km/h da NO · alle 15:00
-  Ultime 24 ore: da -1 a 6 °C · precipitazioni 3,4 mm
+  Ultime 24 ore: da -1,2 a 6,1 °C · precipitazioni 3,4 mm
   [Mostra di più]
 
 Punto più alto · km 38,2 · 2.469 m
@@ -102,10 +103,13 @@ Dati non validati: Regione Autonoma Valle d'Aosta, Centro Funzionale, CC BY 4.0
 - Values of the same station at different hours each say their hour. A day other
   than today is said: "ieri alle 23:00".
 - A period whose last hour is more than 3 hours old says so: "fino alle 3:00".
-- A total measured on part of the hours says so: "3,4 mm in 14 ore misurate".
+- A period with more than 2 hours missing says so: "(misurate 14 ore su 24)". The last
+  one or two can still be on their way from the stations.
 - No change in the snow is "neve invariata": "neve 0 cm" would read as no snow.
 - "Precipitazioni", not "pioggia": in winter the gauge melts snow (my call).
-- "Mostra di più" opens humidity and the last 72 hours.
+- "Mostra di più" opens humidity, one hour of precipitation and the last 72 hours.
+- On a page left open the weather is asked again: when the person comes back, or every
+  15 minutes. Old values never stay as if they were new.
 - Wind in km/h, with the direction it comes from. The service gives m/s.
 - `meteo-vda` does not say why a value is missing, so the page has one sentence
   for a place without any: "Nessun dato da stazioni vicine". It is what routes

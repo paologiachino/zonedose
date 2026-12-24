@@ -10,7 +10,7 @@ export interface StationReport {
   where: string;
   current: string[];
   day: string[];
-  /** Less asked for: humidity and the last three days. */
+  /** Less asked for: humidity, one hour of precipitation and the last three days. */
   more: string[];
 }
 
@@ -28,6 +28,9 @@ const HOUR_MS = 3_600_000;
 
 /** A period that ended before this is not about now any more: it says until when. */
 const STALE_MS = 3 * HOUR_MS;
+
+/** The last hours of a station that works can still be on their way: not worth a word. */
+const HOURS_ON_THEIR_WAY = 2;
 
 /** Under this, a station is as high as the place. */
 const SAME_HEIGHT_METERS = 10;
@@ -63,7 +66,7 @@ export function placeTitle(place: PlaceConditions): string {
   const name = names.length > 0 ? `${names.join(', ')} e ${last}` : last;
   const alone = !has('start') && !has('finish');
   return [
-    name.charAt(0).toUpperCase() + name.slice(1),
+    capital(name),
     alone && `km ${decimal(place.from_start_m / 1000, 1)}`,
     place.elevation_m !== null && `${decimal(place.elevation_m)} m`,
   ]
@@ -83,6 +86,7 @@ export function byStation(place: PlaceConditions, now: Date): StationReport[] {
     value && add(value, { part, before: '', text, after: ` · ${moment(value, now)}` });
 
   const { temperature, snow_depth, wind_speed, wind_direction, humidity } = place.current;
+  const rain = place.current.precipitation;
   addCurrent(temperature, temperature ? `${decimal(temperature.value, 1)} °C` : '');
   addCurrent(snow_depth, snow_depth ? `neve ${decimal(snow_depth.value)} cm` : '');
   const sameWind =
@@ -92,23 +96,30 @@ export function byStation(place: PlaceConditions, now: Date): StationReport[] {
   if (!sameWind || !wind_speed) {
     addCurrent(wind_direction, wind_direction ? `vento da ${compass(wind_direction.value)}` : '');
   }
-  addCurrent(humidity, humidity ? `Umidità ${decimal(humidity.value)}%` : '', 'more');
+  addCurrent(humidity, humidity ? `umidità ${decimal(humidity.value)}%` : '', 'more');
+  addCurrent(rain, rain ? `precipitazioni ${decimal(rain.value, 1)} mm in un'ora` : '', 'more');
 
   const periods = [
     { hours: 24, part: 'day', values: place.last_24_hours },
     { hours: 72, part: 'more', values: place.last_72_hours },
   ] as const;
   for (const { hours, part, values } of periods) {
-    const addPeriod = (value: MeasuredPeriod, text: string) =>
-      add(value, { part, before: `Ultime ${hours} ore: `, text, after: until(value, now) });
+    const addPeriod = (value: MeasuredPeriod & { hours?: number }, text: string) => {
+      const measured = value.hours ?? hours;
+      const notes = [
+        hours - measured > HOURS_ON_THEIR_WAY && `misurate ${measured} ore su ${hours}`,
+        until(value, now),
+      ].filter((note) => note);
+      const after = notes.length > 0 ? ` (${notes.join(', ')})` : '';
+      add(value, { part, before: `Ultime ${hours} ore: `, text, after });
+    };
     const { temperature: range, precipitation, snow_depth_change: snow } = values;
     if (range) {
-      const [min, max] = [decimal(range.min), decimal(range.max)];
+      const [min, max] = [decimal(range.min, 1), decimal(range.max, 1)];
       addPeriod(range, min === max ? `${min} °C` : `da ${min} a ${max} °C`);
     }
     if (precipitation) {
-      const partial = precipitation.hours < hours ? ` in ${precipitation.hours} ore misurate` : '';
-      addPeriod(precipitation, `precipitazioni ${decimal(precipitation.total, 1)} mm${partial}`);
+      addPeriod(precipitation, `precipitazioni ${decimal(precipitation.total, 1)} mm`);
     }
     if (snow) {
       const change = decimal(snow.value);
@@ -137,9 +148,13 @@ function lines(entries: readonly Entry[], part: Part): string[] {
     line.texts.push(entry.text);
     texts.set(key, line);
   }
-  return [...texts.values()].map(
-    ({ entry, texts: all }) => `${entry.before}${all.join(' · ')}${entry.after}`,
+  return [...texts.values()].map(({ entry, texts: all }) =>
+    capital(`${entry.before}${all.join(' · ')}${entry.after}`),
   );
+}
+
+function capital(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function where(from: Measured): string {
@@ -148,7 +163,11 @@ function where(from: Measured): string {
   const distance =
     metres < 100 ? 'a meno di 100 m' : km < 1 ? `a ${metres} m` : `a ${decimal(km, 1)} km`;
   const height = from.elevation_difference_m;
-  if (height === null || Math.abs(height) < SAME_HEIGHT_METERS) {
+  if (height === null) {
+    const own = from.station.elevation_m;
+    return own === null ? distance : `${distance}, a quota ${decimal(own)} m`;
+  }
+  if (Math.abs(height) < SAME_HEIGHT_METERS) {
     return distance;
   }
   return `${distance}, ${decimal(Math.abs(height))} m più in ${height > 0 ? 'alto' : 'basso'}`;
@@ -179,27 +198,30 @@ function inItaly(date: Date) {
 }
 
 /** When it was, in Italy: `daysAgo` is 0 for today, `hour` is "alle 15:00". */
-function when(instant: string, now: Date): { daysAgo: number; date: string; hour: string } {
+function when(instant: string, now: Date) {
   const at = inItaly(new Date(instant));
   return {
     daysAgo: Math.round((inItaly(now).day - at.day) / (24 * HOUR_MS)),
     date: at.date,
+    // "l'8", "l'11": the days that start with a vowel
+    elided: /^(8|11)\//.test(at.date),
     hour: `${at.hour === 1 ? "all'" : 'alle '}${at.time}`,
   };
 }
 
 /** "alle 15:00", "ieri alle 23:00", "il 22/12 alle 23:00". */
 function moment(value: CurrentValue, now: Date): string {
-  const { daysAgo, date, hour } = when(value.measured_at, now);
-  return daysAgo === 0 ? hour : `${daysAgo === 1 ? 'ieri' : `il ${date}`} ${hour}`;
+  const { daysAgo, date, elided, hour } = when(value.measured_at, now);
+  const day = daysAgo === 1 ? 'ieri' : `${elided ? "l'" : 'il '}${date}`;
+  return daysAgo === 0 ? hour : `${day} ${hour}`;
 }
 
-/** " (fino alle 3:00)" for a period that stopped a while ago; nothing for the others. */
+/** "fino alle 3:00" for a period that stopped a while ago; nothing for the others. */
 function until(value: MeasuredPeriod, now: Date): string {
   if (now.getTime() - Date.parse(value.last_measured_at) <= STALE_MS) {
     return '';
   }
-  const { daysAgo, date, hour } = when(value.last_measured_at, now);
-  const day = daysAgo === 0 ? '' : daysAgo === 1 ? 'a ieri ' : `al ${date} `;
-  return ` (fino ${day}${hour})`;
+  const { daysAgo, date, elided, hour } = when(value.last_measured_at, now);
+  const day = daysAgo === 0 ? '' : daysAgo === 1 ? 'a ieri ' : `${elided ? "all'" : 'al '}${date} `;
+  return `fino ${day}${hour}`;
 }
