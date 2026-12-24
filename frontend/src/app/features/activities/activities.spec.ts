@@ -959,6 +959,7 @@ describe('activities pages', () => {
     expect(toggles.map((b) => b.textContent?.trim())).toEqual([
       'Cadenza e tecnica',
       'Percorso',
+      'Andamento',
       'Segmenti',
       'Tempo nelle zone',
       'Potenza',
