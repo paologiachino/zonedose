@@ -37,7 +37,8 @@ public sealed record GarminSyncResult(int Fetched, int Added, int Updated, int R
 /// deleted every activity.
 ///
 /// Then the daily health metrics (<see cref="GarminDailySync"/>), and last the
-/// GPS tracks: one download per activity (the original FIT file), so only a
+/// GPS tracks, or the measures of the activities without one: one download
+/// per activity (the original FIT file), so only a
 /// few per sync, newest first; the hourly sync catches up on the history.
 /// Garmin limits how many requests a user makes (it answered 429 after about
 /// a hundred in an hour), so the order matters: the metrics take a handful of
@@ -61,13 +62,13 @@ public sealed class GarminSync(
     /// <summary>At most 10,000 activities in one sync; the next one continues.</summary>
     public const int MaxPages = 100;
 
-    /// <summary>Tracks downloaded by a sync the user asked for, so it answers within seconds.</summary>
+    /// <summary>Files downloaded by a sync the user asked for, so it answers within seconds.</summary>
     public const int TracksPerManualSync = 10;
 
     /// <summary>
-    /// Tracks downloaded by the hourly sync, for each user: half of what Garmin
+    /// Files downloaded by the hourly sync, for each user: half of what Garmin
     /// seems to allow in an hour, so the activity list and the daily metrics
-    /// still get through, and a few hundred tracks to fetch again take a day.
+    /// still get through, and a few hundred files to fetch again take a day.
     /// </summary>
     public const int TracksPerScheduledSync = 50;
 
@@ -154,10 +155,10 @@ public sealed class GarminSync(
                 await tracks.MarkAsync(userId, activityId, GarminTrackStore.None, ct);
                 continue;
             }
-            IReadOnlyList<TrackPoint> points;
+            FitRecording recording;
             try
             {
-                points = FitDecoder.ReadZip(zip);
+                recording = FitDecoder.ReadZip(zip);
             }
             catch (FitFormatException exception)
             {
@@ -165,7 +166,7 @@ public sealed class GarminSync(
                 await tracks.MarkAsync(userId, activityId, GarminTrackStore.Unreadable, ct);
                 continue;
             }
-            if (await tracks.SaveAsync(userId, activityId, points, at, ct))
+            if (await tracks.SaveAsync(userId, activityId, recording, at, ct))
             {
                 stored++;
                 // A failure is logged and left to the hourly task, never stopping the sync

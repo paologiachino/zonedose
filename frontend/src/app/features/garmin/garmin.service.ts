@@ -75,6 +75,20 @@ export interface GarminTrack {
   cadence_rpm: (number | null)[];
 }
 
+/** What a watch measured over time: arrays aligned point by point. */
+export type MeasuresOverTime = Pick<
+  GarminTrack,
+  'seconds' | 'heart_rate' | 'distance_m' | 'speed_mps' | 'power_w' | 'cadence_rpm'
+>;
+
+/**
+ * GET /api/garmin/activities/{id}/measures, for an activity without a track:
+ * all empty when its file has none.
+ */
+export interface GarminMeasures extends MeasuresOverTime {
+  activity_id: number;
+}
+
 /** Zonedose's sport categories (GarminSports in the backend). */
 export type Sport =
   'running' | 'cycling' | 'swimming' | 'walking' | 'fitness' | 'water' | 'winter' | 'other';
@@ -334,11 +348,18 @@ export class GarminService {
   }
 
   /** The track, or null when the activity has none. */
-  async track(activityId: number): Promise<GarminTrack | null> {
+  track(activityId: number): Promise<GarminTrack | null> {
+    return this.orNull<GarminTrack>(`${BASE}/activities/${activityId}/track`);
+  }
+
+  /** The measures of an activity without a track, or null when its file is still to be read. */
+  measures(activityId: number): Promise<GarminMeasures | null> {
+    return this.orNull<GarminMeasures>(`${BASE}/activities/${activityId}/measures`);
+  }
+
+  private async orNull<T>(url: string): Promise<T | null> {
     try {
-      return await firstValueFrom(
-        this.http.get<GarminTrack>(`${BASE}/activities/${activityId}/track`),
-      );
+      return await firstValueFrom(this.http.get<T>(url));
     } catch (error) {
       if (error instanceof HttpErrorResponse && error.status === 404) {
         return null;

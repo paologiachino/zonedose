@@ -1,0 +1,32 @@
+info:
+  name: Get measures
+  type: http
+  seq: 27
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/garmin/activities/:activity_id/measures"
+  params:
+    - name: activity_id
+      value: "0"
+      type: path
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: neq
+      value: "500"
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  What the watch measured over time in an activity without a GPS track (indoor
+  cycling, padel): aligned arrays with `seconds` from the start, `heart_rate`,
+  `distance_m`, `speed_mps`, `power_w` and `cadence_rpm`, as in Get track. Null
+  where the watch had none; all empty when the activity's file has no measures,
+  cannot be read or does not exist.
+
+  `404` the activity has a track (its measures are there), its file has not been
+  downloaded yet, or it is not the user's; `401` not signed in, `403` the
+  account is not active.

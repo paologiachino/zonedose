@@ -11,6 +11,7 @@ import {
   describeGarminError,
   GarminActivityDetail,
   GarminService,
+  GarminMeasures,
   GarminTrack,
 } from '../garmin/garmin.service';
 import {
@@ -86,6 +87,12 @@ export class ActivityDetail {
   protected readonly track = signal<GarminTrack | null>(null);
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
+  /**
+   * What an activity without a track measured; undefined while it is not known,
+   * null when its file is still to be read.
+   */
+  protected readonly measures = signal<GarminMeasures | null | undefined>(undefined);
+  protected readonly measuresFailed = signal(false);
   /** The stretch selected on the elevation profile and the point under the pointer, for the map. */
   protected readonly selection = signal<TrackRange | null>(null);
   protected readonly hover = signal<number | null>(null);
@@ -268,15 +275,23 @@ export class ActivityDetail {
     () => this.track()?.altitude_m.some((a) => a !== null) ?? false,
   );
 
-  /** What the watch measured along the track; null where it measured nothing. */
+  /** What the watch measured, along the track or over time; null where it measured nothing. */
   protected readonly charts = computed(() => {
     const track = this.track();
-    if (!track) {
+    const measured = track ?? this.measures();
+    if (!measured) {
       return null;
     }
-    const charts = trackCharts(track, this.detail()?.activity.sport);
-    // The altitude has its own profile, with the stretch selection
-    const series = charts.series.filter((s) => s.key !== 'altitude');
+    const sport = this.detail()?.activity.sport;
+    // Without a track over time: a distance estimated indoors says little
+    const charts = track ? trackCharts(track, sport) : trackCharts(measured, sport, 'time');
+    const series = charts.series.filter((s) =>
+      track
+        ? // The altitude has its own profile, with the stretch selection
+          s.key !== 'altitude'
+        : // Standing at zero all the time is a sensor that was not there
+          s.values.some((v) => v !== null && v !== 0),
+    );
     if (series.length === 0) {
       return null;
     }
@@ -312,6 +327,8 @@ export class ActivityDetail {
     this.error.set(null);
     this.detail.set(null);
     this.track.set(null);
+    this.measures.set(undefined);
+    this.measuresFailed.set(false);
     this.selection.set(null);
     this.hoverMap(null);
     try {
@@ -319,11 +336,29 @@ export class ActivityDetail {
         const [detail, track] = await Promise.all([this.api.activity(id), this.api.track(id)]);
         this.detail.set(detail);
         this.track.set(track);
+        if (detail && !track) {
+          void this.loadMeasures(id);
+        }
       }
     } catch (error) {
       this.error.set(describeGarminError(error, 'load'));
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  /** On its own: the rest of the page does not wait for it, nor fall with it. */
+  private async loadMeasures(id: number): Promise<void> {
+    const current = () => Number(this.id()) === id;
+    try {
+      const measures = await this.api.measures(id);
+      if (current()) {
+        this.measures.set(measures);
+      }
+    } catch {
+      if (current()) {
+        this.measuresFailed.set(true);
+      }
     }
   }
 }

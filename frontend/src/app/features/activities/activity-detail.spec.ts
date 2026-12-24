@@ -8,7 +8,12 @@ import { settle } from '../../../testing/settle';
 import { syntheticTrack } from '../../../testing/track';
 import { ChartRenderer } from '../../shared/charts/chart-renderer';
 import { FakeChartRenderer } from '../../shared/charts/fake-chart-renderer';
-import type { GarminActivityDetail, GarminTrack, Sport } from '../garmin/garmin.service';
+import type {
+  GarminActivityDetail,
+  GarminMeasures,
+  GarminTrack,
+  Sport,
+} from '../garmin/garmin.service';
 import { ActivityDetail } from './activity-detail';
 import { TrackMapRenderer } from './track-map';
 
@@ -97,6 +102,7 @@ describe('ActivityDetail segments', () => {
     sport: Sport,
     type: string,
     track: GarminTrack | null = syntheticTrack(),
+    measures: GarminMeasures | 404 | 500 = 404,
   ): Promise<void> {
     fixture.componentRef.setInput('id', '5');
     await settle(fixture);
@@ -105,6 +111,15 @@ describe('ActivityDetail segments', () => {
       .expectOne('/api/garmin/activities/5/track')
       .flush(track, track ? undefined : { status: 404, statusText: 'Not Found' });
     await settle(fixture);
+    if (!track) {
+      const request = backend.expectOne('/api/garmin/activities/5/measures');
+      if (typeof measures === 'number') {
+        request.flush(null, { status: measures, statusText: 'Refused' });
+      } else {
+        request.flush(measures);
+      }
+      await settle(fixture);
+    }
     backend
       .expectOne('/api/garmin/sharing')
       .flush({ consented_at: null, default_visibility: 'public' });
@@ -177,5 +192,52 @@ describe('ActivityDetail segments', () => {
     });
     expect(el().querySelector('#track-content')).not.toBeNull();
     expect(el().querySelector('#measures-content')).toBeNull();
+  });
+
+  /** Ten minutes with a heart rate, a sensor stuck at zero and nothing else. */
+  function measured(over: Partial<GarminMeasures> = {}): GarminMeasures {
+    const seconds = Array.from({ length: 600 }, (_, i) => i);
+    const none = seconds.map(() => null);
+    return {
+      activity_id: 5,
+      seconds,
+      heart_rate: seconds.map((i) => 120 + (i % 30)),
+      distance_m: seconds,
+      speed_mps: seconds.map(() => 0),
+      power_w: none,
+      cadence_rpm: none,
+      ...over,
+    };
+  }
+
+  it('draws the measures of an activity without a track over time', async () => {
+    await open('other', 'padel', null, measured());
+    expect(el().querySelector('#track-content')).toBeNull();
+    const figures = [...el().querySelectorAll('#measures-content app-line-chart')];
+    // Neither the speed, always zero, nor what the watch did not have
+    expect(figures).toHaveLength(1);
+    expect(figures[0].textContent).toContain('Frequenza cardiaca');
+    // Minutes, although there is a distance
+    const { xAxis } = charts.options.at(-1) as unknown as { xAxis: { max: number } };
+    expect(xAxis.max).toBeCloseTo(599 / 60);
+  });
+
+  it('says when the file of an activity is still to be read', async () => {
+    await open('other', 'padel', null, 404);
+    expect(el().querySelector('#measures-content')).toBeNull();
+    expect(el().textContent).toContain('non è ancora stato scaricato da Garmin');
+  });
+
+  it('says when an activity has neither a route nor measures', async () => {
+    const empty = { seconds: [], heart_rate: [], distance_m: [], speed_mps: [] };
+    await open('other', 'padel', null, measured({ ...empty, power_w: [], cadence_rpm: [] }));
+    expect(el().querySelector('#measures-content')).toBeNull();
+    expect(el().textContent).toContain('né un percorso GPS né misure');
+  });
+
+  it('keeps the rest of the page when the measures cannot be read', async () => {
+    await open('other', 'padel', null, 500);
+    expect(el().querySelector('[role=alert]')?.textContent).toContain('i grafici');
+    expect(el().querySelector('h1')?.textContent).toContain('Synthetic outing');
   });
 });

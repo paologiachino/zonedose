@@ -15,6 +15,9 @@ public sealed class GarminTrackTests(OrchardFixture orchard)
     private sealed record TrackOut(long Activity_id, DateTimeOffset Started_at, double[][] Coordinates, double[] Seconds,
         double?[] Altitude_m, int?[] Heart_rate, double?[] Distance_m, double?[] Speed_mps, int?[] Power_w, double?[] Cadence_rpm);
 
+    private sealed record MeasuresOut(long Activity_id, double[] Seconds, int?[] Heart_rate, double?[] Distance_m,
+        double?[] Speed_mps, int?[] Power_w, double?[] Cadence_rpm);
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private static readonly DateTime Day = new(2026, 9, 1, 6, 0, 0, DateTimeKind.Utc);
@@ -102,11 +105,12 @@ public sealed class GarminTrackTests(OrchardFixture orchard)
         var second = await SyncAsync(user);
 
         Assert.Equal(0, first.Tracks_added);
-        Assert.DoesNotContain(indoor.Id, orchard.Garmin.Downloads);
-        // Each of the other three asked once, never again on the second sync
-        foreach (var a in new[] { missing, empty, corrupt })
+        // Each asked once, never again on the second sync
+        foreach (var a in new[] { indoor, missing, empty, corrupt })
         {
             Assert.Equal(1, orchard.Garmin.Downloads.Count(d => d == a.Id));
+            // Known to have nothing, unlike one still to be read
+            Assert.Empty((await MeasuresAsync(user, a.Id))!.Seconds);
         }
         Assert.Equal(0, second.Tracks_added);
         Assert.All((await user.GetFromJsonAsync<ActivityOut[]>("/api/garmin/activities", Token))!, a => Assert.False(a.Has_track));
@@ -184,5 +188,110 @@ public sealed class GarminTrackTests(OrchardFixture orchard)
         Assert.All(track.Power_w, Assert.Null);
         Assert.All(track.Distance_m, Assert.Null);
         Assert.Equal(140, track.Heart_rate[0]);
+    }
+
+    private static async Task<MeasuresOut?> MeasuresAsync(HttpClient client, long id)
+    {
+        var response = await client.GetAsync($"/api/garmin/activities/{id}/measures", Token);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadFromJsonAsync<MeasuresOut>(Token);
+    }
+
+    [Fact]
+    public async Task An_indoor_activity_has_its_measures_and_no_track()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (user, _, key) = await ConnectedUserAsync();
+        var padel = (FakeActivity.New(Day) with { Type = "padel", Power = false }).WithMeasures(20);
+        orchard.Garmin.AddActivities(key, padel);
+
+        Assert.Equal(0, (await SyncAsync(user)).Tracks_added);
+
+        Assert.False(Assert.Single((await user.GetFromJsonAsync<ActivityOut[]>("/api/garmin/activities", Token))!).Has_track);
+        Assert.Equal(HttpStatusCode.NotFound, (await user.GetAsync($"/api/garmin/activities/{padel.Id}/track", Token)).StatusCode);
+        var measures = (await MeasuresAsync(user, padel.Id))!;
+        Assert.Equal(padel.Id, measures.Activity_id);
+        Assert.Equal(20, measures.Seconds.Length);
+        Assert.Equal([0.0, 5.0, 10.0], measures.Seconds.Take(3));
+        Assert.Equal([140, 141, 142], measures.Heart_rate.Take(3));
+        Assert.Equal(13.6, measures.Distance_m[1]!.Value, 2);
+        Assert.Equal(2.72, measures.Speed_mps[0]!.Value, 3);
+        Assert.Equal(85.5, measures.Cadence_rpm[0]);
+        Assert.Equal(20, measures.Power_w.Length);
+        Assert.All(measures.Power_w, Assert.Null);
+
+        // Not downloaded again
+        await SyncAsync(user);
+        Assert.Equal(1, orchard.Garmin.Downloads.Count(d => d == padel.Id));
+    }
+
+    [Fact]
+    public async Task Only_the_owner_sees_the_measures()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (alice, _, key) = await ConnectedUserAsync();
+        var (bob, _) = await orchard.ActiveUserAsync();
+        var padel = FakeActivity.New(Day).WithMeasures(5);
+        orchard.Garmin.AddActivities(key, padel);
+        await SyncAsync(alice);
+
+        Assert.NotNull(await MeasuresAsync(alice, padel.Id));
+        Assert.Null(await MeasuresAsync(bob, padel.Id));
+        var pending = await orchard.SignedInAsync(GoogleUser.New());
+        Assert.Equal(HttpStatusCode.Forbidden, (await pending.GetAsync($"/api/garmin/activities/{padel.Id}/measures", Token)).StatusCode);
+    }
+
+    [Fact]
+    public async Task There_are_no_measures_before_the_download_nor_beside_a_track()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (user, _, key) = await ConnectedUserAsync();
+        var padel = FakeActivity.New(Day).WithMeasures(5);
+        var run = FakeActivity.New(Day.AddDays(1)).WithTrack(5);
+        orchard.Garmin.AddActivities(key, padel, run);
+        orchard.Garmin.DownloadsDown = true;
+        try
+        {
+            await SyncAsync(user);
+        }
+        finally
+        {
+            orchard.Garmin.DownloadsDown = false;
+        }
+        Assert.Null(await MeasuresAsync(user, padel.Id));
+
+        await SyncAsync(user);
+        Assert.NotNull(await MeasuresAsync(user, padel.Id));
+        Assert.Null(await MeasuresAsync(user, run.Id));
+    }
+
+    [Theory]
+    [InlineData("fit", true)]
+    [InlineData("missing", false)]
+    public async Task Measures_go_when_the_edited_activity_has_a_track_or_no_file(string file, bool hasTrack)
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (user, _, key) = await ConnectedUserAsync();
+        var activity = FakeActivity.New(Day).WithMeasures(5);
+        orchard.Garmin.AddActivities(key, activity);
+        await SyncAsync(user);
+        Assert.Equal(5, (await MeasuresAsync(user, activity.Id))!.Seconds.Length);
+
+        orchard.Garmin.Replace(key, activity.WithTrack(6) with { Distance = 5_000, Indoor = false, File = file });
+        await SyncAsync(user);
+
+        var measures = await MeasuresAsync(user, activity.Id);
+        if (hasTrack)
+        {
+            Assert.Null(measures);
+        }
+        else
+        {
+            Assert.Empty(measures!.Seconds);
+        }
     }
 }

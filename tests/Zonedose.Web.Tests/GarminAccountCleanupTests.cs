@@ -106,7 +106,7 @@ public sealed class GarminAccountCleanupTests(OrchardFixture orchard) : IDisposa
                 () => s.GetRequiredService<GarminKeyStore>().SetAsync(id, "synthetic-key", Token),
                 () => s.GetRequiredService<GarminSharingStore>().SetAsync(id, true, GarminVisibility.Public, now, Token),
                 () => s.GetRequiredService<GarminActivityStore>().UpsertAsync(id, [activity], now, Token),
-                () => s.GetRequiredService<GarminTrackStore>().SaveAsync(id, 1, [], now, Token),
+                () => s.GetRequiredService<GarminTrackStore>().SaveAsync(id, 1, new FitRecording([], []), now, Token),
                 () => s.GetRequiredService<GarminDailyStore>().UpsertAsync(id, "summary", [(new DateOnly(2026, 10, 5), json.RootElement)], now, Token),
                 () => s.GetRequiredService<GarminDailyStore>().MarkSyncedAsync(id, "summary", new DateOnly(2026, 10, 5), Token),
                 () => s.GetRequiredService<GarminSegmentStore>().AddAsync(id,
@@ -247,7 +247,7 @@ public sealed class GarminAccountCleanupTests(OrchardFixture orchard) : IDisposa
     {
         var (client, id) = await orchard.ActiveUserAsync();
         var ride = Ride();
-        await ConnectAsync(client, ride);
+        await ConnectAsync(client, ride, FakeActivity.New(Day.AddDays(1)).WithMeasures(5));
         Assert.Equal(HttpStatusCode.OK,
             (await client.SendApiAsync(HttpMethod.Put, "/api/garmin/sharing", new { consent = true, default_visibility = "public" })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/api/garmin/sync")).StatusCode);
