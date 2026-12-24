@@ -2,7 +2,7 @@
 
 import type { ChartOption } from '../../shared/charts/chart-renderer';
 import { MUTED, NAVY } from '../../shared/charts/palette';
-import type { GarminTrack, Sport } from '../garmin/garmin.service';
+import type { GarminTrack, MeasuresOverTime, Sport } from '../garmin/garmin.service';
 
 /** 10512 m -> "10,51 km"; short distances in metres. */
 export function formatDistance(meters: number | null): string {
@@ -335,7 +335,7 @@ export interface Axis {
 }
 
 /** Whether the watch measured the distance at every point, so charts can follow it. */
-export function hasDistance(track: GarminTrack): boolean {
+export function hasDistance(track: MeasuresOverTime): boolean {
   const distances = track.distance_m ?? [];
   return distances.length > 0 && distances.every((d) => d !== null);
 }
@@ -358,7 +358,7 @@ export function sampleIndexes(length: number, max = MAX_CHART_POINTS): number[] 
  * pace slower than 20 min/km (standing still) is left out.
  */
 export function trackCharts(
-  track: GarminTrack,
+  track: MeasuresOverTime & Partial<Pick<GarminTrack, 'altitude_m'>>,
   sport: Sport | undefined,
   by?: 'distance' | 'time',
 ): { axis: Axis; series: Series[]; indexes: number[] } {
@@ -419,7 +419,7 @@ export function trackCharts(
     {
       key: 'altitude',
       label: 'Quota',
-      values: pick(track.altitude_m),
+      values: pick(track.altitude_m ?? []),
       format: (v) => `${Math.round(v)} m`,
       inverted: false,
     },

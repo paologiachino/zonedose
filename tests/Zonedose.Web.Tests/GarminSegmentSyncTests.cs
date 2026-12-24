@@ -152,7 +152,7 @@ public sealed class GarminSegmentSyncTests(OrchardFixture orchard)
         var segment = await CreateAsync(user, kept.Id);
         Assert.Equal(2, segment.Passes);
 
-        orchard.Garmin.Replace(key, edited with { Distance = 5_000, File = file, Indoor = indoor });
+        orchard.Garmin.Replace(key, (indoor ? edited.WithMeasures() : edited) with { Distance = 5_000, File = file });
         await SyncAsync(user);
 
         Assert.Equal(kept.Id, Assert.Single((await ReadAsync(user, segment.Id)).Ranking).Activity_id);

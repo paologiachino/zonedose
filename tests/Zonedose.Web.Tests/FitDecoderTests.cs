@@ -15,7 +15,7 @@ public sealed class FitDecoderTests
             .Record(1, Start.AddSeconds(5), 45.0710, 7.6875, null, null)
             .Build();
 
-        var points = FitDecoder.Read(file);
+        var points = FitDecoder.Read(file).Points;
 
         Assert.Equal(2, points.Count);
         Assert.Equal(Start, points[0].Time);
@@ -36,7 +36,7 @@ public sealed class FitDecoderTests
             .Point(1, new FakePoint(Start.AddSeconds(2), 45.07, 7.68))
             .Build();
 
-        var points = FitDecoder.Read(file);
+        var points = FitDecoder.Read(file).Points;
 
         Assert.Equal(1234.56, points[0].DistanceMeters!.Value, 2);
         Assert.Equal(3.456, points[0].SpeedMetersPerSecond!.Value, 3);
@@ -62,7 +62,11 @@ public sealed class FitDecoderTests
             .Record(0, Start.AddSeconds(1), 45.07, 7.68)
             .Build();
 
-        Assert.Single(FitDecoder.Read(file));
+        var recording = FitDecoder.Read(file);
+        Assert.Single(recording.Points);
+        // Their measures count all the same
+        Assert.Equal([90, null], recording.Measures.Select(m => m.HeartRate));
+        Assert.Equal([true, false], recording.Measures.Select(m => m.HasValues));
     }
 
     [Fact]
@@ -73,7 +77,7 @@ public sealed class FitDecoderTests
             .Record(2, Start, -33.8688, 151.2093, 58, 120)
             .Build();
 
-        var point = Assert.Single(FitDecoder.Read(file));
+        var point = Assert.Single(FitDecoder.Read(file).Points);
         Assert.Equal(-33.8688, point.Latitude, 6);
         Assert.Equal(151.2093, point.Longitude, 6);
         Assert.Equal(120, point.HeartRate);
@@ -90,7 +94,7 @@ public sealed class FitDecoderTests
             .CompressedRecord(1, 0x02, 45.2, 7.2)
             .Build();
 
-        var points = FitDecoder.Read(file);
+        var points = FitDecoder.Read(file).Points;
 
         Assert.Equal([start, start.AddSeconds(1), start.AddSeconds(4)], points.Select(p => p.Time));
     }
@@ -100,7 +104,7 @@ public sealed class FitDecoderTests
     {
         var zip = FitWriter.Zip(FitWriter.Activity([new FakePoint(Start, 45, 7), new FakePoint(Start.AddSeconds(3), 45.001, 7.001)]));
 
-        Assert.Equal(2, FitDecoder.ReadZip(zip).Count);
+        Assert.Equal(2, FitDecoder.ReadZip(zip).Points.Count);
     }
 
     [Fact]

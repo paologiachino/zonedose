@@ -237,4 +237,43 @@ public sealed class GarminActivityMigrations(ShellSettings shellSettings) : Data
         await cmd.ExecuteNonQueryAsync();
         return 6;
     }
+
+    /// <summary>
+    /// What the activities without a track measured over time, for their charts:
+    /// a table of its own, since everything that reads a track relies on its line.
+    /// Same RLS as the tracks, and like them deleted with the activity.
+    ///
+    /// The files read before were found without a position and their measures
+    /// dropped: they are marked to be fetched again. Those of indoor activities
+    /// were never fetched.
+    /// </summary>
+    public async Task<int> UpdateFrom6Async()
+    {
+        var table = GarminTrackTable.Measures(shellSettings);
+        var activities = GarminActivityTable.Name(shellSettings);
+        await using var conn = new NpgsqlConnection(shellSettings["ConnectionString"]);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand($"""
+            CREATE TABLE {table} (
+                user_id      text NOT NULL,
+                activity_id  bigint NOT NULL,
+                seconds      double precision[] NOT NULL,
+                heart_rates  integer[] NOT NULL,
+                distances_m  double precision[] NOT NULL,
+                speeds_mps   double precision[] NOT NULL,
+                powers_w     integer[] NOT NULL,
+                cadences_rpm double precision[] NOT NULL,
+                created_at   timestamptz NOT NULL,
+                PRIMARY KEY (user_id, activity_id),
+                FOREIGN KEY (user_id, activity_id) REFERENCES {activities} (user_id, activity_id) ON DELETE CASCADE
+            );
+            ALTER TABLE {table} ENABLE ROW LEVEL SECURITY;
+            CREATE POLICY garmin_measures_owner ON {table}
+                USING (user_id = current_setting('zonedose.user_id', true))
+                WITH CHECK (user_id = current_setting('zonedose.user_id', true));
+            UPDATE {activities} SET track_status = NULL WHERE track_status = 'none';
+            """, conn);
+        await cmd.ExecuteNonQueryAsync();
+        return 7;
+    }
 }

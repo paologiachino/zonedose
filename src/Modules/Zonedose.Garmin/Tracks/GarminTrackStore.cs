@@ -26,7 +26,20 @@ public sealed record StoredTrack(
 }
 
 /// <summary>
-/// Each user's GPS tracks. Every query runs in a transaction that sets
+/// What an activity without a track measured over time (the arrays are aligned).
+/// All empty when its file was read and had nothing, or there is no file.
+/// </summary>
+public sealed record StoredMeasures(
+    long ActivityId,
+    double[] Seconds,
+    int?[] HeartRates,
+    double?[] DistancesMeters,
+    double?[] SpeedsMetersPerSecond,
+    int?[] PowersWatts,
+    double?[] CadencesRpm);
+
+/// <summary>
+/// Each user's GPS tracks, and the measures of the activities without one. Every query runs in a transaction that sets
 /// zonedose.user_id first, so the RLS policies show only that user's rows.
 /// </summary>
 public sealed class GarminTrackStore : IAsyncDisposable
@@ -38,6 +51,7 @@ public sealed class GarminTrackStore : IAsyncDisposable
     private readonly NpgsqlDataSource _dataSource;
     private readonly AccountLock _account;
     private readonly string _table;
+    private readonly string _measures;
     private readonly string _activities;
 
     public GarminTrackStore(ShellSettings shellSettings)
@@ -45,12 +59,13 @@ public sealed class GarminTrackStore : IAsyncDisposable
         _dataSource = NpgsqlDataSource.Create(shellSettings["ConnectionString"]!);
         _account = new AccountLock(shellSettings);
         _table = GarminTrackTable.Name(shellSettings);
+        _measures = GarminTrackTable.Measures(shellSettings);
         _activities = GarminActivityTable.Name(shellSettings);
     }
 
     /// <summary>
-    /// Activities whose track has not been fetched yet, newest first. Only those
-    /// with a start position: indoor activities have no track to fetch.
+    /// Activities whose file has not been fetched yet, newest first. Indoor ones
+    /// too: they have no track, but the file has their heart rate and the rest.
     /// </summary>
     public async Task<IReadOnlyList<long>> PendingAsync(string userId, int max, CancellationToken ct)
     {
@@ -59,7 +74,7 @@ public sealed class GarminTrackStore : IAsyncDisposable
         await RowSecurity.SetUserAsync(conn, userId, ct);
         await using var cmd = new NpgsqlCommand($"""
             SELECT activity_id FROM {_activities}
-            WHERE user_id = $1 AND track_status IS NULL AND start_lat IS NOT NULL
+            WHERE user_id = $1 AND track_status IS NULL
             ORDER BY start_time DESC LIMIT $2
             """, conn, tx);
         cmd.Parameters.AddWithValue(userId);
@@ -76,13 +91,19 @@ public sealed class GarminTrackStore : IAsyncDisposable
         return ids;
     }
 
-    /// <summary>Stores the track (needs two points to be a line); true if stored, false if marked as having none.</summary>
-    public async Task<bool> SaveAsync(string userId, long activityId, IReadOnlyList<TrackPoint> points, DateTimeOffset now, CancellationToken ct)
+    /// <summary>
+    /// Stores the track (needs two points to be a line) or, without one, what the
+    /// watch measured. True if a track was stored, false if marked as having none.
+    /// </summary>
+    public async Task<bool> SaveAsync(string userId, long activityId, FitRecording recording, DateTimeOffset now, CancellationToken ct)
     {
         await using var conn = await _dataSource.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         await RowSecurity.SetUserAsync(conn, userId, ct);
         await _account.HoldAsync(conn, userId, ct);
+        // What an earlier version of the file had
+        await DeleteMeasuresAsync(conn, tx, userId, activityId, ct);
+        var points = recording.Points;
         var stored = points.Count >= 2;
         if (stored)
         {
@@ -109,6 +130,10 @@ public sealed class GarminTrackStore : IAsyncDisposable
             insert.Parameters.AddWithValue(now);
             await insert.ExecuteNonQueryAsync(ct);
         }
+        else if (recording.Measures.Any(m => m.HasValues))
+        {
+            await InsertMeasuresAsync(conn, tx, userId, activityId, recording.Measures, now, ct);
+        }
         await SetStatusAsync(conn, tx, userId, activityId, stored ? Stored : None, ct);
         await tx.CommitAsync(ct);
         return stored;
@@ -120,6 +145,7 @@ public sealed class GarminTrackStore : IAsyncDisposable
         await using var conn = await _dataSource.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
         await RowSecurity.SetUserAsync(conn, userId, ct);
+        await DeleteMeasuresAsync(conn, tx, userId, activityId, ct);
         await SetStatusAsync(conn, tx, userId, activityId, status, ct);
         await tx.CommitAsync(ct);
     }
@@ -158,6 +184,38 @@ public sealed class GarminTrackStore : IAsyncDisposable
         return track;
     }
 
+    /// <summary>
+    /// The measures of an activity without a track; null if it has a track, if its
+    /// file has not been fetched yet, or if there is no such activity.
+    /// </summary>
+    public async Task<StoredMeasures?> MeasuresAsync(string userId, long activityId, CancellationToken ct)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await RowSecurity.SetUserAsync(conn, userId, ct);
+        await using var cmd = new NpgsqlCommand($"""
+            SELECT m.seconds, m.heart_rates, m.distances_m, m.speeds_mps, m.powers_w, m.cadences_rpm
+            FROM {_activities} a LEFT JOIN {_measures} m ON m.user_id = a.user_id AND m.activity_id = a.activity_id
+            WHERE a.user_id = $1 AND a.activity_id = $2
+              AND (m.activity_id IS NOT NULL OR a.track_status IN ('{None}', '{Unreadable}'))
+            """, conn, tx);
+        cmd.Parameters.AddWithValue(userId);
+        cmd.Parameters.AddWithValue(activityId);
+        StoredMeasures? measures = null;
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        {
+            if (await r.ReadAsync(ct))
+            {
+                measures = r.IsDBNull(0)
+                    ? new StoredMeasures(activityId, [], [], [], [], [], [])
+                    : new StoredMeasures(activityId, r.GetFieldValue<double[]>(0), r.GetFieldValue<int?[]>(1), r.GetFieldValue<double?[]>(2),
+                        r.GetFieldValue<double?[]>(3), r.GetFieldValue<int?[]>(4), r.GetFieldValue<double?[]>(5));
+            }
+        }
+        await tx.CommitAsync(ct);
+        return measures;
+    }
+
     /// <summary>When the activity's track was stored, without reading it; null if there is none.</summary>
     public async Task<DateTimeOffset?> StoredAtAsync(string userId, long activityId, CancellationToken ct)
     {
@@ -174,6 +232,34 @@ public sealed class GarminTrackStore : IAsyncDisposable
 
     /// <summary>A per-point array, or all nulls for a track stored before the column existed.</summary>
     private static T[] Aligned<T>(NpgsqlDataReader r, int i, int count) => r.IsDBNull(i) ? new T[count] : r.GetFieldValue<T[]>(i);
+
+    private async Task InsertMeasuresAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string userId, long activityId,
+        IReadOnlyList<MeasurePoint> points, DateTimeOffset now, CancellationToken ct)
+    {
+        var start = points[0].Time;
+        await using var insert = new NpgsqlCommand($"""
+            INSERT INTO {_measures} (user_id, activity_id, seconds, heart_rates, distances_m, speeds_mps, powers_w, cadences_rpm, created_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            """, conn, tx);
+        insert.Parameters.AddWithValue(userId);
+        insert.Parameters.AddWithValue(activityId);
+        insert.Parameters.AddWithValue(points.Select(p => (p.Time - start).TotalSeconds).ToArray());
+        insert.Parameters.AddWithValue(points.Select(p => p.HeartRate).ToArray());
+        insert.Parameters.AddWithValue(points.Select(p => p.DistanceMeters).ToArray());
+        insert.Parameters.AddWithValue(points.Select(p => p.SpeedMetersPerSecond).ToArray());
+        insert.Parameters.AddWithValue(points.Select(p => p.PowerWatts).ToArray());
+        insert.Parameters.AddWithValue(points.Select(p => p.CadenceRpm).ToArray());
+        insert.Parameters.AddWithValue(now);
+        await insert.ExecuteNonQueryAsync(ct);
+    }
+
+    private async Task DeleteMeasuresAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string userId, long activityId, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand($"DELETE FROM {_measures} WHERE user_id = $1 AND activity_id = $2", conn, tx);
+        cmd.Parameters.AddWithValue(userId);
+        cmd.Parameters.AddWithValue(activityId);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
 
     private async Task SetStatusAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string userId, long activityId, string status, CancellationToken ct)
     {

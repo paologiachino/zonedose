@@ -95,6 +95,14 @@ describe('GarminService', () => {
     expect(await page).toEqual([]);
   });
 
+  it('answers null for an activity whose measures are still to be read', async () => {
+    const measures = api.measures(42);
+    backend
+      .expectOne('/api/garmin/activities/42/measures')
+      .flush({ detail: 'No measures' }, { status: 404, statusText: 'Not Found' });
+    expect(await measures).toBeNull();
+  });
+
   it('answers null for an activity without a track', async () => {
     const track = api.track(42);
     backend

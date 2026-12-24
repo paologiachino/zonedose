@@ -714,6 +714,11 @@ describe('activities pages', () => {
       t.flush({ detail: 'No track' }, notFound);
     }
     await settle(harness);
+    if (found && !track) {
+      backend
+        .expectOne(`/api/garmin/activities/${id}/measures`)
+        .flush({ detail: 'No measures' }, notFound);
+    }
     await settle(harness);
     return harness.routeNativeElement as HTMLElement;
   }
@@ -959,6 +964,7 @@ describe('activities pages', () => {
     expect(toggles.map((b) => b.textContent?.trim())).toEqual([
       'Cadenza e tecnica',
       'Percorso',
+      'Andamento',
       'Segmenti',
       'Tempo nelle zone',
       'Potenza',
@@ -1064,7 +1070,7 @@ describe('activities pages', () => {
 
   it('explains a missing track and an activity that is not there', async () => {
     let page = await openDetail(2, detail(2), null);
-    expect(page.textContent).toContain('Nessun percorso GPS');
+    expect(page.textContent).toContain('non è ancora stato scaricato da Garmin');
     expect(page.querySelector('figure')).toBeNull();
 
     page = await openDetail(3, null, null);

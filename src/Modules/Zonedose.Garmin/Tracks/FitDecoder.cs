@@ -21,12 +21,26 @@ public sealed record TrackPoint(DateTimeOffset Time, double Latitude, double Lon
     public double? CadenceRpm { get; init; }
 }
 
+/// <summary>What the watch measured at one moment, wherever it was.</summary>
+public sealed record MeasurePoint(DateTimeOffset Time, int? HeartRate, double? DistanceMeters, double? SpeedMetersPerSecond, int? PowerWatts, double? CadenceRpm)
+{
+    /// <summary>Whether a chart would have something to draw here (a distance alone is not a chart).</summary>
+    public bool HasValues => HeartRate is not null || SpeedMetersPerSecond is not null || PowerWatts is not null || CadenceRpm is not null;
+}
+
+/// <summary>
+/// What an activity file holds: the points with a position, which make the
+/// track, and the measures of every record, with a position or not. An indoor
+/// activity has only the second.
+/// </summary>
+public sealed record FitRecording(IReadOnlyList<TrackPoint> Points, IReadOnlyList<MeasurePoint> Measures);
+
 /// <summary>The file is not a FIT file Zonedose can read.</summary>
 public sealed class FitFormatException(string message) : Exception(message);
 
 /// <summary>
-/// A minimal reader of Garmin's FIT activity files: it keeps only the GPS
-/// points (the "record" messages) and steps over everything else.
+/// A minimal reader of Garmin's FIT activity files: it keeps only the "record"
+/// messages (position and measures) and steps over everything else.
 ///
 /// Written from the public description of the FIT protocol rather than with
 /// Garmin's FIT SDK, whose licence is not compatible with the AGPL. What it
@@ -42,7 +56,7 @@ public sealed class FitFormatException(string message) : Exception(message);
 /// power (7).</item>
 /// </list>
 /// The CRCs are not checked: a damaged file shows up as an unreadable
-/// structure or as no points. Only the first FIT file of a chained file is read.
+/// structure or as no records. Only the first FIT file of a chained file is read.
 /// </summary>
 public static class FitDecoder
 {
@@ -57,8 +71,8 @@ public static class FitDecoder
 
     private const double SemicirclesToDegrees = 180.0 / 2147483648.0;
 
-    /// <summary>The points of the FIT file inside Garmin's download (a zip with the original file).</summary>
-    public static IReadOnlyList<TrackPoint> ReadZip(byte[] zip)
+    /// <summary>The recording of the FIT file inside Garmin's download (a zip with the original file).</summary>
+    public static FitRecording ReadZip(byte[] zip)
     {
         ZipArchive archive;
         try
@@ -91,7 +105,7 @@ public static class FitDecoder
         }
     }
 
-    public static IReadOnlyList<TrackPoint> Read(ReadOnlySpan<byte> file)
+    public static FitRecording Read(ReadOnlySpan<byte> file)
     {
         if (file.Length < 12)
         {
@@ -111,6 +125,7 @@ public static class FitDecoder
 
         var definitions = new Definition?[16];
         var points = new List<TrackPoint>();
+        var measures = new List<MeasurePoint>();
         uint lastTimestamp = 0;
         var pos = 0;
         while (pos < data.Length)
@@ -127,7 +142,7 @@ public static class FitDecoder
                     timestamp += 0x20;
                 }
                 lastTimestamp = timestamp;
-                pos = ReadData(data, pos, definition, timestamp, points, ref lastTimestamp);
+                pos = ReadData(data, pos, definition, timestamp, points, measures, ref lastTimestamp);
             }
             else if ((header & 0x40) != 0)
             {
@@ -137,10 +152,10 @@ public static class FitDecoder
             else
             {
                 var definition = definitions[header & 0x0F] ?? throw new FitFormatException("Data before its definition");
-                pos = ReadData(data, pos, definition, null, points, ref lastTimestamp);
+                pos = ReadData(data, pos, definition, null, points, measures, ref lastTimestamp);
             }
         }
-        return points;
+        return new FitRecording(points, measures);
     }
 
     private sealed record Field(byte Number, byte Size);
@@ -178,7 +193,7 @@ public static class FitDecoder
     }
 
     private static int ReadData(ReadOnlySpan<byte> data, int pos, Definition definition, uint? headerTimestamp,
-        List<TrackPoint> points, ref uint lastTimestamp)
+        List<TrackPoint> points, List<MeasurePoint> measures, ref uint lastTimestamp)
     {
         uint? timestamp = headerTimestamp;
         int? lat = null, lon = null, heartRate = null, power = null, cadence = null;
@@ -235,16 +250,23 @@ public static class FitDecoder
         Need(data, pos, definition.DeveloperBytes);
         pos += definition.DeveloperBytes;
 
-        // A record without a position (indoor, or before the GPS fix) is not a track point
-        if (definition.Global == RecordMessage && timestamp is { } ts && lat is { } la && lon is { } lo)
+        if (definition.Global != RecordMessage || timestamp is not { } ts)
         {
-            points.Add(new TrackPoint(Epoch.AddSeconds(ts), la * SemicirclesToDegrees, lo * SemicirclesToDegrees,
+            return pos;
+        }
+        var time = Epoch.AddSeconds(ts);
+        var cadenceRpm = cadence + (fractionalCadence ?? 0);
+        measures.Add(new MeasurePoint(time, heartRate, distance, enhancedSpeed ?? speed, power, cadenceRpm));
+        // A record without a position (indoor, or before the GPS fix) is not a track point
+        if (lat is { } la && lon is { } lo)
+        {
+            points.Add(new TrackPoint(time, la * SemicirclesToDegrees, lo * SemicirclesToDegrees,
                 enhancedAltitude ?? altitude, heartRate)
             {
                 DistanceMeters = distance,
                 SpeedMetersPerSecond = enhancedSpeed ?? speed,
                 PowerWatts = power,
-                CadenceRpm = cadence + (fractionalCadence ?? 0),
+                CadenceRpm = cadenceRpm,
             });
         }
         return pos;

@@ -7,6 +7,9 @@ public static class GarminTrackTable
 {
     public static string Name(ShellSettings settings) => Quoted(settings, "zonedose_garmin_tracks");
 
+    /// <summary>The measures over time of the activities without a track.</summary>
+    public static string Measures(ShellSettings settings) => Quoted(settings, "zonedose_garmin_measures");
+
     /// <summary>Another name with the tenant's prefix (an index), quoted.</summary>
     public static string Quoted(ShellSettings settings, string name)
     {
