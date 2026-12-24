@@ -51,7 +51,14 @@ export interface PlannedRouteDetail extends PlannedRoute {
 /** Where a value was measured. */
 export interface Measured {
   unit: string;
-  station: { id: number; name: string; elevation_m: number | null };
+  station: {
+    id: number;
+    name: string;
+    elevation_m: number | null;
+    /** Null from an older weather service. */
+    latitude: number | null;
+    longitude: number | null;
+  };
   distance_km: number;
   /** The station's elevation less the place's; null when one is not known. */
   elevation_difference_m: number | null;

@@ -1,0 +1,49 @@
+import { Component, computed, inject, input } from '@angular/core';
+
+import { ConditionsStore } from './conditions.store';
+import { StationRefresh } from './station-refresh';
+
+/** What one station measured, for its popover on the map. */
+@Component({
+  selector: 'app-station-popover',
+  imports: [StationRefresh],
+  template: `
+    @if (report(); as s) {
+      <div class="flex flex-col gap-2">
+        <div>
+          <p id="popover-station" class="pr-8 text-base leading-tight font-bold wrap-break-word">
+            {{ s.name }}
+          </p>
+          @for (line of s.near; track line) {
+            <p class="text-xs text-muted">{{ line }}</p>
+          }
+          @if (s.measured) {
+            <p class="text-xs text-muted">Misurato {{ s.measured }}</p>
+          }
+        </div>
+        <dl class="divide-y divide-hairline border-y border-hairline">
+          @for (row of s.rows; track row.kind) {
+            <div class="flex items-baseline justify-between gap-3 py-1.5">
+              <dt class="text-muted">{{ row.label }}</dt>
+              <dd class="text-right font-bold tabular-nums">
+                <span class="whitespace-nowrap">{{ row.value }}</span>
+                @if (row.note) {
+                  <span class="block text-xs font-normal text-muted">{{ row.note }}</span>
+                }
+              </dd>
+            </div>
+          }
+        </dl>
+        <app-station-refresh [station]="s.id" [at]="'map-' + s.id" describedBy="popover-station" />
+      </div>
+    }
+  `,
+})
+export class StationPopover {
+  readonly station = input.required<number | null>();
+
+  private readonly store = inject(ConditionsStore);
+  protected readonly report = computed(() =>
+    this.store.stations().find((s) => s.id === this.station()),
+  );
+}

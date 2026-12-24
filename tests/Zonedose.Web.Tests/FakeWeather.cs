@@ -33,7 +33,7 @@ public sealed class FakeWeather : HttpMessageHandler
                     value = (double)i,
                     unit = "cm",
                     measured_at = "2026-12-24T14:00:00+00:00",
-                    station = new { id = 7, name = "Synthetic station", elevation_m = 620.0 },
+                    station = new { id = 7, name = "Synthetic station", elevation_m = 620.0, latitude = 45.61, longitude = 7.32 },
                     distance_km = 2.1,
                     elevation_difference_m = 20.0,
                 },

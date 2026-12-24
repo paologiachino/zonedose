@@ -4,14 +4,21 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 
-import { plannedRoute, plannedRouteDetail, routeSegment } from '../../../testing/routes';
+import {
+  measured,
+  placeConditions,
+  plannedRoute,
+  plannedRouteDetail,
+  routeConditions,
+  routeSegment,
+} from '../../../testing/routes';
 import { settle } from '../../../testing/settle';
 import { Confirm } from '../../core/confirm';
 import { ChartRenderer } from '../../shared/charts/chart-renderer';
 import { FakeChartRenderer } from '../../shared/charts/fake-chart-renderer';
 import { ElevationProfileView } from '../activities/elevation-profile';
 import type { TrackRange } from '../activities/elevation';
-import { TrackMapHandle, TrackMapRenderer } from '../activities/track-map';
+import { MapPlaces, TrackMapHandle, TrackMapRenderer } from '../activities/track-map';
 import { RouteDetailPage } from './route-detail';
 import { PlannedRouteDetail } from './routes.service';
 
@@ -36,6 +43,7 @@ describe('RouteDetailPage', () => {
   /** What the map was last asked to show. */
   let highlighted: TrackRange | null;
   let marked: number | null;
+  let stations: MapPlaces | null;
   let hoverMap: (index: number | null) => void;
 
   beforeEach(() => {
@@ -43,6 +51,7 @@ describe('RouteDetailPage', () => {
     maps = 0;
     highlighted = null;
     marked = null;
+    stations = null;
     const renderer: Pick<TrackMapRenderer, 'render'> = {
       render: async (_element, _coordinates, onHover): Promise<TrackMapHandle> => {
         maps++;
@@ -51,6 +60,7 @@ describe('RouteDetailPage', () => {
           highlight: (range) => (highlighted = range),
           position: (index) => (marked = index),
           setMode: () => undefined,
+          places: (shown) => (stations = shown),
           remove: () => undefined,
         };
       },
@@ -341,5 +351,72 @@ describe('RouteDetailPage', () => {
     old.flush(plannedRouteDetail());
     await settle(fixture);
     expect(text(el().querySelector('h1'))).toBe('The other');
+  });
+
+  describe('the weather stations on the map', () => {
+    const none = placeConditions();
+    const at = { ...measured(), value: 4, measured_at: new Date().toISOString() };
+    const start = { ...none, current: { ...none.current, temperature: at } };
+
+    async function openWith(points: (typeof none)[]): Promise<void> {
+      fixture.componentRef.setInput('id', '3');
+      await settle(fixture);
+      backend.expectOne('/api/routes/3').flush(plannedRouteDetail());
+      await settle(fixture);
+      backend.expectOne('/api/routes/3/conditions').flush(routeConditions(points, true));
+      await settle(fixture);
+    }
+
+    it('are drawn with the numbers of the section, and open with their values', async () => {
+      await openWith([start]);
+      expect(stations?.places).toEqual([
+        { id: 1, number: 1, label: 'Stazione meteo 1: Synthetic station', at: [7.27, 45.51] },
+      ]);
+      expect(stations?.open).toBeNull();
+
+      stations!.pick(1);
+      await settle(fixture);
+      expect(stations?.open).toBe(1);
+      const popover = text(stations!.content);
+      expect(popover).toContain('Synthetic station');
+      expect(popover).toContain('Partenza: a 2,1 km, 30 m più in alto');
+      expect(popover).toMatch(/Temperatura ?4 °C/);
+      expect(button('Aggiorna', stations!.content)).toBeDefined();
+
+      stations!.content.querySelector<HTMLButtonElement>('[aria-label="Chiudi"]')!.click();
+      await settle(fixture);
+      expect(stations?.open).toBeNull();
+    });
+
+    it('are read from the popover too', async () => {
+      const other = { ...at, station: { ...at.station, id: 2, name: 'Farther' } };
+      const finish = { ...none, current: { ...none.current, temperature: other } };
+      await openWith([start, finish]);
+      stations!.pick(1);
+      await settle(fixture);
+      button('Aggiorna', stations!.content).click();
+      await settle(fixture);
+      backend.expectOne('/api/routes/stations/1/read').flush({ read: true, read_at: '' });
+      await settle(fixture);
+      const colder = { ...start, current: { ...none.current, temperature: { ...at, value: -2 } } };
+      backend.expectOne('/api/routes/3/conditions').flush(routeConditions([colder, finish], true));
+      await settle(fixture);
+      expect(text(stations!.content)).toContain('-2 °C');
+      expect(text(stations!.content)).toContain('Aggiornata');
+
+      // It was said of that station only
+      stations!.pick(2);
+      await settle(fixture);
+      expect(text(stations!.content)).toContain('Farther');
+      expect(text(stations!.content)).not.toContain('Aggiornata');
+    });
+
+    it('are not there when the service does not say where they are', async () => {
+      const station = { ...at.station, latitude: null, longitude: null };
+      await openWith([{ ...none, current: { ...none.current, temperature: { ...at, station } } }]);
+      expect(stations).toBeNull();
+      expect(text()).toContain('4 °C');
+      expect(text()).not.toContain('I numeri sono');
+    });
   });
 });
