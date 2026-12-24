@@ -65,7 +65,11 @@ export class LineChart {
   /** The full-track index under the pointer, or null when it leaves; once per point. */
   readonly hover = output<number | null>();
 
-  protected readonly ariaLabel = computed(() => `${this.series().label} lungo l'attività`);
+  protected readonly ariaLabel = computed(() => {
+    const { label, average, format } = this.series();
+    const mean = average != null && !this.second() ? `, media ${format(average)}` : '';
+    return `${label} lungo l'attività${mean}`;
+  });
 
   /** The lowest and highest value, best last (the fastest pace is the lowest number). */
   protected readonly range = computed(() => {
@@ -180,6 +184,8 @@ export function lineOption(axis: Axis, series: Series, options: LineOptions): Ch
   const selection = options.selection ?? null;
   // Not in a comparison: one fill over the other would hide which is which
   const filled = series.key === 'heart_rate' && !second;
+  // Nor here: the comparison has the two averages among its figures
+  const average = second ? null : (series.average ?? null);
   return {
     animation: false,
     grid: { left: 56, right: 16, top: second ? 28 : 12, bottom: 28 },
@@ -235,6 +241,25 @@ export function lineOption(axis: Axis, series: Series, options: LineOptions): Ch
               silent: true,
               itemStyle: { color: SELECTION_FILL },
               data: [[{ xAxis: selection[0] }, { xAxis: selection[1] }]],
+            },
+          }
+        : {}),
+      ...(average !== null
+        ? {
+            markLine: {
+              silent: true,
+              symbol: 'none',
+              lineStyle: { color: NAVY, type: 'dashed', width: 1.5 },
+              label: {
+                formatter: `Media ${series.format(average)}`,
+                position: 'insideEndTop',
+                color: NAVY,
+                fontWeight: 'bold',
+                // The line often passes right behind it: an outline hides less of it than a box
+                textBorderColor: '#ffffff',
+                textBorderWidth: 3,
+              },
+              data: [{ yAxis: average }],
             },
           }
         : {}),
