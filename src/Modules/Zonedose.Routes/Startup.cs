@@ -1,12 +1,14 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using OrchardCore.Data.Migration;
+using OrchardCore.Environment.Shell.Configuration;
 using OrchardCore.Modules;
 using OrchardCore.Users.Handlers;
+using Zonedose.Routes.Weather;
 
 namespace Zonedose.Routes;
 
-public sealed class Startup : StartupBase
+public sealed class Startup(IShellConfiguration configuration) : StartupBase
 {
     public override void ConfigureServices(IServiceCollection services)
     {
@@ -17,5 +19,8 @@ public sealed class Startup : StartupBase
         services.AddSingleton<RouteStore>();
         services.AddSingleton<RouteSegments>();
         services.AddScoped<IUserEventHandler, RouteCleanup>();
+
+        services.Configure<WeatherOptions>(configuration.GetSection(WeatherOptions.Section));
+        services.AddSingleton<WeatherClient>();
     }
 }

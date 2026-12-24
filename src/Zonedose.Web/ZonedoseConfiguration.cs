@@ -24,6 +24,7 @@ public sealed record TenantLayout(string Name, string SiteHost, string AdminHost
 /// client of this environment (docs/google-oauth.md).</item>
 /// <item>ZONEDOSE_ADMIN_EMAIL: the account created with this verified email is an
 /// active administrator (only at creation).</item>
+/// <item>ZONEDOSE_WEATHER_URL: the weather service (meteo-vda); empty, no weather.</item>
 /// </list>
 ///
 /// Orchard never stores the connection string in App_Data when it comes from
@@ -79,8 +80,23 @@ public static class ZonedoseConfiguration
         values["OrchardCore:Zonedose:Accounts:GoogleClientId"] = configuration["ZONEDOSE_GOOGLE_CLIENT_ID"];
         values["OrchardCore:Zonedose:Accounts:GoogleClientSecret"] = configuration["ZONEDOSE_GOOGLE_CLIENT_SECRET"];
         values["OrchardCore:Zonedose:Accounts:AdminEmail"] = configuration["ZONEDOSE_ADMIN_EMAIL"];
+        // Section Zonedose:Routes:Weather
+        values["OrchardCore:Zonedose:Routes:Weather:Address"] = WeatherAddress(configuration["ZONEDOSE_WEATHER_URL"]);
 
         configuration.AddInMemoryCollection(values);
         return tenants;
+    }
+
+    /// <summary>With a slash at the end, so that a path in it is kept; null when not set.</summary>
+    private static string? WeatherAddress(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+        return Uri.TryCreate(value.Trim().TrimEnd('/') + "/", UriKind.Absolute, out var address)
+            && (address.Scheme == Uri.UriSchemeHttp || address.Scheme == Uri.UriSchemeHttps)
+            ? address.ToString()
+            : throw new InvalidOperationException("ZONEDOSE_WEATHER_URL must be an http or https address: see .env.example.");
     }
 }
