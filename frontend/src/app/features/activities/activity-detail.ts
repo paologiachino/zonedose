@@ -296,9 +296,11 @@ export class ActivityDetail {
       return null;
     }
     const xs = charts.axis.values;
+    // Garmin's average, the same figure as in the band
+    const average = this.detail()?.activity.average_hr;
     return {
       ...charts,
-      series,
+      series: series.map((s) => (s.key === 'heart_rate' ? { ...s, average } : s)),
       // The same x scale as the elevation profile, so the pointers line up
       xRange: { min: xs[0] ?? 0, max: xs.at(-1) ?? 0 },
     };

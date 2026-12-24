@@ -4,7 +4,7 @@ What Sportlab does, where Zonedose does it, and what is left to check before Spo
 
 Sportlab stopped at Google sign-in, sessions and user administration: it never had sports data, and nothing answers at `sportlab.lacrete.casa` or `sportlab-staging.lacrete.casa`. Everything about Garmin exists only in Zonedose and is not a matter of parity.
 
-How to use it: section 1 is covered by the automated tests, nothing to do. The owner ticks sections 2 and 3; when both are complete, section 5 can start.
+How to use it: section 1 is covered by the automated tests, nothing to do. The owner ticks section 2; section 3 is accepted. When both are complete, section 5 can start.
 
 ## 1. Covered by automated tests
 
@@ -48,21 +48,21 @@ Already checked from the LAN on 2026-12-24, signed out: the site and `/api/healt
 
 ## 3. Differences to accept
 
-Tick each one to accept it; an unticked line becomes an issue to fix before the cut-over.
+All accepted by the owner on 2026-12-24.
 
-- [ ] **Same email on two Google accounts.** Sportlab allowed it; Zonedose refuses the second account with the generic "failed" message, because Orchard wants unique emails. It can only happen when an address moves to another Google account, for example one deleted and created again. The way out is to delete the old account first. [Decision 0001](decisions/0001-auth-model.md) does not mention this difference.
-- [ ] **Disabled accounts cannot sign in.** Sportlab let them in to a "disabled" page; Zonedose stops them on the login page with a message (decision 0001). The `/disabled` page is still in the frontend, but nothing leads to it any more.
-- [ ] **Sessions instead of tokens.** No 15-minute access token and no refresh token rotation: the server checks the session on every request (decision 0001).
-- [ ] **One health check.** `/api/health` replaces `/api/health` and `/api/health/db`, and also reports pending migrations.
-- [ ] **No Swagger or ReDoc pages.** The Bruno collection documents the API.
-- [ ] **Other codes for malformed admin requests.** An unknown role answers 409 and a malformed user id 404, where Sportlab answered 422. The frontend never sends either.
-- [ ] **Three cases Sportlab tested and Zonedose does not**: Google unreachable during the sign-in, Google not configured, and a callback used twice. The first two are handled in the code (`unavailable`); the third relies on ASP.NET's Google handler.
+- [x] **Same email on two Google accounts.** Sportlab allowed it; Zonedose refuses the second account with the generic "failed" message, because Orchard wants unique emails. It can only happen when an address moves to another Google account, for example one deleted and created again. The way out is to delete the old account first. Now also in [decision 0001](decisions/0001-auth-model.md).
+- [x] **Disabled accounts cannot sign in.** Sportlab let them in to a "disabled" page; Zonedose stops them on the login page with a message (decision 0001). The `/disabled` page is still in the frontend, but nothing leads to it any more.
+- [x] **Sessions instead of tokens.** No 15-minute access token and no refresh token rotation: the server checks the session on every request (decision 0001).
+- [x] **One health check.** `/api/health` replaces `/api/health` and `/api/health/db`, and also reports pending migrations.
+- [x] **No Swagger or ReDoc pages.** The Bruno collection documents the API.
+- [x] **Other codes for malformed admin requests.** An unknown role answers 409 and a malformed user id 404, where Sportlab answered 422. The frontend never sends either.
+- [x] **Three cases Sportlab tested and Zonedose does not**: Google unreachable during the sign-in, Google not configured, and a callback used twice. The first two are handled in the code (`unavailable`); the third relies on ASP.NET's Google handler.
 
 ## 4. Planned in Sportlab, never built
 
 Archiving loses no working feature. These plans stay open in Zonedose:
 
-- **MCP server for Claude**, read-only. The Zonedose README lists it, but the principles and the planned tools are written only in Sportlab's `mcp/README.md`: one token per user with expiry and revocation, only its hash stored, nothing for pending accounts. Copy them here before archiving.
+- **MCP server for Claude**, read-only. Its principles and planned tools, written only in Sportlab's `mcp/README.md`, are now in [mcp-server.md](mcp-server.md).
 - **Personal goals and achievements**: the Zonedose README lists the goals.
 - **Contour lines on the maps**.
 
@@ -70,10 +70,10 @@ Archiving loses no working feature. These plans stay open in Zonedose:
 
 Archiving can be undone; deleting cannot. Each step is the owner's decision.
 
-- [ ] Copy the MCP principles (section 4) into this repository.
+- [x] Copy the MCP principles (section 4) into this repository: [mcp-server.md](mcp-server.md).
 - [ ] Close the 12 open pull requests of `sportlab`: 11 from Dependabot, and #43, the staging deploy plan that Zonedose's deploy replaced. The unmerged branch `feature/zonedose-backend` was the frontend change that phase 4 brought here.
 - [ ] Say in the README of `sportlab` and of `sportlab-infra` that Zonedose replaces them, with a link.
 - [ ] Archive `sportlab` and `sportlab-infra` on GitHub (`sportlab-infra` has no unmerged work).
-- [ ] On the homelab, look for the `sportlab-postgres` container and its `sportlab_pgdata` volume, which may never have been created. If they exist, check that the databases are empty before deleting them. The `homelab` repository does not mention Sportlab.
+- [ ] On the homelab, remove the `sportlab-postgres` container, its volume `sportlab-db_sportlab_pgdata` and `/opt/sportlab`. Checked on 2026-12-24: the container runs, and its databases (`sportlab_staging`, `sportlab_prod`, `postgres`) hold only PostGIS's own tables. Check again right before deleting.
 - [ ] In Google Cloud, keep the project and the **development client**: Zonedose uses it on `localhost` ([google-oauth.md](google-oauth.md)). Delete only Sportlab clients for staging or production, if any.
 - [ ] Update `CLAUDE.md`, the README and the [migration plan](orchard-migration-plan.md): cut-over done.
