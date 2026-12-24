@@ -25,7 +25,7 @@ public sealed class RouteSegments(GarminSegmentStore segments)
         {
             return [];
         }
-        var tolerance = SegmentSports.Rules(sport).ToleranceMeters;
+        var tolerance = SegmentSports.Rules(sport).PlannedToleranceMeters;
         return [.. (await segments.ShapesAsync(userId, sport, ct))
             .Where(shape => confirmed.ContainsKey(shape.Id))
             .SelectMany(shape => SegmentMatcher.Covered(line, shape.Line, tolerance, SegmentSports.PlannedLengthTolerance)

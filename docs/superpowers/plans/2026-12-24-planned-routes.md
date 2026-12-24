@@ -15,7 +15,7 @@
 ## Global Constraints
 
 - Only confirmed segments of the route's sport are compared; a segment covered in part is not listed.
-- Distance allowed from the line: that of `SegmentSports.Rules`. Length tolerance: 10% for planned routes, still 5% for activities. `RulesVersion` stays 2.
+- Distance allowed from the line: `PlannedToleranceMeters` of `SegmentSports.Rules` (at first `ToleranceMeters`, changed after the first real route). Length tolerance: 10% for planned routes, still 5% for activities. `RulesVersion` stays 2.
 - The segments covered are never stored.
 - GPX: at most 5 MB and 50,000 points, at least 2 distinct points; DTDs and external references refused. The file and its times are not kept.
 - Sports of a route: `cycling`, `cross_country_skiing`, `hiking`, `other`; `other` has no segments.

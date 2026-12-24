@@ -28,9 +28,9 @@ public sealed class SegmentSportsTests
         Assert.Equal(sport, SegmentSports.Of(typeKey));
 
     [Theory]
-    [InlineData("cycling", 25)]
-    [InlineData("cross_country_skiing", 25)]
-    [InlineData("hiking", 40)]
-    public void Each_sport_has_its_distance_from_the_line(string sport, double metres) =>
-        Assert.Equal(metres, SegmentSports.Rules(sport).ToleranceMeters);
+    [InlineData("cycling", 25, 35)]
+    [InlineData("cross_country_skiing", 25, 35)]
+    [InlineData("hiking", 40, 40)]
+    public void Each_sport_has_its_distances_from_the_line(string sport, double recorded, double planned) =>
+        Assert.Equal((recorded, planned), (SegmentSports.Rules(sport).ToleranceMeters, SegmentSports.Rules(sport).PlannedToleranceMeters));
 }
