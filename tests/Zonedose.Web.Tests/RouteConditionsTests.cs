@@ -58,6 +58,11 @@ public sealed class RouteConditionsTests(OrchardFixture orchard) : IDisposable
         Assert.Equal("Synthetic station", snow.GetProperty("station").GetProperty("name").GetString());
         Assert.Equal((2.1, 20), (snow.GetProperty("distance_km").GetDouble(), snow.GetProperty("elevation_difference_m").GetDouble()));
 
+        // Where the station is, for the map; a service that does not say it is fine too
+        Assert.Equal((45.61, 7.32), (snow.GetProperty("station").GetProperty("latitude").GetDouble(), snow.GetProperty("station").GetProperty("longitude").GetDouble()));
+        var older = points[0].GetProperty("last_24_hours").GetProperty("precipitation").GetProperty("station");
+        Assert.Equal(JsonValueKind.Null, older.GetProperty("latitude").ValueKind);
+
         // "No data" stays null, and 0 stays 0
         Assert.Equal(JsonValueKind.Null, points[0].GetProperty("current").GetProperty("temperature").ValueKind);
         var day = points[0].GetProperty("last_24_hours");

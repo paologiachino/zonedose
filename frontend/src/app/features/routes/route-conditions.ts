@@ -1,104 +1,115 @@
-import { HttpErrorResponse } from '@angular/common/http';
-import {
-  Component,
-  computed,
-  DestroyRef,
-  DOCUMENT,
-  effect,
-  inject,
-  input,
-  signal,
-} from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 
+import { ChipGroup, OptionValue } from '../../shared/ui/chip-group';
 import { button, LINK } from '../../shared/ui/ui-classes';
-import { byStation, placeTitle } from './conditions.format';
-import { RouteConditions, RoutesService } from './routes.service';
+import { KINDS, placeReport, PlaceReport } from './conditions.format';
+import { ConditionsStore } from './conditions.store';
+import { StationRefresh } from './station-refresh';
 
-/** The stations measure every hour: asking more often than this gives nothing new. */
-const FRESH_MS = 15 * 60_000;
-const CHECK_EVERY_MS = 60_000;
+type View = 'cards' | 'table';
+
+const VIEW_KEY = 'zonedose.route-conditions';
+
+/** In the places opened, the table: it opens as a whole. */
+const TABLE = -1;
 
 /**
- * The weather measured near a route, by place. It loads on its own, so the page never
- * waits for it, and draws nothing where there is no weather service. On a page left open it
- * asks again, so that yesterday's weather is never read as today's.
+ * The weather measured near a route, as a card for each place or as a table. It loads on its
+ * own, so the page never waits for it, and draws nothing where there is no weather service.
  */
 @Component({
   selector: 'app-route-conditions',
+  imports: [ChipGroup, NgTemplateOutlet, StationRefresh],
   host: { class: 'block empty:hidden' },
   templateUrl: './route-conditions.html',
 })
 export class RouteConditionsView {
-  private readonly api = inject(RoutesService);
-  private readonly document = inject(DOCUMENT);
+  protected readonly store = inject(ConditionsStore);
 
   readonly routeId = input.required<number>();
 
-  protected readonly state = signal<'loading' | 'failed' | 'none' | 'ready'>('loading');
-  private readonly answer = signal<RouteConditions | null>(null);
-  /** Moves on a page left open: "alle 22:00" becomes "ieri alle 22:00". */
-  private readonly now = signal(new Date());
-  private askedAt = 0;
-  /** The places opened, by position. */
+  protected readonly views = [
+    { value: 'cards', label: 'Schede' },
+    { value: 'table', label: 'Tabella' },
+  ] as const;
+  protected readonly view = signal<View>(readView());
+  /** What was opened: the places by position, or the table. */
   private readonly open = signal<ReadonlySet<number>>(new Set());
 
-  /** Where the station being read was asked for, and what came of the last one. */
-  protected readonly reading = signal<string | null>(null);
-  protected readonly outcome = signal<{ at: string; text: string } | null>(null);
+  /** Everything measured, also what is not shown until asked for. */
+  private readonly reports = computed(() => this.report(() => true));
 
-  protected readonly canRead = computed(() => this.answer()?.can_read_stations ?? false);
-  protected readonly source = computed(() => this.answer()?.source);
-  protected readonly places = computed(() => {
-    const now = this.now();
-    return (this.answer()?.points ?? []).map((place, index) => {
-      const stations = byStation(place, now);
-      const open = this.open().has(index);
+  protected readonly cards = computed(() => {
+    const open = (index: number) => this.open().has(index);
+    return this.report(open).map((place, index) => {
+      const all = this.reports()[index].rows;
       return {
-        title: placeTitle(place),
-        open,
-        hasMore: stations.some((s) => s.more.length > 0),
-        noData: stations.length === 0,
-        // Closed, a station with only the rest to say is not named
-        stations: stations.filter((s) => open || s.current.length > 0 || s.day.length > 0),
+        ...place,
+        open: open(index),
+        /** What one looks for first. */
+        temperature: place.rows.find((row) => row.kind === 'temperature'),
+        rows: place.rows.filter((row) => row.kind !== 'temperature'),
+        hasMore: all.some((row) => row.more),
+        noData: all.length === 0,
       };
     });
   });
 
-  protected readonly ui = { link: LINK, secondary: button('secondary') };
+  protected readonly table = computed(() => {
+    const open = this.open().has(TABLE);
+    const places = this.report(() => open);
+    const all = this.reports().flatMap((place) => place.rows);
+    return {
+      places,
+      open,
+      hasMore: all.some((row) => row.more),
+      noData: all.length === 0,
+      rows: KINDS.map((kind) => {
+        const cells = places.map((place) => place.rows.find((row) => row.kind === kind) ?? null);
+        return { kind, label: cells.find((cell) => cell !== null)?.label, cells };
+      }).filter((row) => row.label !== undefined),
+      stations: this.store
+        .stations()
+        .filter(({ id }) => places.some((place) => place.stations.some((s) => s.id === id))),
+    };
+  });
 
-  /** Answers to an older request are dropped, and so are those for a route left behind. */
-  private request = 0;
-  private readingFor = 0;
+  private readonly numbers = computed(
+    () => new Map(this.store.stations().map(({ id, number }) => [id, number])),
+  );
+
+  protected readonly source = computed(() => this.store.answer()?.source);
+  protected readonly tableIndex = TABLE;
+  protected readonly ui = {
+    link: LINK,
+    secondary: button('secondary'),
+    number:
+      'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-navy text-[11px] font-bold text-white',
+  };
 
   constructor() {
     effect(() => {
       const id = this.routeId();
-      this.state.set('loading');
-      this.answer.set(null);
-      this.open.set(new Set());
-      this.readingFor = id;
-      this.reading.set(null);
-      this.outcome.set(null);
-      void this.load(id);
-    });
-    const refresh = () => this.refresh();
-    const timer = setInterval(refresh, CHECK_EVERY_MS);
-    // At once when the person comes back: the timers of a hidden page are slow
-    this.document.addEventListener('visibilitychange', refresh);
-    inject(DestroyRef).onDestroy(() => {
-      clearInterval(timer);
-      this.document.removeEventListener('visibilitychange', refresh);
+      untracked(() => {
+        this.open.set(new Set());
+        this.store.show(id);
+      });
     });
   }
 
-  private refresh(): void {
-    if (this.document.hidden || this.state() === 'none') {
-      return;
-    }
-    this.now.set(new Date());
-    if (Date.now() - this.askedAt >= FRESH_MS) {
-      void this.load(this.routeId());
-    }
+  private report(open: (index: number) => boolean): PlaceReport[] {
+    const points = this.store.answer()?.points ?? [];
+    return points.map((place, index) => placeReport(place, this.store.now(), open(index)));
+  }
+
+  protected numberOf(station: number): number | undefined {
+    return this.numbers().get(station);
+  }
+
+  protected choose(view: OptionValue): void {
+    this.view.set(view === 'table' ? 'table' : 'cards');
+    writeView(this.view());
   }
 
   protected toggle(index: number): void {
@@ -110,49 +121,22 @@ export class RouteConditionsView {
       return next;
     });
   }
+}
 
-  /** Has a station read now, then shows what it measured. One at a time, as the service does. */
-  protected async read(at: string, station: number): Promise<void> {
-    if (this.reading() !== null) {
-      return;
-    }
-    const route = this.routeId();
-    this.reading.set(at);
-    this.outcome.set(null);
-    let text: string;
-    try {
-      text = (await this.api.readStation(station)).read ? 'Aggiornata' : 'Già aggiornata';
-      if (route === this.readingFor) {
-        // Also when it was not read now: that can have been after this page was opened
-        await this.load(route);
-      }
-    } catch (error) {
-      text =
-        error instanceof HttpErrorResponse && error.status === 429
-          ? "Troppi aggiornamenti nell'ultima ora: riprova più tardi"
-          : 'Non aggiornata: riprova più tardi';
-    }
-    if (route === this.readingFor) {
-      this.reading.set(null);
-      this.outcome.set({ at, text });
-    }
+// localStorage can be unavailable (private mode, blocked storage): the cards then come back
+// at the next route.
+function readView(): View {
+  try {
+    return globalThis.localStorage?.getItem(VIEW_KEY) === 'table' ? 'table' : 'cards';
+  } catch {
+    return 'cards';
   }
+}
 
-  private async load(id: number): Promise<void> {
-    const request = ++this.request;
-    this.askedAt = Date.now();
-    try {
-      const conditions = await this.api.conditions(id);
-      if (request === this.request) {
-        this.now.set(new Date());
-        this.answer.set(conditions);
-        this.state.set(conditions ? 'ready' : 'none');
-      }
-    } catch {
-      if (request === this.request) {
-        this.answer.set(null);
-        this.state.set('failed');
-      }
-    }
+function writeView(view: View): void {
+  try {
+    globalThis.localStorage?.setItem(VIEW_KEY, view);
+  } catch {
+    // see readView
   }
 }

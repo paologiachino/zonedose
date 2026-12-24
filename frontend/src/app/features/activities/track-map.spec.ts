@@ -26,7 +26,13 @@ function fakeRenderer() {
     resolve = ok;
     reject = fail;
   });
-  const handle = { highlight: vi.fn(), position: vi.fn(), setMode: vi.fn(), remove: vi.fn() };
+  const handle = {
+    highlight: vi.fn(),
+    position: vi.fn(),
+    setMode: vi.fn(),
+    places: vi.fn(),
+    remove: vi.fn(),
+  };
   const render = vi.fn<TrackMapRenderer['render']>(() => result);
   return {
     render,
@@ -142,6 +148,27 @@ describe('TrackMap', () => {
     expect(text).not.toContain('WebGL');
   });
 
+  it('hands the numbered places over, and closes the open one with Esc', async () => {
+    const fixture = await create();
+    const map = () => fixture.nativeElement.querySelector('[aria-label="Mappa del percorso"]');
+    renderer.resolve(renderer.handle);
+    await settle(fixture);
+    expect(renderer.handle.places).not.toHaveBeenCalled();
+    expect(map().getAttribute('role')).toBe('img');
+
+    const place = { id: 9, number: 1, label: 'Synthetic place', at: [7.7, 45.1] as const };
+    fixture.componentRef.setInput('places', [place]);
+    await settle(fixture);
+    expect(map().getAttribute('role')).toBe('region');
+    renderer.handle.places.mock.lastCall![0].pick(9);
+    await settle(fixture);
+    expect(renderer.handle.places.mock.lastCall![0]).toMatchObject({ places: [place], open: 9 });
+
+    map().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle(fixture);
+    expect(renderer.handle.places.mock.lastCall![0].open).toBeNull();
+  });
+
   it('removes the map when destroyed', async () => {
     const fixture = await create();
     renderer.resolve(renderer.handle);
@@ -249,6 +276,7 @@ class FakeMap {
       highlight: (range) => this.highlights.push(range),
       position: (index) => this.positions.push(index),
       setMode: () => undefined,
+      places: () => undefined,
       remove: () => (this.removed = true),
     };
   }

@@ -73,8 +73,15 @@
           [coordinates]="t.coordinates"
           [highlight]="stretch()"
           [position]="mapHover() ?? hover()"
+          [places]="stations()"
+          [(place)]="station"
           (hover)="hoverMap($event)"
-        />
+        >
+          <app-station-popover [station]="station()" />
+        </app-track-map>
+        @if (stations().length > 0) {
+          <p class="text-sm text-muted">I numeri sono le stazioni meteo: toccane una per i dati.</p>
+        }
         <app-elevation-profile
           [track]="t"
           [selectable]="false"

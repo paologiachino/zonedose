@@ -4,6 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { measured, placeConditions, routeConditions } from '../../../testing/routes';
 import { settle } from '../../../testing/settle';
+import { ConditionsStore } from './conditions.store';
 import { RouteConditionsView } from './route-conditions';
 import type { CurrentValue, PlaceConditions } from './routes.service';
 
@@ -23,9 +24,12 @@ describe('RouteConditionsView', () => {
   let fixture: ComponentFixture<RouteConditionsView>;
 
   beforeEach(() => {
+    localStorage.clear();
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
+    // The page provides it: here it lives and dies with the section
+    TestBed.overrideComponent(RouteConditionsView, { add: { providers: [ConditionsStore] } });
     backend = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(RouteConditionsView);
   });
@@ -51,8 +55,8 @@ describe('RouteConditionsView', () => {
 
     const places = [...el().querySelectorAll('li')];
     expect(places).toHaveLength(2);
-    expect(text(places[0].querySelector('h3')!)).toBe('Partenza · 580 m');
-    expect(text(places[0])).toContain('Stazione Synthetic station · a 2,1 km, 30 m più in alto');
+    expect(text(places[0].querySelector('h3')!)).toBe('Partenza 580 m');
+    expect(text(places[0])).toMatch(/Stazione Synthetic station ?a 2,1 km, 30 m più in alto/);
     expect(text(places[0])).toContain('0 °C');
     expect(text(places[1])).toContain('Nessun dato da stazioni vicine');
     expect(text()).toContain('Dati non validati: Synthetic source, CC BY 4.0');
@@ -67,7 +71,7 @@ describe('RouteConditionsView', () => {
       place(['highest'], { temperature: value(1), humidity: value(55) }),
       place(['finish'], { temperature: value(3) }),
     );
-    const buttons = [...el().querySelectorAll('button')];
+    const buttons = [...el().querySelectorAll('li button')] as HTMLButtonElement[];
     // Nothing more to say of the last one
     expect(buttons).toHaveLength(2);
     expect(buttons[0].getAttribute('aria-expanded')).toBe('false');
@@ -91,7 +95,7 @@ describe('RouteConditionsView', () => {
     expect(text()).not.toContain('Nessun dato');
     // Nor names a station with nothing beside it
     expect(text()).not.toContain('Stazione');
-    el().querySelector('button')!.click();
+    el().querySelector<HTMLButtonElement>('li button')!.click();
     await settle(fixture);
     expect(text()).toContain('Stazione Synthetic station');
     expect(text()).toContain('Umidità 71%');
@@ -123,15 +127,82 @@ describe('RouteConditionsView', () => {
     expect(text()).not.toContain('30 °C');
   });
 
+  it('gives a station the hour of what is shown, not of what is still closed', async () => {
+    const at = (v: number, hour: string) => ({ ...value(v), measured_at: `2026-01-08T${hour}Z` });
+    await open(place(['start'], { temperature: at(4, '12:00:00'), humidity: at(71, '13:00:00') }));
+    expect(text()).toContain("Misurato l'8/1 alle 13:00");
+    el().querySelector<HTMLButtonElement>('li button')!.click();
+    await settle(fixture);
+    expect(text()).toContain("Misurato l'8/1 alle 14:00");
+    expect(text()).toMatch(/4 °C ?l'8\/1 alle 13:00/);
+  });
+
   it('names the place each button belongs to', async () => {
     await open(
       place(['start'], { humidity: value(71) }),
       place(['finish'], { humidity: value(55) }),
     );
-    const described = [...el().querySelectorAll('button')].map((b) =>
+    const described = [...el().querySelectorAll('li button')].map((b) =>
       text(document.getElementById(b.getAttribute('aria-describedby')!)!),
     );
-    expect(described).toEqual(['Partenza · 580 m', 'Arrivo · 580 m']);
+    expect(described).toEqual(['Partenza 580 m', 'Arrivo 580 m']);
+  });
+
+  it('numbers the values of a place only when they come from more than one station', async () => {
+    const other = { ...measured().station, id: 2, name: 'Farther' };
+    await open(
+      place(['start'], { temperature: value(4), snow_depth: { ...value(10), station: other } }),
+      place(['finish'], { temperature: value(3) }),
+    );
+    const [start, finish] = [...el().querySelectorAll('li')].map((li) => text(li));
+    expect(start).toMatch(/4 °C ?stazione 1 ?Neve ?10 cm ?stazione 2/);
+    expect(finish).toMatch(/3 °C ?stazione 1 ?Stazione Synthetic station/);
+  });
+
+  describe('as a table', () => {
+    const chip = (label: string) =>
+      [...el().querySelectorAll('button')].find((b) => text(b) === label)!;
+    const cells = () =>
+      [...el().querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((c) => text(c)));
+
+    it('compares the places, a value for each row', async () => {
+      await open(
+        place(['start'], { temperature: value(4), humidity: value(71) }),
+        place(['highest'], { temperature: value(-8), snow_depth: value(84) }),
+        place(['finish']),
+      );
+      expect(chip('Schede').getAttribute('aria-pressed')).toBe('true');
+      expect(el().querySelector('table')).toBeNull();
+
+      chip('Tabella').click();
+      await settle(fixture);
+      expect(chip('Tabella').getAttribute('aria-pressed')).toBe('true');
+      expect(cells()).toEqual([
+        ['Temperatura', '4 °C', '-8 °C', '—'],
+        ['Neve', '—', '84 cm', '—'],
+      ]);
+      expect(text()).toContain('Stazione Synthetic station');
+
+      chip('Mostra di più').click();
+      await settle(fixture);
+      expect(cells()[2]).toEqual(['Umidità', '71%', '—', '—']);
+    });
+
+    it('is remembered for the next route', async () => {
+      await open(place(['start'], { temperature: value(4) }));
+      chip('Tabella').click();
+      fixture.destroy();
+      fixture = TestBed.createComponent(RouteConditionsView);
+      await open(place(['start'], { temperature: value(4) }));
+      expect(el().querySelector('table')).not.toBeNull();
+    });
+
+    it('says when there is no data at all', async () => {
+      await open(place(['start']), place(['finish']));
+      chip('Tabella').click();
+      await settle(fixture);
+      expect(text()).toContain('Nessun dato da stazioni vicine');
+    });
   });
 
   describe('the reading of a station', () => {
@@ -255,20 +326,20 @@ describe('RouteConditionsView', () => {
 
     it('asks again when the person comes back, without closing what is open', async () => {
       await open(place(['start'], { temperature: at22, humidity: value(71) }));
-      el().querySelector('button')!.click();
+      el().querySelector<HTMLButtonElement>('li button')!.click();
       await settle(fixture);
-      expect(text()).toContain('4 °C · alle 22:00');
+      expect(text()).toMatch(/4 °C ?alle 22:00.*Misurato alle 22:10/);
 
       await comeBack('2026-12-25T07:00:00Z');
       // Until the answer: the old value, as old as it is
-      expect(text()).toContain('4 °C · ieri alle 22:00');
+      expect(text()).toMatch(/4 °C ?ieri alle 22:00/);
       expect(text()).not.toContain('Caricamento');
       const fresh = { ...at22, value: -2, measured_at: '2026-12-25T06:00:00Z' };
       backend
         .expectOne('/api/routes/3/conditions')
         .flush(routeConditions([place(['start'], { temperature: fresh, humidity: value(80) })]));
       await settle(fixture);
-      expect(text()).toContain('-2 °C · alle 7:00');
+      expect(text()).toMatch(/-2 °C ?alle 7:00/);
       expect(text()).toContain('80%');
       expect(text()).not.toContain('4 °C');
     });
