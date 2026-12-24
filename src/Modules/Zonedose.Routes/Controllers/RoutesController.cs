@@ -7,6 +7,7 @@ using OrchardCore.Users;
 using Zonedose.Accounts.Controllers;
 using Zonedose.Accounts.Services;
 using Zonedose.Garmin.Segments;
+using Zonedose.Routes.Weather;
 
 namespace Zonedose.Routes.Controllers;
 
@@ -20,12 +21,15 @@ namespace Zonedose.Routes.Controllers;
 /// file, which is not kept. Without a name, that of the file. 413 over 5 MB, 422 for
 /// a file that is not a usable GPX, a wrong sport or a bad name.</item>
 /// <item>GET    /api/routes/{routeId}: one route with its line and the person's segments on it.</item>
+/// <item>GET    /api/routes/{routeId}/conditions: the weather measured near its start, highest
+/// point and finish. 204 without a weather service, 503 if it does not answer.</item>
 /// <item>PATCH  /api/routes/{routeId}: {"name", "sport"}, at least one.</item>
 /// <item>DELETE /api/routes/{routeId}: deletes it (204).</item>
 /// </list>
 /// </summary>
 [Route("api/routes")]
-public sealed class RoutesController(UserManager<IUser> userManager, RouteStore routes, RouteSegments segments, TimeProvider clock)
+public sealed class RoutesController(
+    UserManager<IUser> userManager, RouteStore routes, RouteSegments segments, WeatherClient weather, TimeProvider clock)
     : ApiControllerBase(userManager)
 {
     public const int MaxNameLength = 100;
@@ -97,6 +101,35 @@ public sealed class RoutesController(UserManager<IUser> userManager, RouteStore 
             return error;
         }
         return await DetailAsync(user!.UserId, routeId, ct) is { } detail ? Ok(detail) : Missing();
+    }
+
+    [HttpGet("{routeId:long}/conditions")]
+    public async Task<IActionResult> Conditions(long routeId, CancellationToken ct)
+    {
+        var (user, error) = await RequireAsync(admin: false);
+        if (error is not null)
+        {
+            return error;
+        }
+        if (await routes.GetAsync(user!.UserId, routeId, ct) is not var (_, line))
+        {
+            return Missing();
+        }
+        if (!weather.IsConfigured)
+        {
+            return NoContent();
+        }
+        var places = RoutePlaces.Of(line);
+        try
+        {
+            var answer = await weather.ConditionsAsync(places, ct);
+            return Ok(new RouteConditionsOut(answer.Source, [.. places.Zip(answer.Points, (place, near) => new PlaceConditionsOut(
+                place.Roles, place.FromStartMeters, place.ElevationMeters, near.Current, near.Last24Hours, near.Last72Hours))]));
+        }
+        catch (WeatherUnavailableException)
+        {
+            return Problem(statusCode: StatusCodes.Status503ServiceUnavailable, detail: "The weather is not available");
+        }
     }
 
     [HttpPatch("{routeId:long}")]
@@ -235,3 +268,20 @@ public sealed record RouteDetailOut : RouteOut
     [JsonPropertyName("altitude_m")] public double?[] AltitudesMeters { get; }
     [JsonPropertyName("segments")] public RouteSegmentOut[] Segments { get; }
 }
+
+/// <summary>The weather measured near a route, with whose data they are.</summary>
+public sealed record RouteConditionsOut(
+    [property: JsonPropertyName("source")] WeatherSource Source,
+    [property: JsonPropertyName("points")] PlaceConditionsOut[] Points);
+
+/// <summary>
+/// A place of the route, in the order met, and what was measured near it. Its roles are
+/// <c>start</c>, <c>highest</c>, <c>finish</c>: more than one when they are close.
+/// </summary>
+public sealed record PlaceConditionsOut(
+    [property: JsonPropertyName("roles")] IReadOnlyList<string> Roles,
+    [property: JsonPropertyName("from_start_m")] double FromStartMeters,
+    [property: JsonPropertyName("elevation_m")] double? ElevationMeters,
+    [property: JsonPropertyName("current")] CurrentConditions Current,
+    [property: JsonPropertyName("last_24_hours")] PeriodConditions Last24Hours,
+    [property: JsonPropertyName("last_72_hours")] PeriodConditions Last72Hours);
