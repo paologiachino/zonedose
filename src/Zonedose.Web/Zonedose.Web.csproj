@@ -6,6 +6,7 @@
     <ProjectReference Include="../Modules/Zonedose.Platform/Zonedose.Platform.csproj" />
     <ProjectReference Include="../Modules/Zonedose.Accounts/Zonedose.Accounts.csproj" />
     <ProjectReference Include="../Modules/Zonedose.Garmin/Zonedose.Garmin.csproj" />
+    <ProjectReference Include="../Modules/Zonedose.Routes/Zonedose.Routes.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Orchard copies its translations here at build time -->

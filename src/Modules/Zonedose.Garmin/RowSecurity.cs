@@ -3,7 +3,7 @@ using Npgsql;
 namespace Zonedose.Garmin;
 
 /// <summary>The user the RLS policies of the module's tables let a transaction see.</summary>
-internal static class RowSecurity
+public static class RowSecurity
 {
     /// <summary>
     /// set_config(..., true) is SET LOCAL: it ends with the transaction, so a
