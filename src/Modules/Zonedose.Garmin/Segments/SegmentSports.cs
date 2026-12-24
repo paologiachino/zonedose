@@ -38,6 +38,13 @@ public static class SegmentSports
     /// <summary>How much the distance of a pass may differ from the segment's length.</summary>
     public const double LengthTolerance = 0.05;
 
+    /// <summary>
+    /// The same for a planned route: a drawn line and a recording of the same road
+    /// differ in length more than two recordings do, above all on hairpins. A
+    /// starting value, to be tuned on real routes.
+    /// </summary>
+    public const double PlannedLengthTolerance = 0.10;
+
     /// <summary>2: cyclocross and enduro count as cycling.</summary>
     public const int RulesVersion = 2;
 

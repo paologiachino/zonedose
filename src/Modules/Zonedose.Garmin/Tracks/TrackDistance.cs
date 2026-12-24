@@ -16,10 +16,16 @@ public static class TrackDistance
         {
             return [.. track.DistancesMeters.Select(d => d!.Value)];
         }
-        var along = new double[track.Latitudes.Length];
+        return Along(track.Latitudes, track.Longitudes);
+    }
+
+    /// <summary>Metres from the start at each point, by the great-circle distance between consecutive points.</summary>
+    public static double[] Along(double[] latitudes, double[] longitudes)
+    {
+        var along = new double[latitudes.Length];
         for (var i = 1; i < along.Length; i++)
         {
-            along[i] = along[i - 1] + Haversine(track.Latitudes[i - 1], track.Longitudes[i - 1], track.Latitudes[i], track.Longitudes[i]);
+            along[i] = along[i - 1] + Haversine(latitudes[i - 1], longitudes[i - 1], latitudes[i], longitudes[i]);
         }
         return along;
     }
