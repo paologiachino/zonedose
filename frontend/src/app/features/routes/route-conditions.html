@@ -16,7 +16,7 @@
         >
           @for (p of places(); track $index) {
             <li class="flex flex-col items-start gap-3 px-4 py-3">
-              <h3 class="font-bold">{{ p.title }}</h3>
+              <h3 [id]="'conditions-place-' + $index" class="font-bold">{{ p.title }}</h3>
               @for (s of p.stations; track s.id) {
                 <div class="flex min-w-0 flex-col gap-0.5">
                   <p class="text-sm text-muted">Stazione {{ s.name }} · {{ s.where }}</p>
@@ -41,6 +41,7 @@
                   type="button"
                   [class]="ui.secondary"
                   [attr.aria-expanded]="p.open"
+                  [attr.aria-describedby]="'conditions-place-' + $index"
                   (click)="toggle($index)"
                 >
                   {{ p.open ? 'Mostra di meno' : 'Mostra di più' }}

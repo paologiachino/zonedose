@@ -24,36 +24,57 @@ public static class RoutePlaces
     private const double LowestMeters = -500;
     private const double HighestMeters = 9000;
 
-    /// <summary>In the order met. A shared place is where the first of its roles is, in the order start, highest, finish.</summary>
+    /// <summary>
+    /// In the order met. A shared place is where the first of its roles is, in the order start,
+    /// highest, finish; its elevation is the top's if it is there, or else the first known: without
+    /// one, the service would let any station speak for it.
+    /// </summary>
     public static IReadOnlyList<RoutePlace> Of(SegmentLine line)
     {
-        var places = new List<RoutePlace>();
+        var top = HighestPoint(line);
+        var places = new List<List<(string Role, int Point)>>();
         Add(Start, 0);
-        if (HighestPoint(line) is { } top)
+        if (top is not null)
         {
-            Add(Highest, top);
+            Add(Highest, top.Value);
         }
         Add(Finish, line.Latitudes.Length - 1);
-        return [.. places.OrderBy(p => p.FromStartMeters)];
+        return [.. places.Select(Shared).OrderBy(p => p.FromStartMeters)];
 
         void Add(string role, int point)
         {
-            var place = new RoutePlace([role], line.Latitudes[point], line.Longitudes[point], Elevation(line, point), line.DistancesMeters[point]);
-            var same = places.FindIndex(p => AreOne(p, place));
-            if (same < 0)
+            if (places.Find(place => Belongs(line, place, point)) is { } same)
             {
-                places.Add(place);
+                same.Add((role, point));
             }
             else
             {
-                places[same] = places[same] with { Roles = [.. places[same].Roles, role] };
+                places.Add([(role, point)]);
             }
+        }
+
+        RoutePlace Shared(List<(string Role, int Point)> place)
+        {
+            var at = place[0].Point;
+            var elevation = place.Any(p => p.Role == Highest)
+                ? Elevation(line, top!.Value)
+                : place.Select(p => Elevation(line, p.Point)).FirstOrDefault(e => e is not null);
+            return new RoutePlace([.. place.Select(p => p.Role)], line.Latitudes[at], line.Longitudes[at], elevation, line.DistancesMeters[at]);
         }
     }
 
-    private static bool AreOne(RoutePlace a, RoutePlace b) =>
-        TrackDistance.Along([a.Latitude, b.Latitude], [a.Longitude, b.Longitude])[1] <= MergeMeters
-        && Math.Abs((a.ElevationMeters - b.ElevationMeters) ?? 0) <= MergeHeightMeters;
+    /// <summary>Close to the place and as high as one of its points; what has no elevation is as high as any.</summary>
+    private static bool Belongs(SegmentLine line, List<(string Role, int Point)> place, int point)
+    {
+        var at = place[0].Point;
+        if (TrackDistance.Along([line.Latitudes[at], line.Latitudes[point]], [line.Longitudes[at], line.Longitudes[point]])[1] > MergeMeters)
+        {
+            return false;
+        }
+        var heights = place.Select(p => Elevation(line, p.Point)).OfType<double>().ToList();
+        return heights.Count == 0 || Elevation(line, point) is not { } height
+            || heights.Any(h => Math.Abs(h - height) <= MergeHeightMeters);
+    }
 
     private static int? HighestPoint(SegmentLine line)
     {
