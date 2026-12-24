@@ -241,6 +241,27 @@ public sealed class GarminActivitiesController(
             track.PowersWatts,
             track.CadencesRpm));
     }
+
+    [HttpGet("activities/{activityId:long}/measures")]
+    public async Task<IActionResult> Measures(long activityId, CancellationToken ct)
+    {
+        var (user, error) = await RequireAsync(admin: false);
+        if (error is not null)
+        {
+            return error;
+        }
+        var measures = await tracks.MeasuresAsync(user!.UserId, activityId, ct);
+        return measures is null
+            ? Problem(statusCode: StatusCodes.Status404NotFound, detail: "No measures for this activity: it has a track, or its file is still to be read")
+            : Ok(new GarminMeasuresOut(
+                measures.ActivityId,
+                measures.Seconds,
+                measures.HeartRates,
+                measures.DistancesMeters,
+                measures.SpeedsMetersPerSecond,
+                measures.PowersWatts,
+                measures.CadencesRpm));
+    }
 }
 
 public sealed record GarminSyncOut(
@@ -268,6 +289,16 @@ public sealed record GarminActivityOut(
     [property: JsonPropertyName("start_lon")] double? StartLongitude,
     [property: JsonPropertyName("has_track")] bool HasTrack,
     [property: JsonPropertyName("visibility")] string Visibility);
+
+/// <summary>What an activity without a track measured over time: arrays aligned, all empty when its file has nothing.</summary>
+public sealed record GarminMeasuresOut(
+    [property: JsonPropertyName("activity_id")] long ActivityId,
+    [property: JsonPropertyName("seconds")] double[] Seconds,
+    [property: JsonPropertyName("heart_rate")] int?[] HeartRates,
+    [property: JsonPropertyName("distance_m")] double?[] DistancesMeters,
+    [property: JsonPropertyName("speed_mps")] double?[] SpeedsMetersPerSecond,
+    [property: JsonPropertyName("power_w")] int?[] PowersWatts,
+    [property: JsonPropertyName("cadence_rpm")] double?[] CadencesRpm);
 
 /// <summary>The body of PATCH /api/garmin/activities/{activityId}.</summary>
 public sealed record GarminVisibilityIn(

@@ -12,7 +12,7 @@ public sealed record FakeActivity(long Id, string Name, DateTime StartUtc, strin
     /// <summary>The GPS points of its file; none means a file with no position (status "none").</summary>
     public FakePoint[] Track { get; init; } = [];
 
-    /// <summary>Indoor: no start position in the summary, so no track is ever asked for.</summary>
+    /// <summary>Indoor: no start position in the summary.</summary>
     public bool Indoor { get; init; }
 
     /// <summary>With a power meter: power, power zones and the power curve in the summary.</summary>
@@ -35,6 +35,11 @@ public sealed record FakeActivity(long Id, string Name, DateTime StartUtc, strin
             new DateTimeOffset(StartUtc).AddSeconds(i * 5), latitude + i * (latitudeStep ?? step), longitude + i * step, 240 + i, 140 + (i % 10),
             Distance: i * 13.6, Speed: 2.72, Power: Power ? 250 + i : null, Cadence: 85.5))],
     };
+
+    /// <summary>Indoors, with <paramref name="count"/> records 5 seconds apart that have measures and no position.</summary>
+    public FakeActivity WithMeasures(int count = 20) => WithTrack(count) is var a
+        ? a with { Indoor = true, Track = [.. a.Track.Select(p => p with { Latitude = double.NaN, Longitude = double.NaN })] }
+        : this;
 
     private static long _next = 10_000_000_000;
 

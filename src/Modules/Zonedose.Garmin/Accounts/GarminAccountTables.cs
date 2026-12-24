@@ -8,8 +8,8 @@ using Zonedose.Garmin.Sharing;
 namespace Zonedose.Garmin.Accounts;
 
 /// <summary>
-/// The tables to empty for a deleted account. Tracks and segment passes are not
-/// listed: they go with their activity (ON DELETE CASCADE). A new table with a
+/// The tables to empty for a deleted account. Tracks, measures and segment
+/// passes are not listed: they go with their activity (ON DELETE CASCADE). A new table with a
 /// <c>user_id</c> belongs here, unless it cascades too; the tests check every
 /// table of the module.
 /// </summary>

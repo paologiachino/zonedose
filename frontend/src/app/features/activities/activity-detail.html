@@ -97,25 +97,35 @@
               />
             }</div></ng-template
       ></app-page-section>
-      @if (charts(); as c) {
-        <app-page-section key="measures" [headingClass]="sectionHeading" heading="Andamento"
-          ><ng-template
-            ><app-track-charts
-              [charts]="c"
-              [group]="group()"
-              [selection]="selection()"
-              [pointer]="hasProfile() ? null : mapHover()"
-              (hover)="hover.set($event)" /></ng-template
-        ></app-page-section>
-      }
-      @if (hasSegments()) {
-        <app-activity-segments [activityId]="d.activity.id" />
-      }
-    } @else {
-      <p class="text-muted">
-        Nessun percorso GPS per questa attività: è al chiuso, oppure la traccia non è ancora stata
-        scaricata (arriva con le prossime sincronizzazioni).
+    }
+
+    @if (charts(); as c) {
+      <app-page-section key="measures" [headingClass]="sectionHeading" heading="Andamento"
+        ><ng-template
+          ><app-track-charts
+            [charts]="c"
+            [group]="group()"
+            [selection]="selection()"
+            [pointer]="hasProfile() ? null : mapHover()"
+            (hover)="hover.set($event)" /></ng-template
+      ></app-page-section>
+    } @else if (measuresFailed()) {
+      <p role="alert" [class]="alert">
+        Non è stato possibile caricare i grafici di questa attività: ricarica la pagina.
       </p>
+    } @else if (measures() === null) {
+      <p class="text-muted">
+        Il file di questa attività non è ancora stato scaricato da Garmin: i grafici, e il percorso
+        se c'è, arrivano con le prossime sincronizzazioni.
+      </p>
+    } @else if (measures()) {
+      <p class="text-muted">
+        Per questa attività Garmin non ha né un percorso GPS né misure nel tempo da mostrare.
+      </p>
+    }
+
+    @if (track() && hasSegments()) {
+      <app-activity-segments [activityId]="d.activity.id" />
     }
 
     @if (zoneBoxes().length > 0) {
