@@ -354,7 +354,7 @@ public sealed class SegmentMatcherTests
 
     private static IReadOnlyList<CoveredStretch> Covered(
         SegmentLine path, SegmentLine line, double lengthTolerance = SegmentSports.PlannedLengthTolerance) =>
-        SegmentMatcher.Covered(path, line, Cycling.ToleranceMeters, lengthTolerance);
+        SegmentMatcher.Covered(path, line, Cycling.PlannedToleranceMeters, lengthTolerance);
 
     [Fact]
     public void A_planned_line_covers_the_segment_on_it()
@@ -394,6 +394,17 @@ public sealed class SegmentMatcherTests
 
         Assert.Equal(2, found.Count);
         Assert.True(found[0].ToMeters <= found[1].FromMeters);
+    }
+
+    [Fact]
+    public void A_line_that_cuts_a_bend_covers_it_but_a_ride_there_is_not_a_pass()
+    {
+        // For 50 m the road swings 28 m aside; the planner draws it straight
+        (double, double)[] road = [(0, 0), (0, 475), (28, 500), (0, 525), (0, 1000)];
+        var recorded = Whole(Ride(road));
+
+        Assert.Single(Covered(Planned((0, -500), (0, 1500)), recorded));
+        Assert.Empty(Passes(Ride((0, -500), (0, 1500)), recorded));
     }
 
     [Fact]

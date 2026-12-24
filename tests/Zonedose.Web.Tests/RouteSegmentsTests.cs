@@ -48,13 +48,15 @@ public sealed class RouteSegmentsTests(OrchardFixture orchard)
 
     /// <summary>
     /// A route on the road of the rides, starting some 1.1 km before them and ending as far
-    /// after, drawn with a few points only.
+    /// after, drawn with a few points only. The one in the middle can be some metres aside.
     /// </summary>
-    private static async Task<RouteOut> RouteAsync(HttpClient client, bool back = false, string sport = "cycling")
+    private static async Task<RouteOut> RouteAsync(HttpClient client, bool back = false, string sport = "cycling", double aside = 0)
     {
         double[] steps = [-100, 30, 160];
+        // One metre to the right of a road that goes 11.1 m north for every 7.9 m east
+        var (south, east) = (0.0000052, 0.0000104);
         var points = string.Concat((back ? steps.Reverse() : steps).Select(i => string.Create(CultureInfo.InvariantCulture,
-            $"<trkpt lat=\"{45.07 + i * 0.0001}\" lon=\"{7.68 + i * 0.0001}\"/>")));
+            $"<trkpt lat=\"{45.07 + i * 0.0001 - (i == 30 ? aside * south : 0)}\" lon=\"{7.68 + i * 0.0001 + (i == 30 ? aside * east : 0)}\"/>")));
         var response = await client.PostAsync(Routes, new { gpx = $"<gpx><trk><trkseg>{points}</trkseg></trk></gpx>", sport });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<RouteOut>(Token))!;
@@ -98,6 +100,19 @@ public sealed class RouteSegmentsTests(OrchardFixture orchard)
 
         Assert.Empty((await RouteAsync(user, back: true)).Segments);
         Assert.Single((await RouteAsync(user)).Segments);
+    }
+
+    [Theory]
+    [InlineData(30, 1)]
+    [InlineData(45, 0)]
+    public async Task A_drawn_line_may_leave_the_road_a_little_more_than_a_recording(double aside, int found)
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var ride = Ride();
+        var user = await RiderAsync(ride);
+        await SegmentAsync(user, ride, 10, 50, "Cut bend");
+
+        Assert.Equal(found, (await RouteAsync(user, aside: aside)).Segments.Length);
     }
 
     [Fact]
