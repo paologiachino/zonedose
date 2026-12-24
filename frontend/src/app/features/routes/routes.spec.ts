@@ -8,6 +8,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 
 import { plannedRoute, plannedRouteDetail } from '../../../testing/routes';
 import { settle } from '../../../testing/settle';
+import { SEARCH_DELAY_MS } from '../../shared/search';
 import { RouteImport } from './route-import';
 import { RoutesPage } from './routes';
 import { PlannedRoute } from './routes.service';
@@ -42,8 +43,8 @@ describe('RoutesPage', () => {
     [...el().querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Importa GPX');
   const form = () => harness.fixture.debugElement.query(By.directive(RouteImport));
 
-  async function open(list: PlannedRoute[]): Promise<void> {
-    harness = await RouterTestingHarness.create('/routes');
+  async function open(list: PlannedRoute[], url = '/routes'): Promise<void> {
+    harness = await RouterTestingHarness.create(url);
     backend.expectOne('/api/routes').flush(list);
     await settle(harness.fixture);
   }
@@ -65,6 +66,105 @@ describe('RoutesPage', () => {
     await open([plannedRoute({ type: 'road_biking' })]);
     expect(rows()[0].textContent).toContain('Bici da strada');
     expect(rows()[0].textContent).not.toContain('Ciclismo');
+  });
+
+  describe('filters', () => {
+    const LIST = [
+      plannedRoute({ id: 1, name: 'Giro della Città', type: 'road_biking' }),
+      plannedRoute({ id: 2, name: 'Colle in gravel', type: 'gravel_cycling' }),
+      plannedRoute({ id: 3, name: 'Giro del lago', type: null }),
+      plannedRoute({ id: 4, name: 'Rifugio', sport: 'hiking' }),
+    ];
+    const ids = () => rows().map((a) => Number(a.getAttribute('href')!.split('/').at(-1)));
+    const words = (e: Element) => e.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    const chips = (group: string) => [
+      ...el().querySelectorAll<HTMLButtonElement>(`[role="group"][aria-label="${group}"] button`),
+    ];
+    const press = async (label: string) => {
+      [...el().querySelectorAll('button')].find((b) => words(b).startsWith(label))!.click();
+      await settle(harness.fixture);
+    };
+    const field = () => el().querySelector<HTMLInputElement>('input[type="search"]')!;
+    const type = (value: string) => {
+      field().value = value;
+      field().dispatchEvent(new Event('input'));
+    };
+
+    afterEach(() => vi.useRealTimers());
+
+    it('offers only the sports there are, with their counts', async () => {
+      await open(LIST);
+      expect(chips('Sport').map(words)).toEqual(['Tutti 4', 'Ciclismo 3', 'Escursionismo 1']);
+      expect(chips('Tipo')).toHaveLength(0);
+      expect(text()).not.toContain('Azzera filtri');
+    });
+
+    it('filters by sport, then by type, also those without one', async () => {
+      await open(LIST);
+      await press('Ciclismo');
+      expect(ids()).toEqual([1, 2, 3]);
+      expect(chips('Tipo').map(words)).toEqual([
+        'Tutti i tipi 3',
+        'Bici da strada 1',
+        'Gravel 1',
+        'Non indicato 1',
+      ]);
+      await press('Gravel');
+      expect(ids()).toEqual([2]);
+      expect(TestBed.inject(Router).url).toBe('/routes?sport=cycling&type=gravel_cycling');
+      await press('Non indicato');
+      expect(ids()).toEqual([3]);
+
+      // No choice to make among one kind, and the type of another sport is gone
+      await press('Escursionismo');
+      expect(ids()).toEqual([4]);
+      expect(chips('Tipo')).toHaveLength(0);
+      expect(TestBed.inject(Router).url).toBe('/routes?sport=hiking');
+
+      await press('Azzera filtri');
+      expect(ids()).toEqual([1, 2, 3, 4]);
+      expect(TestBed.inject(Router).url).toBe('/routes');
+    });
+
+    it('searches the name as it is typed, together with the sport', async () => {
+      await open(LIST, '/routes?sport=cycling');
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      type('gir');
+      type('citta giro');
+      vi.advanceTimersByTime(SEARCH_DELAY_MS);
+      vi.useRealTimers();
+      await settle(harness.fixture);
+      expect(ids()).toEqual([1]);
+      expect(TestBed.inject(Router).url).toBe('/routes?q=citta%20giro&sport=cycling');
+    });
+
+    it('starts from the filters in the address', async () => {
+      await open(LIST, '/routes?q=giro&sport=cycling&type=none');
+      expect(ids()).toEqual([3]);
+      expect(field().value).toBe('giro');
+    });
+
+    it('ignores a sport or a type that does not exist', async () => {
+      await open(LIST, '/routes?sport=constructor&type=nonsense');
+      expect(ids()).toEqual([1, 2, 3, 4]);
+      expect(text()).not.toContain('Azzera filtri');
+    });
+
+    it('says when no route is left, which is not having none', async () => {
+      await open(LIST, '/routes?q=nowhere');
+      expect(rows()).toHaveLength(0);
+      expect(text()).toContain('Nessun percorso con questi filtri.');
+      expect(text()).not.toContain('Komoot');
+      await press('Azzera filtri');
+      expect(rows()).toHaveLength(4);
+      expect(field().value).toBe('');
+    });
+
+    it('is not there without routes', async () => {
+      await open([], '/routes?q=giro');
+      expect(field()).toBeNull();
+      expect(text()).toContain('Non hai ancora percorsi.');
+    });
   });
 
   it('explains how to export from Komoot when there are none, with the import ready', async () => {

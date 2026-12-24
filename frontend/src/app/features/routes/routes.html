@@ -45,30 +45,73 @@
     }
 
     @if (routes().length > 0) {
-      <ul
-        aria-label="Percorsi"
-        class="flex flex-col divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline bg-white shadow-raised"
-      >
-        @for (r of routes(); track r.id) {
-          <li>
-            <a
-              [routerLink]="['/routes', r.id]"
-              class="block px-4 py-3 hover:bg-pearl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-navy"
-            >
-              <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span class="min-w-0 font-bold wrap-anywhere text-navy">{{ r.name }}</span>
-                <span [class]="ui.badge">{{ kind(r) }}</span>
-              </p>
-              <p class="text-sm text-muted">
-                {{ distance(r.length_m) }}
-                @if (r.gain_m !== null) {
-                  · D+ {{ number(r.gain_m, 'm') }}
-                }
-              </p>
-            </a>
-          </li>
-        }
-      </ul>
+      <app-card>
+        <section aria-label="Filtri" class="flex flex-col gap-4">
+          <app-chip-group
+            label="Sport"
+            [options]="sports()"
+            [selected]="query().sport"
+            (selectedChange)="change({ sport: $any($event), type: '' })"
+          />
+          @if (types().length > 0) {
+            <div class="border-l-2 border-line pl-3">
+              <app-chip-group
+                label="Tipo"
+                [options]="types()"
+                [selected]="query().type"
+                (selectedChange)="change({ type: $any($event) })"
+              />
+            </div>
+          }
+          <div class="flex flex-wrap items-end gap-3">
+            <label class="grow" [class]="ui.fieldLabel">
+              <span>Cerca nel nome</span>
+              <input
+                id="route-search"
+                type="search"
+                [class]="ui.input"
+                maxlength="100"
+                [value]="query().q"
+                (input)="search($any($event.target).value)"
+              />
+            </label>
+            @if (filtered()) {
+              <button type="button" class="py-2.5 text-sm" [class]="ui.link" (click)="clear()">
+                Azzera filtri
+              </button>
+            }
+          </div>
+        </section>
+      </app-card>
+
+      @if (shown().length === 0) {
+        <p class="text-muted">Nessun percorso con questi filtri.</p>
+      } @else {
+        <ul
+          aria-label="Percorsi"
+          class="flex flex-col divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline bg-white shadow-raised"
+        >
+          @for (r of shown(); track r.id) {
+            <li>
+              <a
+                [routerLink]="['/routes', r.id]"
+                class="block px-4 py-3 hover:bg-pearl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-navy"
+              >
+                <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span class="min-w-0 font-bold wrap-anywhere text-navy">{{ r.name }}</span>
+                  <span [class]="ui.badge">{{ kind(r) }}</span>
+                </p>
+                <p class="text-sm text-muted">
+                  {{ distance(r.length_m) }}
+                  @if (r.gain_m !== null) {
+                    · D+ {{ number(r.gain_m, 'm') }}
+                  }
+                </p>
+              </a>
+            </li>
+          }
+        </ul>
+      }
     }
   }
 </main>
