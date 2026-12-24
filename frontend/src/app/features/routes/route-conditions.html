@@ -14,12 +14,14 @@
         <ul
           class="flex flex-col divide-y divide-hairline rounded-2xl border border-hairline bg-white shadow-raised"
         >
-          @for (p of places(); track $index) {
+          @for (p of places(); track $index; let place = $index) {
             <li class="flex flex-col items-start gap-3 px-4 py-3">
               <h3 [id]="'conditions-place-' + $index" class="font-bold">{{ p.title }}</h3>
               @for (s of p.stations; track s.id) {
                 <div class="flex min-w-0 flex-col gap-0.5">
-                  <p class="text-sm text-muted">Stazione {{ s.name }} · {{ s.where }}</p>
+                  <p [id]="'conditions-station-' + place + '-' + s.id" class="text-sm text-muted">
+                    Stazione {{ s.name }} · {{ s.where }}
+                  </p>
                   @for (line of s.current; track line) {
                     <p class="font-bold tabular-nums">{{ line }}</p>
                   }
@@ -30,6 +32,24 @@
                     @for (line of s.more; track line) {
                       <p class="text-sm tabular-nums">{{ line }}</p>
                     }
+                  }
+                  @if (canRead()) {
+                    @let at = place + '-' + s.id;
+                    <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <!-- Not disabled, which would lose the focus -->
+                      <button
+                        type="button"
+                        [class]="ui.secondary + ' aria-disabled:opacity-50'"
+                        [attr.aria-disabled]="reading() !== null ? true : null"
+                        [attr.aria-describedby]="'conditions-station-' + at"
+                        (click)="read(at, s.id)"
+                      >
+                        {{ reading() === at ? 'Aggiornamento…' : 'Aggiorna' }}
+                      </button>
+                      <p role="status" class="text-sm text-muted">
+                        {{ outcome()?.at === at ? outcome()?.text : '' }}
+                      </p>
+                    </div>
                   }
                 </div>
               }

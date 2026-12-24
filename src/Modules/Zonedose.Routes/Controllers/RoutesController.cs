@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Http;
@@ -23,6 +24,8 @@ namespace Zonedose.Routes.Controllers;
 /// <item>GET    /api/routes/{routeId}: one route with its line and the person's segments on it.</item>
 /// <item>GET    /api/routes/{routeId}/conditions: the weather measured near its start, highest
 /// point and finish. 204 without a weather service, 503 if it does not answer.</item>
+/// <item>POST   /api/routes/stations/{stationId}/read: has a weather station read from its source
+/// now. 404 no such station, 429 too many in the last hour, whoever asked, 503 not now.</item>
 /// <item>PATCH  /api/routes/{routeId}: {"name", "sport", "type"}, at least one. An empty type
 /// takes it away, and so does another sport.</item>
 /// <item>DELETE /api/routes/{routeId}: deletes it (204).</item>
@@ -108,6 +111,34 @@ public sealed class RoutesController(
         return await DetailAsync(user!.UserId, routeId, ct) is { } detail ? Ok(detail) : Missing();
     }
 
+    /// <summary>Not under a route: the station is all that is needed, and all that is sent.</summary>
+    [HttpPost("stations/{stationId:int}/read")]
+    public async Task<IActionResult> ReadStation(int stationId, CancellationToken ct)
+    {
+        var (_, error) = await RequireAsync(admin: false);
+        if (error is not null)
+        {
+            return error;
+        }
+        if (!weather.IsConfigured)
+        {
+            return Problem(statusCode: StatusCodes.Status503ServiceUnavailable, detail: "There is no weather service");
+        }
+        try
+        {
+            return await weather.ReadStationAsync(stationId, ct) switch
+            {
+                (_, { } reading) => Ok(reading),
+                (HttpStatusCode.NotFound, _) => Problem(statusCode: StatusCodes.Status404NotFound, detail: "No such station"),
+                _ => Problem(statusCode: StatusCodes.Status429TooManyRequests, detail: "Too many stations were read in the last hour"),
+            };
+        }
+        catch (WeatherUnavailableException)
+        {
+            return Problem(statusCode: StatusCodes.Status503ServiceUnavailable, detail: "The station cannot be read now");
+        }
+    }
+
     [HttpGet("{routeId:long}/conditions")]
     public async Task<IActionResult> Conditions(long routeId, CancellationToken ct)
     {
@@ -128,7 +159,7 @@ public sealed class RoutesController(
         try
         {
             var answer = await weather.ConditionsAsync(places, ct);
-            return Ok(new RouteConditionsOut(answer.Source, [.. places.Zip(answer.Points, (place, near) => new PlaceConditionsOut(
+            return Ok(new RouteConditionsOut(answer.CanReadStations, answer.Source, [.. places.Zip(answer.Points, (place, near) => new PlaceConditionsOut(
                 place.Roles, place.FromStartMeters, place.ElevationMeters, near.Current, near.Last24Hours, near.Last72Hours))]));
         }
         catch (WeatherUnavailableException)
@@ -300,6 +331,7 @@ public sealed record RouteDetailOut : RouteOut
 
 /// <summary>The weather measured near a route, with whose data they are.</summary>
 public sealed record RouteConditionsOut(
+    [property: JsonPropertyName("can_read_stations")] bool CanReadStations,
     [property: JsonPropertyName("source")] WeatherSource Source,
     [property: JsonPropertyName("points")] PlaceConditionsOut[] Points);
 
