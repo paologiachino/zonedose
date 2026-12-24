@@ -1,6 +1,6 @@
 # Planned routes — design
 
-Date: 2026-12-24 · Status: draft, waiting for the owner's approval
+Date: 2026-12-24 · Status: approved by the owner on 2026-12-24
 
 "My call" marks a choice the owner has not made: approving this document
 confirms it.
