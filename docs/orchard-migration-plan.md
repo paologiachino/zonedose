@@ -91,7 +91,7 @@ Status: done (2026-12-20), except the leaderboards between people (below). Acces
 
 ### Phase 6: infrastructure
 
-Status: in progress. Done (2026-12-05): Zonedose runs on the homelab at `https://zonedose.lacrete.casa`, LAN and VPN only, from the `homelab` repository (stack `stacks/zonedose`, its chapter 16) instead of `sportlab-infra`:
+Status: done (2026-12-24). Since 2026-12-05 Zonedose runs on the homelab at `https://zonedose.lacrete.casa`, LAN and VPN only, from the `homelab` repository (stack `stacks/zonedose`, its chapter 16) instead of `sportlab-infra`:
 
 - a dedicated PostGIS container (`postgis/postgis:17-3.7`) with the database `zonedose_prod` and its migrator and app roles; the homelab's shared PostgreSQL has no PostGIS;
 - every deploy runs db → migrate (one-shot, migrator role) → web (app role, healthy only with no pending migration) → frontend (the Angular build served by nginx; Traefik sends `/api` to Orchard);
@@ -100,11 +100,11 @@ Status: in progress. Done (2026-12-05): Zonedose runs on the homelab at `https:/
 
 Done (2026-12-20): the Google OAuth client of this environment is in place, the nightly restic backup to the NAS runs (homelab chapter 6), and a restore drill on the live site rebuilt database and App_Data from restic alone: same row counts and RLS policies, sessions and the Garmin key still valid (homelab 16.4.1, [design](superpowers/specs/2026-12-20-phase-6-backup-restore-design.md)).
 
-Still open: whether a separate staging environment is needed. Until the site is declared production-ready it holds test data only.
+No separate staging environment (owner's decision, 2026-12-24): until the site is declared production-ready it holds test data only, so it plays that part itself. The question comes back when it is about to hold real data.
 
 ### Phase 7: cut-over and new sites
 
-- Parity checklist signed off on staging, then retire the FastAPI backend and archive the `sportlab` repository (read-only, kept for its history); retire `sportlab-infra` and the `sportlab-postgres` container (empty Sportlab databases).
+- Parity checklist signed off on `zonedose.lacrete.casa` (there is no separate staging environment, see phase 6), then retire the FastAPI backend and archive the `sportlab` repository (read-only, kept for its history); retire `sportlab-infra` and the `sportlab-postgres` container (empty Sportlab databases).
 - Blog and recipes as new tenants.
 
 ## 5. Order relative to the current roadmap
