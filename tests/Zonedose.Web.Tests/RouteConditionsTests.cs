@@ -112,6 +112,8 @@ public sealed class RouteConditionsTests(OrchardFixture orchard) : IDisposable
     [InlineData("no points")]
     [InlineData("null points")]
     [InlineData("one less")]
+    [InlineData("endless value")]
+    [InlineData("endless distance")]
     [InlineData("too large")]
     [InlineData("refused")]
     [InlineData("late")]
@@ -140,6 +142,10 @@ public sealed class RouteConditionsTests(OrchardFixture orchard) : IDisposable
                     return FakeWeather.Json("""{"source":{"name":"a","url":"b","licence":"c","note":"d"},"points":[null,null,null]}""");
                 case "one less":
                     return FakeWeather.Json(FakeWeather.Conditions(2));
+                case "endless value":
+                    return FakeWeather.Json(FakeWeather.Conditions(3).Replace("\"value\":1,", "\"value\":1e999,", StringComparison.Ordinal));
+                case "endless distance":
+                    return FakeWeather.Json(FakeWeather.Conditions(3).Replace("\"distance_km\":2.1", "\"distance_km\":1e999", StringComparison.Ordinal));
                 case "too large":
                     return FakeWeather.Json(FakeWeather.Conditions(3) + new string(' ', 256 * 1024));
                 case "refused":

@@ -122,4 +122,105 @@ describe('RouteConditionsView', () => {
     expect(text()).toContain('4 °C');
     expect(text()).not.toContain('30 °C');
   });
+
+  it('names the place each button belongs to', async () => {
+    await open(
+      place(['start'], { humidity: value(71) }),
+      place(['finish'], { humidity: value(55) }),
+    );
+    const described = [...el().querySelectorAll('button')].map((b) =>
+      text(document.getElementById(b.getAttribute('aria-describedby')!)!),
+    );
+    expect(described).toEqual(['Partenza · 580 m', 'Arrivo · 580 m']);
+  });
+
+  describe('on a page left open', () => {
+    const EVENING = '2026-12-24T21:10:00Z';
+    let hidden: boolean;
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+      vi.setSystemTime(EVENING);
+      // The one made before the clock was changed
+      fixture.destroy();
+      hidden = false;
+      vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+      fixture = TestBed.createComponent(RouteConditionsView);
+    });
+
+    afterEach(() => {
+      fixture.destroy();
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    });
+
+    const comeBack = async (at: string) => {
+      vi.setSystemTime(at);
+      document.dispatchEvent(new Event('visibilitychange'));
+      await settle(fixture);
+    };
+    const at22 = { ...measured(), value: 4, measured_at: '2026-12-24T21:00:00Z' };
+
+    it('asks again when the person comes back, without closing what is open', async () => {
+      await open(place(['start'], { temperature: at22, humidity: value(71) }));
+      el().querySelector('button')!.click();
+      await settle(fixture);
+      expect(text()).toContain('4 °C · alle 22:00');
+
+      await comeBack('2026-12-25T07:00:00Z');
+      // Until the answer: the old value, as old as it is
+      expect(text()).toContain('4 °C · ieri alle 22:00');
+      expect(text()).not.toContain('Caricamento');
+      const fresh = { ...at22, value: -2, measured_at: '2026-12-25T06:00:00Z' };
+      backend
+        .expectOne('/api/routes/3/conditions')
+        .flush(routeConditions([place(['start'], { temperature: fresh, humidity: value(80) })]));
+      await settle(fixture);
+      expect(text()).toContain('-2 °C · alle 7:00');
+      expect(text()).toContain('80%');
+      expect(text()).not.toContain('4 °C');
+    });
+
+    it('asks again also when it was never left, and not while it is hidden', async () => {
+      await open(place(['start'], { temperature: at22 }));
+      vi.advanceTimersByTime(14 * 60_000);
+      await settle(fixture);
+      backend.expectNone('/api/routes/3/conditions');
+      hidden = true;
+      vi.advanceTimersByTime(60 * 60_000);
+      await settle(fixture);
+      backend.expectNone('/api/routes/3/conditions');
+      hidden = false;
+      vi.advanceTimersByTime(60_000);
+      await settle(fixture);
+      backend
+        .expectOne('/api/routes/3/conditions')
+        .flush(null, { status: 503, statusText: 'Unavailable' });
+      await settle(fixture);
+      // Old values are not left there as if they were good
+      expect(text()).toContain('Il meteo non è disponibile in questo momento.');
+      expect(text()).not.toContain('4 °C');
+
+      await comeBack('2026-12-25T07:00:00Z');
+      backend.expectOne('/api/routes/3/conditions').flush(routeConditions([place(['start'])]));
+      await settle(fixture);
+      expect(text()).toContain('Nessun dato da stazioni vicine');
+    });
+
+    it('does not ask again where there is no weather service', async () => {
+      (await ask()).flush(null, { status: 204, statusText: 'No Content' });
+      await settle(fixture);
+      await comeBack('2026-12-25T07:00:00Z');
+      backend.expectNone('/api/routes/3/conditions');
+    });
+
+    it('stops when the person leaves the page', async () => {
+      await open(place(['start'], { temperature: at22 }));
+      fixture.destroy();
+      vi.advanceTimersByTime(60 * 60_000);
+      vi.setSystemTime('2026-12-25T07:00:00Z');
+      document.dispatchEvent(new Event('visibilitychange'));
+      backend.expectNone('/api/routes/3/conditions');
+    });
+  });
 });

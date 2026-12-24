@@ -88,7 +88,7 @@ describe('byStation', () => {
       name: 'Synthetic station',
       where: 'a 2,1 km, 30 m più in alto',
       current: ['4,2 °C · neve 84 cm · vento 6 km/h da NO · alle 15:00'],
-      day: ['Ultime 24 ore: da -1 a 6 °C · precipitazioni 3,4 mm · neve +12 cm'],
+      day: ['Ultime 24 ore: da -1,2 a 6,4 °C · precipitazioni 3,4 mm · neve +12 cm'],
       more: ['Umidità 71% · alle 15:00', 'Ultime 72 ore: precipitazioni 20,6 mm'],
     });
   });
@@ -102,7 +102,7 @@ describe('byStation', () => {
       NOW,
     );
     expect(reports.map((r) => [r.name, r.where, r.current, r.day])).toEqual([
-      ['Synthetic station', 'a 2,1 km, 30 m più in alto', ['neve 10 cm · alle 15:00'], []],
+      ['Synthetic station', 'a 2,1 km, 30 m più in alto', ['Neve 10 cm · alle 15:00'], []],
       [
         'Farther',
         'a 9 km, 120 m più in basso',
@@ -117,7 +117,7 @@ describe('byStation', () => {
       place(
         { temperature: value(-0.04), snow_depth: value(0), humidity: value(0) },
         {
-          temperature: { ...period(), min: -0.3, max: 0.2 },
+          temperature: { ...period(), min: -0.04, max: 0.04 },
           precipitation: { ...period(), total: 0 },
           snow_depth_change: { ...period(), value: 0 },
         },
@@ -136,26 +136,26 @@ describe('byStation', () => {
   it('writes the wind as people say it', () => {
     const at = (speed: number, direction: number) =>
       current({ wind_speed: value(speed), wind_direction: value(direction) })[0];
-    expect(at(1.7, 0)).toBe('vento 6 km/h da N · alle 15:00');
-    expect(at(1.7, 359)).toBe('vento 6 km/h da N · alle 15:00');
-    expect(at(1.7, 270)).toBe('vento 6 km/h da O · alle 15:00');
+    expect(at(1.7, 0)).toBe('Vento 6 km/h da N · alle 15:00');
+    expect(at(1.7, 359)).toBe('Vento 6 km/h da N · alle 15:00');
+    expect(at(1.7, 270)).toBe('Vento 6 km/h da O · alle 15:00');
     // A direction without wind means nothing
-    expect(at(0, 315)).toBe('vento assente · alle 15:00');
-    expect(current({ wind_speed: value(1.7) })[0]).toBe('vento 6 km/h · alle 15:00');
-    expect(current({ wind_direction: value(90) })[0]).toBe('vento da E · alle 15:00');
+    expect(at(0, 315)).toBe('Vento assente · alle 15:00');
+    expect(current({ wind_speed: value(1.7) })[0]).toBe('Vento 6 km/h · alle 15:00');
+    expect(current({ wind_direction: value(90) })[0]).toBe('Vento da E · alle 15:00');
   });
 
   it('never joins the speed and the direction of two stations or two hours', () => {
     const speed = value(1.7);
     const reports = byStation(place({ wind_speed: speed, wind_direction: value(90, OTHER) }), NOW);
     expect(reports.map((r) => r.current)).toEqual([
-      ['vento 6 km/h · alle 15:00'],
-      ['vento da E · alle 15:00'],
+      ['Vento 6 km/h · alle 15:00'],
+      ['Vento da E · alle 15:00'],
     ]);
     const earlier = value(90, { measured_at: '2026-12-24T13:00:00Z' });
     expect(current({ wind_speed: speed, wind_direction: earlier })).toEqual([
-      'vento 6 km/h · alle 15:00',
-      'vento da E · alle 14:00',
+      'Vento 6 km/h · alle 15:00',
+      'Vento da E · alle 14:00',
     ]);
   });
 
@@ -186,18 +186,73 @@ describe('byStation', () => {
     );
   });
 
-  it('says on how many hours a total was measured, when some are missing', () => {
-    const p = place(
-      {},
-      { precipitation: { ...period({ hours: 14 }), total: 2 } },
-      { precipitation: { ...period({ hours: 71 }), total: 5 } },
-    );
-    expect(only(p).day).toEqual(['Ultime 24 ore: precipitazioni 2 mm in 14 ore misurate']);
-    expect(only(p).more).toEqual(['Ultime 72 ore: precipitazioni 5 mm in 71 ore misurate']);
+  it('says on how many hours a period was measured, but not for the last ones, still to come', () => {
+    const day = (hours: number, last_measured_at = AT_15) => {
+      const measuredFor = period({ hours, last_measured_at });
+      return only(
+        place(
+          {},
+          {
+            temperature: { ...measuredFor, min: 3, max: 6 },
+            precipitation: { ...measuredFor, total: 2 },
+          },
+        ),
+      ).day;
+    };
+    expect(day(22)).toEqual(['Ultime 24 ore: da 3 a 6 °C · precipitazioni 2 mm']);
+    expect(day(21)).toEqual([
+      'Ultime 24 ore: da 3 a 6 °C · precipitazioni 2 mm (misurate 21 ore su 24)',
+    ]);
+    expect(day(14, '2026-12-24T08:00:00Z')).toEqual([
+      'Ultime 24 ore: da 3 a 6 °C · precipitazioni 2 mm (misurate 14 ore su 24, fino alle 9:00)',
+    ]);
+    const threeDays = (hours: number) =>
+      only(place({}, {}, { precipitation: { ...period({ hours }), total: 5 } })).more;
+    expect(threeDays(70)).toEqual(['Ultime 72 ore: precipitazioni 5 mm']);
+    expect(threeDays(69)).toEqual(['Ultime 72 ore: precipitazioni 5 mm (misurate 69 ore su 72)']);
+  });
+
+  it('does not round a frost away', () => {
+    const p = place({}, { temperature: { ...period(), min: -0.4, max: 5.4 } });
+    expect(only(p).day).toEqual(['Ultime 24 ore: da -0,4 a 5,4 °C']);
+  });
+
+  it('has the precipitation of one hour with the rest', () => {
+    expect(only(place({ precipitation: value(0.4) })).more).toEqual([
+      "Precipitazioni 0,4 mm in un'ora · alle 15:00",
+    ]);
+    expect(only(place({ humidity: value(71), precipitation: value(0) })).more).toEqual([
+      "Umidità 71% · precipitazioni 0 mm in un'ora · alle 15:00",
+    ]);
   });
 
   it.each([
-    [0, null, 'a meno di 100 m'],
+    ['2026-12-08T22:00:00Z', "all'8/12"],
+    ['2026-12-11T22:00:00Z', "all'11/12"],
+    ['2026-12-18T22:00:00Z', 'al 18/12'],
+  ])('writes the day of %s as %s', (last_measured_at, day) => {
+    const p = place(
+      {},
+      {},
+      { precipitation: { ...period({ hours: 72, last_measured_at }), total: 2 } },
+    );
+    expect(only(p).more).toEqual([`Ultime 72 ore: precipitazioni 2 mm (fino ${day} alle 23:00)`]);
+  });
+
+  it('says how high the station is when the height of the place is not known', () => {
+    const p = (elevation_m: number | null) =>
+      place({
+        temperature: value(-9, {
+          elevation_difference_m: null,
+          station: { id: 1, name: 'High', elevation_m },
+        }),
+      });
+    expect(only(p(2900)).where).toBe('a 2,1 km, a quota 2900 m');
+    expect(only(p(null)).where).toBe('a 2,1 km');
+  });
+
+  it.each([
+    [0, 0, 'a meno di 100 m'],
     [0.8, 9, 'a 800 m'],
     [12, -10, 'a 12 km, 10 m più in basso'],
   ])('is %s km away and %s m higher', (distance_km, elevation_difference_m, where) => {

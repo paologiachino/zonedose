@@ -24,6 +24,7 @@ public sealed class WeatherClient : IDisposable
         RespectNullableAnnotations = true,
         RespectRequiredConstructorParameters = true,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new FiniteNumber() },
     };
 
     private readonly WeatherOptions _options;
@@ -39,6 +40,7 @@ public sealed class WeatherClient : IDisposable
                 // The places go to this address only
                 AllowAutoRedirect = false,
                 UseCookies = false,
+                UseProxy = false,
                 ActivityHeadersPropagator = null,
                 PooledConnectionLifetime = TimeSpan.FromMinutes(15),
             })
@@ -88,6 +90,17 @@ public sealed class WeatherClient : IDisposable
     }
 
     public void Dispose() => _http.Dispose();
+
+    /// <summary>1e999 is valid JSON and is read as infinity, which could not be written in the answer to the page.</summary>
+    private sealed class FiniteNumber : JsonConverter<double>
+    {
+        public override double Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            reader.TokenType == JsonTokenType.Number && reader.TryGetDouble(out var value) && double.IsFinite(value)
+                ? value
+                : throw new JsonException("Not a finite number");
+
+        public override void Write(Utf8JsonWriter writer, double value, JsonSerializerOptions options) => writer.WriteNumberValue(value);
+    }
 
     private sealed record Question([property: JsonPropertyName("points")] IReadOnlyList<QuestionPoint> Points);
 
