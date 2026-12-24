@@ -116,6 +116,20 @@ public sealed class RoutesTests(OrchardFixture orchard)
     }
 
     [Fact]
+    public async Task Absurd_altitudes_do_not_break_the_list()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (user, _) = await orchard.ActiveUserAsync();
+        var gpx = Gpx().Replace("600", "1e308", StringComparison.Ordinal).Replace("650", "1e308", StringComparison.Ordinal)
+            .Replace("630", "-1e308", StringComparison.Ordinal);
+
+        var route = await ImportedAsync(user, gpx);
+
+        Assert.Null(route.Gain_m);
+        Assert.Equal(route.Id, Assert.Single(await ListAsync(user)).Id);
+    }
+
+    [Fact]
     public async Task A_file_too_large_is_refused()
     {
         Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);

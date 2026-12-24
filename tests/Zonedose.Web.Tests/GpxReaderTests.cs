@@ -97,6 +97,26 @@ public sealed class GpxReaderTests
         Assert.Throws<InvalidGpxException>(() => GpxReader.Read(text));
 
     [Fact]
+    public void Elements_nested_too_deep_are_refused()
+    {
+        // Building a document takes the square of its depth: minutes, for a file within the limit
+        static string Nested(int depth) => Gpx($"<trk><trkseg>{Point1}{Point2}</trkseg></trk><extensions>"
+            + string.Concat(Enumerable.Repeat("<a>", depth)) + string.Concat(Enumerable.Repeat("</a>", depth)) + "</extensions>");
+
+        Assert.Equal(2, GpxReader.Read(Nested(10)).Line.Latitudes.Length);
+        Assert.Throws<InvalidGpxException>(() => GpxReader.Read(Nested(100)));
+        Assert.Throws<InvalidGpxException>(() => GpxReader.Read(string.Concat(Enumerable.Repeat("<a>", 20_000))));
+    }
+
+    [Theory]
+    [InlineData("1e308")]
+    [InlineData("-1e308")]
+    [InlineData("10001")]
+    [InlineData("-1001")]
+    public void An_altitude_found_nowhere_on_earth_is_missing(string altitude) =>
+        Assert.Equal([600, null], GpxReader.Read(Track(Point1 + $"""<trkpt lat="45.51" lon="7.25"><ele>{altitude}</ele></trkpt>""")).Line.AltitudesMeters);
+
+    [Fact]
     public void Too_many_points_are_refused()
     {
         static string Points(int count) => string.Concat(Enumerable.Range(0, count)
