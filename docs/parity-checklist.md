@@ -73,9 +73,9 @@ Archiving loses no working feature. These plans stay open in Zonedose:
 Archiving can be undone; deleting cannot. Each step is the owner's decision.
 
 - [x] Copy the MCP principles (section 4) into this repository: [mcp-server.md](mcp-server.md).
-- [ ] Close the 12 open pull requests of `sportlab`: 11 from Dependabot, and #43, the staging deploy plan that Zonedose's deploy replaced. The unmerged branch `feature/zonedose-backend` was the frontend change that phase 4 brought here.
-- [ ] Say in the README of `sportlab` and of `sportlab-infra` that Zonedose replaces them, with a link.
-- [ ] Archive `sportlab` and `sportlab-infra` on GitHub (`sportlab-infra` has no unmerged work).
+- [x] Close the 12 open pull requests of `sportlab`: 11 from Dependabot, and #43, the staging deploy plan that Zonedose's deploy replaced. The unmerged branch `feature/zonedose-backend` was the frontend change that phase 4 brought here.
+- [x] Say in the README of `sportlab` and of `sportlab-infra` that Zonedose replaces them, with a link.
+- [x] Archive `sportlab` and `sportlab-infra` on GitHub (`sportlab-infra` has no unmerged work). Done on 2026-12-25; the owner chose not to wait for the "After a day" check, since archiving can be undone.
 - [ ] On the homelab, remove the `sportlab-postgres` container, its volume `sportlab-db_sportlab_pgdata` and `/opt/sportlab`. Checked on 2026-12-24: the container runs, and its databases (`sportlab_staging`, `sportlab_prod`, `postgres`) hold only PostGIS's own tables. Check again right before deleting.
 - [ ] In Google Cloud, keep the project and the **development client**: Zonedose uses it on `localhost` ([google-oauth.md](google-oauth.md)). Delete only Sportlab clients for staging or production, if any.
 - [ ] Update `CLAUDE.md`, the README and the [migration plan](orchard-migration-plan.md): cut-over done.
