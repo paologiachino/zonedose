@@ -1,0 +1,74 @@
+<main class="mx-auto flex max-w-5xl flex-col gap-6 px-3.5 py-6 sm:px-6 md:px-10">
+  <app-page-header
+    [trail]="['Allenamento', 'Percorsi']"
+    heading="Percorsi"
+    subtitle="Le uscite che hai in programma, con i tuoi segmenti sul tracciato. Li vedi solo tu."
+  >
+    @if (routes().length > 0) {
+      <button
+        type="button"
+        [class]="ui.primary"
+        [attr.aria-expanded]="importing()"
+        [disabled]="importer()?.busy()"
+        (click)="importing.set(!importing())"
+      >
+        Importa GPX
+      </button>
+    }
+  </app-page-header>
+
+  @if (error(); as message) {
+    <p role="alert" [class]="ui.alert">{{ message }}</p>
+  } @else if (loading()) {
+    <p class="text-muted">Caricamento…</p>
+  } @else {
+    @if (routes().length === 0) {
+      <app-card class="text-muted">
+        <p class="font-bold text-navy">Non hai ancora percorsi.</p>
+        <p class="mt-1">Per portare qui un tour pianificato su Komoot:</p>
+        <ol class="mt-1 list-decimal pl-5">
+          <li>apri il tour su Komoot, dal sito o dall'app;</li>
+          <li>scarica il suo file GPX;</li>
+          <li>sceglilo qui sotto, con lo sport.</li>
+        </ol>
+        <p class="mt-1">
+          Komoot lascia scaricare il file solo se la regione in cui parte il tour è sbloccata nel
+          tuo account. Va bene anche il GPX di un altro sito.
+        </p>
+      </app-card>
+    }
+
+    @if (importing() || routes().length === 0) {
+      <app-card heading="Importa un percorso">
+        <app-route-import (imported)="open($event)" />
+      </app-card>
+    }
+
+    @if (routes().length > 0) {
+      <ul
+        aria-label="Percorsi"
+        class="flex flex-col divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline bg-white shadow-raised"
+      >
+        @for (r of routes(); track r.id) {
+          <li>
+            <a
+              [routerLink]="['/routes', r.id]"
+              class="block px-4 py-3 hover:bg-pearl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-navy"
+            >
+              <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span class="min-w-0 font-bold wrap-anywhere text-navy">{{ r.name }}</span>
+                <span [class]="ui.badge">{{ sportLabels[r.sport] }}</span>
+              </p>
+              <p class="text-sm text-muted">
+                {{ distance(r.length_m) }}
+                @if (r.gain_m !== null) {
+                  · D+ {{ number(r.gain_m, 'm') }}
+                }
+              </p>
+            </a>
+          </li>
+        }
+      </ul>
+    }
+  }
+</main>

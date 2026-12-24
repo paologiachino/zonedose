@@ -200,7 +200,7 @@ Branch `feature/routes-page`.
 
 ### Task 5: The page of a route
 
-Branch `feature/route-detail`.
+Branch `feature/route-page`. Name and sport are changed in one form, "Modifica".
 
 **Files:**
 - Create in `frontend/src/app/features/routes/`: `route-detail.ts`, `route-detail.html`, `route-detail.spec.ts`
