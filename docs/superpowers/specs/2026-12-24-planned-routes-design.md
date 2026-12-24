@@ -189,7 +189,8 @@ Synthetic data only: no real GPX file enters the repository.
 
 ## Delivery
 
-Pull requests to `main`, one at a time, each followed by the sync to `staging`:
+One pull request at a time, to `staging` and then from `staging` to `main` (owner,
+2026-12-24; the first two went to `main` directly):
 
 1. The matcher split in two, with no change in behaviour.
 2. `Zonedose.Routes`: table, GPX reader, API without segments, cleanup.

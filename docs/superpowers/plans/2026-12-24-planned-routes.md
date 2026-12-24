@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-24-planned-routes-design.md`
 
-**Delivery:** one task is one pull request to `main`, on its own branch from the updated `origin/main`, opened when the one before is merged. Each is followed by the sync pull request from `main` to `staging`.
+**Delivery:** one task is one pull request, on its own branch, opened when the one before is merged. Tasks 1 and 2 went to `main`, then to `staging`. From Task 3 on (owner, 2026-12-24) each goes to `staging`, from the updated `origin/staging`, then a second pull request brings `staging` into `main`.
 
 ## Global Constraints
 
