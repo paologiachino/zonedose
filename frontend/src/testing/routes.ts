@@ -85,8 +85,12 @@ export function placeConditions(changes: Partial<PlaceConditions> = {}): PlaceCo
   };
 }
 
-export function routeConditions(points: PlaceConditions[]): RouteConditions {
+export function routeConditions(
+  points: PlaceConditions[],
+  can_read_stations = false,
+): RouteConditions {
   return {
+    can_read_stations,
     source: {
       name: 'Synthetic source',
       url: 'https://source.test/',

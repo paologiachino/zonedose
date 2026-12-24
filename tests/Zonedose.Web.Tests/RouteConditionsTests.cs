@@ -42,6 +42,7 @@ public sealed class RouteConditionsTests(OrchardFixture orchard) : IDisposable
 
         var answer = await user.GetFromJsonAsync<JsonElement>(await ImportedAsync(user) + "/conditions", Token);
 
+        Assert.True(answer.GetProperty("can_read_stations").GetBoolean());
         Assert.Equal("CC BY 4.0", answer.GetProperty("source").GetProperty("licence").GetString());
         var points = answer.GetProperty("points").EnumerateArray().ToArray();
         Assert.Equal(["start", "highest", "finish"], points.Select(p => p.GetProperty("roles")[0].GetString()));
@@ -187,6 +188,78 @@ public sealed class RouteConditionsTests(OrchardFixture orchard) : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, (await bob.GetAsync(url, Token)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await orchard.ClientFor(OrchardFixture.SiteHost).GetAsync(url, Token)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await (await orchard.SignedInAsync(GoogleUser.New())).GetAsync(url, Token)).StatusCode);
+        Assert.Empty(orchard.Weather.Requests);
+    }
+
+    [Fact]
+    public async Task A_service_that_does_not_say_it_cannot_read_stations()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (user, _) = await orchard.ActiveUserAsync();
+        var url = await ImportedAsync(user) + "/conditions";
+        orchard.Weather.Answer = _ => Task.FromResult(FakeWeather.Json(
+            FakeWeather.Conditions(3).Replace("\"can_read_stations\":true,", "", StringComparison.Ordinal)));
+
+        Assert.False((await user.GetFromJsonAsync<JsonElement>(url, Token)).GetProperty("can_read_stations").GetBoolean());
+    }
+
+    [Fact]
+    public async Task A_station_is_read_with_its_number_only()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (user, _) = await orchard.ActiveUserAsync();
+
+        var response = await user.PostAsync("/api/routes/stations/1340/read", new { });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var answer = await response.Content.ReadFromJsonAsync<JsonElement>(Token);
+        Assert.True(answer.GetProperty("read").GetBoolean());
+        Assert.Equal(new DateTimeOffset(2026, 12, 24, 14, 20, 0, TimeSpan.Zero), answer.GetProperty("read_at").GetDateTimeOffset());
+        var request = Assert.Single(orchard.Weather.Requests);
+        Assert.Equal(("POST", "http://weather.test/api/v1/stations/1340/read", ""), (request.Method, request.Url, request.Body));
+        Assert.Equal(["Accept"], request.Headers);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, "{}", HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.TooManyRequests, "{}", HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "{}", HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.InternalServerError, "{}", HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.OK, "{}", HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.OK, "<html>", HttpStatusCode.ServiceUnavailable)]
+    public async Task A_station_that_was_not_read_says_why(HttpStatusCode status, string body, HttpStatusCode expected)
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (user, _) = await orchard.ActiveUserAsync();
+        orchard.Weather.Answer = _ => Task.FromResult(FakeWeather.Json(body, status));
+
+        Assert.Equal(expected, (await user.PostAsync("/api/routes/stations/1340/read", new { })).StatusCode);
+        // Never twice on its own: it weighs on the source
+        Assert.Single(orchard.Weather.Requests);
+    }
+
+    [Fact]
+    public async Task A_station_can_take_longer_than_the_conditions()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (user, _) = await orchard.ActiveUserAsync();
+        orchard.Weather.Answer = async ct =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(3), ct);
+            return FakeWeather.Json("""{"read":false,"read_at":"2026-12-24T14:20:00+00:00"}""");
+        };
+
+        Assert.Equal(HttpStatusCode.OK, (await user.PostAsync("/api/routes/stations/1340/read", new { })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Only_active_users_have_a_station_read()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        const string url = "/api/routes/stations/1340/read";
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await orchard.ClientFor(OrchardFixture.SiteHost).PostAsync(url, new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await orchard.SignedInAsync(GoogleUser.New())).PostAsync(url, new { })).StatusCode);
         Assert.Empty(orchard.Weather.Requests);
     }
 

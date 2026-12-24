@@ -102,9 +102,14 @@ Dati non validati: Regione Autonoma Valle d'Aosta, Centro Funzionale, CC BY 4.0
   own values.
 - Values of the same station at different hours each say their hour. A day other
   than today is said: "ieri alle 23:00".
-- A period whose last hour is more than 3 hours old says so: "fino alle 3:00".
-- A period with more than 2 hours missing says so: "(misurate 14 ore su 24)". The last
-  one or two can still be on their way from the stations.
+- A period whose last hour is more than 6 hours old says so: "fino alle 3:00". The
+  stations are read every 4 hours, so 5 is normal.
+- A period with more than 2 hours missing says so: "(misurate 14 ore su 24)". Those
+  after its last value do not count: they are still to come.
+- "Aggiorna", beside each station, has it read now: `POST /api/routes/stations/{id}/read`,
+  then the page asks for the conditions again. Only the number of the station is sent.
+  The limits are those of `meteo-vda`: once an hour for a station ("Già aggiornata"),
+  10 an hour in all. Not shown where the service cannot do it (`can_read_stations`).
 - No change in the snow is "neve invariata": "neve 0 cm" would read as no snow.
 - "Precipitazioni", not "pioggia": in winter the gauge melts snow (my call).
 - "Mostra di più" opens humidity, one hour of precipitation and the last 72 hours.

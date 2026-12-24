@@ -168,12 +168,13 @@ describe('byStation', () => {
     expect(at('2026-07-01T13:00:00Z', '2026-07-01T13:30:00Z')).toBe('4 °C · alle 15:00');
   });
 
-  it('says until when a period was measured, if it stopped over 3 hours ago', () => {
+  it('says until when a period was measured, if it stopped over 6 hours ago', () => {
     const until = (last_measured_at: string) =>
       only(place({}, { precipitation: { ...period({ last_measured_at }), total: 2 } })).day[0];
-    expect(until('2026-12-24T12:30:00Z')).toBe('Ultime 24 ore: precipitazioni 2 mm');
-    expect(until('2026-12-24T12:00:00Z')).toBe(
-      'Ultime 24 ore: precipitazioni 2 mm (fino alle 13:00)',
+    // The stations are read every 4 hours, and their last hours come late
+    expect(until('2026-12-24T09:30:00Z')).toBe('Ultime 24 ore: precipitazioni 2 mm');
+    expect(until('2026-12-24T09:00:00Z')).toBe(
+      'Ultime 24 ore: precipitazioni 2 mm (fino alle 10:00)',
     );
     expect(until('2026-12-24T00:00:00Z')).toBe(
       "Ultime 24 ore: precipitazioni 2 mm (fino all'1:00)",
@@ -186,7 +187,7 @@ describe('byStation', () => {
     );
   });
 
-  it('says on how many hours a period was measured, but not for the last ones, still to come', () => {
+  it('says on how many hours a period was measured, but not for those after its last value', () => {
     const day = (hours: number, last_measured_at = AT_15) => {
       const measuredFor = period({ hours, last_measured_at });
       return only(
@@ -199,17 +200,24 @@ describe('byStation', () => {
         ),
       ).day;
     };
-    expect(day(22)).toEqual(['Ultime 24 ore: da 3 a 6 °C · precipitazioni 2 mm']);
-    expect(day(21)).toEqual([
-      'Ultime 24 ore: da 3 a 6 °C · precipitazioni 2 mm (misurate 21 ore su 24)',
+    const whole = ['Ultime 24 ore: da 3 a 6 °C · precipitazioni 2 mm'];
+    // One hour is still to come, two are missing
+    expect(day(21)).toEqual(whole);
+    expect(day(20)).toEqual([
+      'Ultime 24 ore: da 3 a 6 °C · precipitazioni 2 mm (misurate 20 ore su 24)',
+    ]);
+    // Just before the next reading: five hours still to come, then also a hole
+    expect(day(19, '2026-12-24T10:00:00Z')).toEqual(whole);
+    expect(day(16, '2026-12-24T10:00:00Z')).toEqual([
+      'Ultime 24 ore: da 3 a 6 °C · precipitazioni 2 mm (misurate 16 ore su 24)',
     ]);
     expect(day(14, '2026-12-24T08:00:00Z')).toEqual([
       'Ultime 24 ore: da 3 a 6 °C · precipitazioni 2 mm (misurate 14 ore su 24, fino alle 9:00)',
     ]);
     const threeDays = (hours: number) =>
       only(place({}, {}, { precipitation: { ...period({ hours }), total: 5 } })).more;
-    expect(threeDays(70)).toEqual(['Ultime 72 ore: precipitazioni 5 mm']);
-    expect(threeDays(69)).toEqual(['Ultime 72 ore: precipitazioni 5 mm (misurate 69 ore su 72)']);
+    expect(threeDays(69)).toEqual(['Ultime 72 ore: precipitazioni 5 mm']);
+    expect(threeDays(68)).toEqual(['Ultime 72 ore: precipitazioni 5 mm (misurate 68 ore su 72)']);
   });
 
   it('does not round a frost away', () => {

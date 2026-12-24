@@ -96,8 +96,16 @@ export interface PlaceConditions {
 
 /** GET /api/routes/{id}/conditions: the places in the order met, and whose data they are. */
 export interface RouteConditions {
+  /** Whether a station can be read again now. */
+  can_read_stations: boolean;
   source: { name: string; url: string; licence: string; note: string };
   points: PlaceConditions[];
+}
+
+/** POST /api/routes/stations/{id}/read: when it was read; not now if it was less than an hour ago. */
+export interface StationReading {
+  read: boolean;
+  read_at: string;
 }
 
 export interface NewRoute {
@@ -141,6 +149,11 @@ export class RoutesService {
   /** The weather measured near a route; null where there is no weather service. */
   conditions(id: number): Promise<RouteConditions | null> {
     return firstValueFrom(this.http.get<RouteConditions | null>(`${BASE}/${id}/conditions`));
+  }
+
+  /** Has a station read from the source now, which can take some seconds. */
+  readStation(id: number): Promise<StationReading> {
+    return firstValueFrom(this.http.post<StationReading>(`${BASE}/stations/${id}/read`, null));
   }
 
   import(route: NewRoute): Promise<PlannedRouteDetail> {
