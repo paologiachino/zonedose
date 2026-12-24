@@ -33,7 +33,8 @@
         "OrchardCore.Deployment",
         "Zonedose.Platform",
         "Zonedose.Accounts",
-        "Zonedose.Garmin"
+        "Zonedose.Garmin",
+        "Zonedose.Routes"
       ]
     },
     {

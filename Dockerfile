@@ -8,6 +8,7 @@ COPY src/Zonedose.Web/Zonedose.Web.csproj src/Zonedose.Web/
 COPY src/Modules/Zonedose.Platform/Zonedose.Platform.csproj src/Modules/Zonedose.Platform/
 COPY src/Modules/Zonedose.Accounts/Zonedose.Accounts.csproj src/Modules/Zonedose.Accounts/
 COPY src/Modules/Zonedose.Garmin/Zonedose.Garmin.csproj src/Modules/Zonedose.Garmin/
+COPY src/Modules/Zonedose.Routes/Zonedose.Routes.csproj src/Modules/Zonedose.Routes/
 RUN dotnet restore src/Zonedose.Web/Zonedose.Web.csproj
 COPY src/ src/
 RUN dotnet publish src/Zonedose.Web/Zonedose.Web.csproj -c Release -o /app --no-restore
