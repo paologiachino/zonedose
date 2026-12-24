@@ -26,6 +26,12 @@ public static class GpxReader
 
     public const int MaxPoints = 50_000;
 
+    /// <summary>Far more than a GPX needs, extensions included.</summary>
+    private const int MaxDepth = 32;
+
+    /// <summary>Beyond the lowest and the highest places on earth: an altitude outside is an error of the file.</summary>
+    private const double MinAltitude = -1_000, MaxAltitude = 10_000;
+
     private static readonly XmlReaderSettings Settings = new() { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
 
     /// <exception cref="InvalidGpxException">The text is not a GPX that can be used.</exception>
@@ -60,9 +66,22 @@ public static class GpxReader
 
     private static XElement Parse(string text)
     {
+        text = text.TrimStart('\uFEFF');
         try
         {
-            using var reader = XmlReader.Create(new StringReader(text.TrimStart('\uFEFF')), Settings);
+            // First on its own: building the document takes the square of its depth,
+            // minutes for a small file nested on purpose
+            using (var depth = XmlReader.Create(new StringReader(text), Settings))
+            {
+                while (depth.Read())
+                {
+                    if (depth.Depth > MaxDepth)
+                    {
+                        throw new InvalidGpxException("The file is not a GPX: its elements are nested too deep");
+                    }
+                }
+            }
+            using var reader = XmlReader.Create(new StringReader(text), Settings);
             return XDocument.Load(reader).Root!;
         }
         catch (XmlException)
@@ -91,7 +110,9 @@ public static class GpxReader
             ? value
             : throw new InvalidGpxException("A point of the GPX has no valid coordinates");
 
-    private static double? Altitude(XElement point) => Number(Children(point, "ele").FirstOrDefault()?.Value);
+    /// <summary>An altitude found nowhere on earth counts as missing: sums of huge numbers would not be numbers any more.</summary>
+    private static double? Altitude(XElement point) =>
+        Number(Children(point, "ele").FirstOrDefault()?.Value) is { } value and >= MinAltitude and <= MaxAltitude ? value : null;
 
     private static double? Number(string? text) =>
         double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && double.IsFinite(value) ? value : null;

@@ -44,6 +44,9 @@ public static class SegmentMatcher
     /// <summary>Track and line are compared at points this far apart.</summary>
     private const double StepMeters = 10;
 
+    /// <summary>The most points added to a planned line: enough for 1000 km at the full detail.</summary>
+    private const int MaxFilledPoints = 100_000;
+
     /// <summary>The speed at a moment is the average over this long around it, since a single GPS step is noisy.</summary>
     private const double SpeedWindowSeconds = 10;
 
@@ -89,12 +92,44 @@ public static class SegmentMatcher
     /// <summary>The stretches of a line without times that cover the segment, in order; they never overlap.</summary>
     public static IReadOnlyList<CoveredStretch> Covered(SegmentLine path, SegmentLine line, double toleranceMeters, double lengthTolerance)
     {
-        var along = path.DistancesMeters;
-        return [.. Find(path.Longitudes, path.Latitudes, along, line, toleranceMeters, lengthTolerance)
+        var (longitudes, latitudes, along, edges) = Fill(path);
+        return [.. Find(longitudes, latitudes, along, line, toleranceMeters, lengthTolerance)
             .Select(s => new CoveredStretch(
                 s.From.In(along), s.To.In(along),
-                s.From.Fraction < 1 ? s.From.Edge : s.From.Edge + 1,
-                s.To.Fraction > 0 ? s.To.Edge + 1 : s.To.Edge))];
+                // An end on a point of the path is that point; one in between, the point before or after
+                s.From.Fraction < 1 ? edges[s.From.Edge] : edges[s.From.Edge + 1],
+                PointAfter(s.To.Fraction > 0 ? s.To.Edge + 1 : s.To.Edge)))];
+
+        int PointAfter(int i) => i == 0 || edges[i] != edges[i - 1] ? edges[i] : edges[i] + 1;
+    }
+
+    /// <summary>
+    /// The path with points in between, as close together as a watch records them.
+    /// A planner can draw a straight road with its two ends only; out and back on it,
+    /// the single edge of each way passes every place as near as the other, and the
+    /// two visits could not be told apart. <c>Edges</c> has, for each point, the
+    /// point of the path it is on or comes after.
+    /// </summary>
+    private static (double[] Longitudes, double[] Latitudes, double[] Along, int[] Edges) Fill(SegmentLine path)
+    {
+        var (longitudes, latitudes, along, edges) = (new List<double>(), new List<double>(), new List<double>(), new List<int>());
+        // A line across the world gets longer steps: the work has a limit whatever the file says
+        var step = Math.Max(StepMeters, path.LengthMeters / MaxFilledPoints);
+        for (var i = 0; i < path.Longitudes.Length; i++)
+        {
+            var pieces = i < path.Longitudes.Length - 1
+                ? Math.Max(1, (int)Math.Ceiling((path.DistancesMeters[i + 1] - path.DistancesMeters[i]) / step))
+                : 1;
+            for (var piece = 0; piece < pieces; piece++)
+            {
+                var at = new Position(i, (double)piece / pieces);
+                longitudes.Add(piece == 0 ? path.Longitudes[i] : at.In(path.Longitudes));
+                latitudes.Add(piece == 0 ? path.Latitudes[i] : at.In(path.Latitudes));
+                along.Add(piece == 0 ? path.DistancesMeters[i] : at.In(path.DistancesMeters));
+                edges.Add(i);
+            }
+        }
+        return ([.. longitudes], [.. latitudes], [.. along], [.. edges]);
     }
 
     /// <summary>The stretches of a path that follow the segment all the way, in the order they were covered; they never overlap.</summary>
