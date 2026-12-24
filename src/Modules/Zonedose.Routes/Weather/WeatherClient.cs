@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -45,7 +46,8 @@ public sealed class WeatherClient : IDisposable
                 PooledConnectionLifetime = TimeSpan.FromMinutes(15),
             })
             : new HttpClient(_options.Handler, disposeHandler: false);
-        _http.Timeout = _options.Timeout;
+        // Each question has its own
+        _http.Timeout = System.Threading.Timeout.InfiniteTimeSpan;
         _http.MaxResponseContentBufferSize = MaxResponseBytes;
         _logger = logger;
     }
@@ -61,22 +63,49 @@ public sealed class WeatherClient : IDisposable
         {
             Content = JsonContent.Create(new Question([.. places.Select(p => new QuestionPoint(p.Latitude, p.Longitude, p.ElevationMeters))]), options: Json),
         };
-        request.Headers.Accept.ParseAdd("application/json");
-        try
+        return await SendAsync(request, _options.Timeout, async (response, limited) =>
         {
-            using var response = await _http.SendAsync(request, ct);
-            if (!response.IsSuccessStatusCode)
-            {
-                throw Unavailable($"answered {(int)response.StatusCode}");
-            }
-            var answer = JsonSerializer.Deserialize<WeatherAnswer>(await response.Content.ReadAsByteArrayAsync(ct), Json);
+            var answer = await AnswerAsync<WeatherAnswer>(response, limited);
             // Paired with the places by position: with another number, a value could be shown at the wrong one
-            return answer is not null && answer.Points.Count == places.Count && answer.Points.All(p => p is not null)
+            return answer.Points.Count == places.Count && answer.Points.All(p => p is not null)
                 ? answer
                 : throw Unavailable("gave an incomplete answer");
+        }, ct);
+    }
+
+    /// <summary>
+    /// Has a station read from the source now, which can take some seconds. Without a reading,
+    /// the status says why: 404 no such station, 429 too many read in the last hour.
+    /// </summary>
+    /// <exception cref="WeatherUnavailableException">It was not read, or there is no usable answer.</exception>
+    public async Task<(HttpStatusCode Status, StationReading? Reading)> ReadStationAsync(int station, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_options.Address!, $"api/v1/stations/{station}/read"));
+        return await SendAsync(request, _options.ReadingTimeout, async (response, limited) =>
+            response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.TooManyRequests
+                ? (response.StatusCode, null)
+                : (HttpStatusCode.OK, (StationReading?)await AnswerAsync<StationReading>(response, limited)), ct);
+    }
+
+    private async Task<T> AnswerAsync<T>(HttpResponseMessage response, CancellationToken ct)
+        where T : class =>
+        response.IsSuccessStatusCode
+            ? JsonSerializer.Deserialize<T>(await response.Content.ReadAsByteArrayAsync(ct), Json) ?? throw Unavailable("gave an empty answer")
+            : throw Unavailable($"answered {(int)response.StatusCode}");
+
+    private async Task<T> SendAsync<T>(
+        HttpRequestMessage request, TimeSpan timeout, Func<HttpResponseMessage, CancellationToken, Task<T>> read, CancellationToken ct)
+    {
+        request.Headers.Accept.ParseAdd("application/json");
+        using var limited = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limited.CancelAfter(timeout);
+        try
+        {
+            using var response = await _http.SendAsync(request, limited.Token);
+            return await read(response, limited.Token);
         }
         catch (Exception exception) when (exception is HttpRequestException or JsonException
-            || (exception is TaskCanceledException && !ct.IsCancellationRequested))
+            || (exception is OperationCanceledException && !ct.IsCancellationRequested))
         {
             throw Unavailable($"gave no usable answer ({exception.GetType().Name})", exception);
         }

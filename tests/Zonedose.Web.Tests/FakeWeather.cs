@@ -20,6 +20,7 @@ public sealed class FakeWeather : HttpMessageHandler
     /// <summary>One value at every point, whose snow depth is its position in the question; the rest is "no data".</summary>
     public static string Conditions(int points) => JsonSerializer.Serialize(new
     {
+        can_read_stations = true,
         source = new { name = "Synthetic source", url = "https://source.test/", licence = "CC BY 4.0", note = "Not validated." },
         points = Enumerable.Range(0, points).Select(i => new Dictionary<string, object?>
         {
@@ -55,6 +56,10 @@ public sealed class FakeWeather : HttpMessageHandler
         if (Answer is not null)
         {
             return await Answer(cancellationToken);
+        }
+        if (request.RequestUri.AbsolutePath.EndsWith("/read", StringComparison.Ordinal))
+        {
+            return Json("""{"read":true,"read_at":"2026-12-24T14:20:00+00:00"}""");
         }
         using var question = JsonDocument.Parse(body);
         return Json(Conditions(question.RootElement.GetProperty("points").GetArrayLength()));

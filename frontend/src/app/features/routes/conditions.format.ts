@@ -26,11 +26,14 @@ interface Entry {
 
 const HOUR_MS = 3_600_000;
 
-/** A period that ended before this is not about now any more: it says until when. */
-const STALE_MS = 3 * HOUR_MS;
+/**
+ * A period that ended before this is not about now any more: it says until when. The
+ * stations are read every 4 hours, so just before a reading the last values are over 5 hours old.
+ */
+const STALE_MS = 6 * HOUR_MS;
 
-/** The last hours of a station that works can still be on their way: not worth a word. */
-const HOURS_ON_THEIR_WAY = 2;
+/** So few hours without a measurement are not worth a word. */
+const FEW_HOURS = 2;
 
 /** Under this, a station is as high as the place. */
 const SAME_HEIGHT_METERS = 10;
@@ -106,8 +109,12 @@ export function byStation(place: PlaceConditions, now: Date): StationReport[] {
   for (const { hours, part, values } of periods) {
     const addPeriod = (value: MeasuredPeriod & { hours?: number }, text: string) => {
       const measured = value.hours ?? hours;
+      // Those after the last value are not missing: they are still to come, or "until" says it
+      const toCome = Math.floor((now.getTime() - Date.parse(value.last_measured_at)) / HOUR_MS);
       const notes = [
-        hours - measured > HOURS_ON_THEIR_WAY && `misurate ${measured} ore su ${hours}`,
+        value.hours !== undefined &&
+          hours - toCome - measured > FEW_HOURS &&
+          `misurate ${measured} ore su ${hours}`,
         until(value, now),
       ].filter((note) => note);
       const after = notes.length > 0 ? ` (${notes.join(', ')})` : '';

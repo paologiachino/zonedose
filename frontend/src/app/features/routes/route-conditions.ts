@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
   computed,
@@ -41,6 +42,11 @@ export class RouteConditionsView {
   /** The places opened, by position. */
   private readonly open = signal<ReadonlySet<number>>(new Set());
 
+  /** Where the station being read was asked for, and what came of the last one. */
+  protected readonly reading = signal<string | null>(null);
+  protected readonly outcome = signal<{ at: string; text: string } | null>(null);
+
+  protected readonly canRead = computed(() => this.answer()?.can_read_stations ?? false);
   protected readonly source = computed(() => this.answer()?.source);
   protected readonly places = computed(() => {
     const now = this.now();
@@ -60,8 +66,9 @@ export class RouteConditionsView {
 
   protected readonly ui = { link: LINK, secondary: button('secondary') };
 
-  /** Answers to an older request are dropped. */
+  /** Answers to an older request are dropped, and so are those for a route left behind. */
   private request = 0;
+  private readingFor = 0;
 
   constructor() {
     effect(() => {
@@ -69,6 +76,9 @@ export class RouteConditionsView {
       this.state.set('loading');
       this.answer.set(null);
       this.open.set(new Set());
+      this.readingFor = id;
+      this.reading.set(null);
+      this.outcome.set(null);
       void this.load(id);
     });
     const refresh = () => this.refresh();
@@ -99,6 +109,33 @@ export class RouteConditionsView {
       }
       return next;
     });
+  }
+
+  /** Has a station read now, then shows what it measured. One at a time, as the service does. */
+  protected async read(at: string, station: number): Promise<void> {
+    if (this.reading() !== null) {
+      return;
+    }
+    const route = this.routeId();
+    this.reading.set(at);
+    this.outcome.set(null);
+    let text: string;
+    try {
+      text = (await this.api.readStation(station)).read ? 'Aggiornata' : 'Già aggiornata';
+      if (route === this.readingFor) {
+        // Also when it was not read now: that can have been after this page was opened
+        await this.load(route);
+      }
+    } catch (error) {
+      text =
+        error instanceof HttpErrorResponse && error.status === 429
+          ? "Troppi aggiornamenti nell'ultima ora: riprova più tardi"
+          : 'Non aggiornata: riprova più tardi';
+    }
+    if (route === this.readingFor) {
+      this.reading.set(null);
+      this.outcome.set({ at, text });
+    }
   }
 
   private async load(id: number): Promise<void> {

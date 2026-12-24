@@ -156,6 +156,10 @@ Percorsi                               [Importa GPX]
 └──────────────────────────────────────────────────┘
 ```
 
+Above the list, as in "Attività": the sports of the person's routes, then the types of
+the chosen one, with how many each has, and a search in the name. The page has every
+route already, so it filters them itself. The filters stay in the address.
+
 Import: choose the file, the sport and its type, and change the name if wanted. The empty
 page explains how to export the GPX from Komoot. Errors say what is wrong with
 the file.

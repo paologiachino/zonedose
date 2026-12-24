@@ -134,6 +134,98 @@ describe('RouteConditionsView', () => {
     expect(described).toEqual(['Partenza · 580 m', 'Arrivo · 580 m']);
   });
 
+  describe('the reading of a station', () => {
+    const START = place(['start'], { temperature: value(4) });
+    const READ = '/api/routes/stations/1/read';
+    const buttons = () =>
+      [...el().querySelectorAll('button')].filter((b) => text(b).startsWith('Aggiorna'));
+
+    async function openToRead(...points: PlaceConditions[]): Promise<void> {
+      (await ask()).flush(routeConditions(points, true));
+      await settle(fixture);
+    }
+
+    async function click(index = 0) {
+      buttons()[index].click();
+      await settle(fixture);
+      return backend.expectOne({ method: 'POST', url: READ });
+    }
+
+    it('is offered only where it can be done', async () => {
+      await open(START);
+      expect(buttons()).toHaveLength(0);
+    });
+
+    it('is offered for each station, by name', async () => {
+      await openToRead(START, place(['highest']));
+      expect(buttons()).toHaveLength(1);
+      const described = buttons()[0].getAttribute('aria-describedby')!;
+      expect(text(document.getElementById(described)!)).toContain('Stazione Synthetic station');
+    });
+
+    it('shows the new values, without closing what is open', async () => {
+      await openToRead(place(['start'], { temperature: value(4), humidity: value(71) }));
+      [...el().querySelectorAll('button')].find((b) => text(b) === 'Mostra di più')!.click();
+      const request = await click();
+      expect(text(buttons()[0])).toBe('Aggiornamento…');
+      expect(buttons()[0].getAttribute('aria-disabled')).toBe('true');
+      // One at a time
+      buttons()[0].click();
+      await settle(fixture);
+      backend.expectNone(READ);
+
+      request.flush({ read: true, read_at: '2026-12-24T14:20:00Z' });
+      await settle(fixture);
+      backend
+        .expectOne('/api/routes/3/conditions')
+        .flush(
+          routeConditions([place(['start'], { temperature: value(9), humidity: value(60) })], true),
+        );
+      await settle(fixture);
+      expect(text()).toContain('9 °C');
+      expect(text()).toContain('Umidità 60%');
+      expect(text(el().querySelector('[role=status]')!)).toBe('Aggiornata');
+      expect(text(buttons()[0])).toBe('Aggiorna');
+    });
+
+    it('says it beside the button pressed, when a station is near two places', async () => {
+      await openToRead(START, place(['finish'], { temperature: value(4) }));
+      (await click(1)).flush({ read: false, read_at: '2026-12-24T14:20:00Z' });
+      await settle(fixture);
+      backend.expectOne('/api/routes/3/conditions').flush(routeConditions([START, START], true));
+      await settle(fixture);
+      const said = [...el().querySelectorAll('[role=status]')].map((s) => text(s));
+      expect(said).toEqual(['', 'Già aggiornata']);
+    });
+
+    it.each([
+      [429, "Troppi aggiornamenti nell'ultima ora: riprova più tardi"],
+      [503, 'Non aggiornata: riprova più tardi'],
+      [404, 'Non aggiornata: riprova più tardi'],
+    ])('keeps the values when the answer is %d', async (status, message) => {
+      await openToRead(START);
+      (await click()).flush(null, { status, statusText: 'No' });
+      await settle(fixture);
+      expect(text()).toContain('4 °C');
+      expect(text(el().querySelector('[role=status]')!)).toBe(message);
+      expect(buttons()[0].getAttribute('aria-disabled')).toBeNull();
+      // Nothing new to ask for
+      backend.expectNone('/api/routes/3/conditions');
+    });
+
+    it('is forgotten on another route', async () => {
+      await openToRead(START);
+      const request = await click();
+      (await ask(4)).flush(routeConditions([START], true));
+      await settle(fixture);
+      expect(text(buttons()[0])).toBe('Aggiorna');
+      request.flush({ read: true, read_at: '2026-12-24T14:20:00Z' });
+      await settle(fixture);
+      expect(text(el().querySelector('[role=status]')!)).toBe('');
+      backend.expectNone('/api/routes/4/conditions');
+    });
+  });
+
   describe('on a page left open', () => {
     const EVENING = '2026-12-24T21:10:00Z';
     let hidden: boolean;
