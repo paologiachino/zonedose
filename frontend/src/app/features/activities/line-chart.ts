@@ -134,6 +134,9 @@ export interface LineOptions {
   xRange?: { min: number; max: number } | null;
 }
 
+/** Under the heart rate: the same fill as the elevation profile's. */
+const AREA_ALPHA = 0.1;
+
 /** The selected stretch, shaded in navy as on the elevation profile. */
 const SELECTION_FILL = withAlpha(NAVY, 0.08);
 
@@ -175,6 +178,8 @@ export function lineOption(axis: Axis, series: Series, options: LineOptions): Ch
     ...(second ? [second] : []),
   ];
   const selection = options.selection ?? null;
+  // Not in a comparison: one fill over the other would hide which is which
+  const filled = series.key === 'heart_rate' && !second;
   return {
     animation: false,
     grid: { left: 56, right: 16, top: second ? 28 : 12, bottom: 28 },
@@ -222,6 +227,7 @@ export function lineOption(axis: Axis, series: Series, options: LineOptions): Ch
       connectNulls: false,
       lineStyle: { color: l.colour, width: 2 },
       itemStyle: { color: l.colour },
+      ...(filled ? { areaStyle: { color: withAlpha(l.colour, AREA_ALPHA) } } : {}),
       data: l.axis.values.map((x, k) => [x, l.series.values[k] ?? null]),
       ...(i === 0 && selection
         ? {
