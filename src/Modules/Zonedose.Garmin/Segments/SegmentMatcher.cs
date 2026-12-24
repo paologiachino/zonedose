@@ -18,6 +18,12 @@ public sealed record SegmentPass(
     double? AveragePowerWatts);
 
 /// <summary>
+/// Where a line covers a segment: metres from the start of the line, and the
+/// points of the line that enclose the stretch.
+/// </summary>
+public sealed record CoveredStretch(double FromMeters, double ToMeters, int FromPoint, int ToPoint);
+
+/// <summary>
 /// Finds the passes of a track on a segment. A pass goes from the moment of
 /// leaving the segment's start to the moment of reaching its end, covers about
 /// the segment's length, and follows its line all the way.
@@ -26,6 +32,9 @@ public sealed record SegmentPass(
 /// each at their own pace but never going back, and must never be farther apart
 /// than the tolerance. One measure that refuses a parallel road, a detour, a
 /// short cut, the other direction and a stretch covered only in part.
+///
+/// A planned route has no times, so no passes: the same rule tells which stretches
+/// of its line cover the segment.
 ///
 /// Distances are measured on a plane touching the segment's start: exact enough
 /// over the size of a segment, and far cheaper than on the sphere.
@@ -72,27 +81,46 @@ public static class SegmentMatcher
     /// <summary>The passes of the track on the line, in the order they were covered; they never overlap.</summary>
     public static IReadOnlyList<SegmentPass> Passes(StoredTrack track, SegmentLine line, SegmentRules rules)
     {
-        if (track.Seconds.Length < 2)
+        var along = TrackDistance.Along(track);
+        return [.. Find(track.Longitudes, track.Latitudes, along, line, rules.ToleranceMeters, SegmentSports.LengthTolerance)
+            .Select((s, i) => Measure(track, along, s.From, s.To, s.To.In(along) - s.From.In(along), i + 1, rules))];
+    }
+
+    /// <summary>The stretches of a line without times that cover the segment, in order; they never overlap.</summary>
+    public static IReadOnlyList<CoveredStretch> Covered(SegmentLine path, SegmentLine line, double toleranceMeters, double lengthTolerance)
+    {
+        var along = path.DistancesMeters;
+        return [.. Find(path.Longitudes, path.Latitudes, along, line, toleranceMeters, lengthTolerance)
+            .Select(s => new CoveredStretch(
+                s.From.In(along), s.To.In(along),
+                s.From.Fraction < 1 ? s.From.Edge : s.From.Edge + 1,
+                s.To.Fraction > 0 ? s.To.Edge + 1 : s.To.Edge))];
+    }
+
+    /// <summary>The stretches of a path that follow the segment all the way, in the order they were covered; they never overlap.</summary>
+    private static List<(Position From, Position To)> Find(
+        double[] longitudes, double[] latitudes, double[] along, SegmentLine line, double tolerance, double lengthTolerance)
+    {
+        if (longitudes.Length < 2)
         {
             return [];
         }
         var project = Plane(line.Longitudes[0], line.Latitudes[0]);
-        Point[] path = [.. track.Longitudes.Zip(track.Latitudes, project)];
+        Point[] path = [.. longitudes.Zip(latitudes, project)];
         Point[] shape = [.. line.Longitudes.Zip(line.Latitudes, project)];
-        var along = TrackDistance.Along(track);
-        var starts = Crossings(path, along, shape[0], rules.ToleranceMeters, departure: true);
+        var starts = Crossings(path, along, shape[0], tolerance, departure: true);
         if (starts.Count == 0)
         {
             return [];
         }
-        var ends = Crossings(path, along, shape[^1], rules.ToleranceMeters, departure: false);
+        var ends = Crossings(path, along, shape[^1], tolerance, departure: false);
         var steps = Resample(shape);
 
         bool Covers(Position start, Position end) =>
-            Math.Abs(end.In(along) - start.In(along) - line.LengthMeters) <= SegmentSports.LengthTolerance * line.LengthMeters
-            && Follows(Resample(Part(path, start, end)), steps, rules.ToleranceMeters);
+            Math.Abs(end.In(along) - start.In(along) - line.LengthMeters) <= lengthTolerance * line.LengthMeters
+            && Follows(Resample(Part(path, start, end)), steps, tolerance);
 
-        var passes = new List<SegmentPass>();
+        var found = new List<(Position From, Position To)>();
         var free = Position.Start;
         foreach (var end in ends)
         {
@@ -100,12 +128,12 @@ public static class SegmentMatcher
             {
                 continue;
             }
-            passes.Add(Measure(track, along, from, to, to.In(along) - from.In(along), passes.Count + 1, rules));
+            found.Add((from, to));
             free = to;
         }
-        return passes;
+        return found;
 
-        // When a new pass can leave this crossing of the start, not before the last one ended. The next
+        // When a new stretch can leave this crossing of the start, not before the last one ended. The next
         // lap of a loop whose end is past its start has already begun by then: it starts right there.
         IEnumerable<Position> Departures(Crossing start)
         {
@@ -113,8 +141,8 @@ public static class SegmentMatcher
             {
                 yield return moment;
             }
-            if (passes.Count > 0 && start.FirstEdge <= free.Edge && free.Edge <= start.LastEdge
-                && Distance(free.In(path), shape[0]) <= rules.ToleranceMeters)
+            if (found.Count > 0 && start.FirstEdge <= free.Edge && free.Edge <= start.LastEdge
+                && Distance(free.In(path), shape[0]) <= tolerance)
             {
                 yield return free;
             }
