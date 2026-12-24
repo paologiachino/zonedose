@@ -268,6 +268,7 @@ export class ActivityDetail {
     () => this.track()?.altitude_m.some((a) => a !== null) ?? false,
   );
 
+  /** What the watch measured along the track; null where it measured nothing. */
   protected readonly charts = computed(() => {
     const track = this.track();
     if (!track) {
@@ -275,10 +276,14 @@ export class ActivityDetail {
     }
     const charts = trackCharts(track, this.detail()?.activity.sport);
     // The altitude has its own profile, with the stretch selection
+    const series = charts.series.filter((s) => s.key !== 'altitude');
+    if (series.length === 0) {
+      return null;
+    }
     const xs = charts.axis.values;
     return {
       ...charts,
-      series: charts.series.filter((s) => s.key !== 'altitude'),
+      series,
       // The same x scale as the elevation profile, so the pointers line up
       xRange: { min: xs[0] ?? 0, max: xs.at(-1) ?? 0 },
     };

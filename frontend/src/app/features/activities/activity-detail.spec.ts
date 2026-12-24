@@ -153,4 +153,29 @@ describe('ActivityDetail segments', () => {
     await open('cycling', 'road_biking', null);
     expect(el().querySelector('app-activity-segments')).toBeNull();
   });
+
+  it('has the charts in a section of their own, after the route', async () => {
+    await open('running', 'running');
+    const route = el().querySelector('#track-content')!;
+    const measures = el().querySelector('#measures-content')!;
+    expect(el().querySelector('#measures-title')?.textContent).toContain('Andamento');
+    expect(route.querySelector('app-track-charts')).toBeNull();
+    expect(route.querySelector('app-elevation-profile')).not.toBeNull();
+    expect(measures.querySelector('app-track-charts')).not.toBeNull();
+    expect(route.compareDocumentPosition(measures) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('has no section for the charts when the watch measured nothing', async () => {
+    const track = syntheticTrack();
+    const none = track.seconds.map(() => null);
+    await open('running', 'running', {
+      ...track,
+      heart_rate: none,
+      speed_mps: none,
+      power_w: none,
+      cadence_rpm: none,
+    });
+    expect(el().querySelector('#track-content')).not.toBeNull();
+    expect(el().querySelector('#measures-content')).toBeNull();
+  });
 });

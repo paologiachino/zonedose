@@ -95,17 +95,19 @@
                 [range]="selection()"
                 (created)="reloadSegments()"
               />
-            }
-            @if (charts(); as c) {
-              <app-track-charts
-                [charts]="c"
-                [group]="group()"
-                [selection]="selection()"
-                [pointer]="hasProfile() ? null : mapHover()"
-                (hover)="hover.set($event)"
-              />
             }</div></ng-template
       ></app-page-section>
+      @if (charts(); as c) {
+        <app-page-section key="measures" [headingClass]="sectionHeading" heading="Andamento"
+          ><ng-template
+            ><app-track-charts
+              [charts]="c"
+              [group]="group()"
+              [selection]="selection()"
+              [pointer]="hasProfile() ? null : mapHover()"
+              (hover)="hover.set($event)" /></ng-template
+        ></app-page-section>
+      }
       @if (hasSegments()) {
         <app-activity-segments [activityId]="d.activity.id" />
       }
