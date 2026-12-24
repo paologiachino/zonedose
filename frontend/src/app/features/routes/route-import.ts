@@ -1,24 +1,17 @@
 import { Component, computed, DestroyRef, inject, output, signal } from '@angular/core';
 
-import { ChipGroup, ChipOption, OptionValue } from '../../shared/ui/chip-group';
 import { button, FIELD_LABEL, INPUT } from '../../shared/ui/ui-classes';
-import {
-  describeRouteError,
-  MAX_GPX_MEGABYTES,
-  MAX_ROUTE_NAME,
-  ROUTE_SPORT_LABELS,
-  ROUTE_SPORTS,
-  TOO_LARGE,
-} from './routes.format';
+import { describeRouteError, MAX_GPX_MEGABYTES, MAX_ROUTE_NAME, TOO_LARGE } from './routes.format';
+import { RouteSportFields } from './route-sport';
 import { PlannedRouteDetail, RoutesService, RouteSport } from './routes.service';
 
 /**
- * The form that imports a GPX file: the file, the sport, which the file does not
- * say reliably, and a name if the one in the file will not do.
+ * The form that imports a GPX file: the file, the sport and its type, which the
+ * file does not say reliably, and a name if the one in the file will not do.
  */
 @Component({
   selector: 'app-route-import',
-  imports: [ChipGroup],
+  imports: [RouteSportFields],
   template: `
     <form class="flex flex-col gap-4" (submit)="send($event)">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -33,15 +26,7 @@ import { PlannedRouteDetail, RoutesService, RouteSport } from './routes.service'
         <input #picker type="file" hidden (change)="pick(picker)" />
       </div>
 
-      <div class="flex min-w-0 flex-col gap-1.5">
-        <p class="text-[13px] font-bold">Sport</p>
-        <app-chip-group
-          label="Sport"
-          [options]="sports"
-          [selected]="sport()"
-          (selectedChange)="chooseSport($event)"
-        />
-      </div>
+      <app-route-sport [(sport)]="sport" [(type)]="type" />
 
       <label [class]="ui.fieldLabel">
         <span>Nome <span class="font-normal text-muted">(facoltativo)</span></span>
@@ -82,22 +67,15 @@ export class RouteImport {
     secondary: button('secondary'),
   };
   protected readonly maxName = MAX_ROUTE_NAME;
-  protected readonly sports: readonly ChipOption[] = ROUTE_SPORTS.map((value) => ({
-    value,
-    label: ROUTE_SPORT_LABELS[value],
-  }));
 
   protected readonly file = signal<File | null>(null);
   protected readonly sport = signal<RouteSport | null>(null);
+  protected readonly type = signal<string | null>(null);
   protected readonly name = signal('');
   protected readonly error = signal<string | null>(null);
   protected readonly ready = computed(
     () => this.file() !== null && this.sport() !== null && !this.busy(),
   );
-
-  protected chooseSport(value: OptionValue): void {
-    this.sport.set(value as RouteSport);
-  }
 
   protected pick(picker: HTMLInputElement): void {
     const file = picker.files?.[0];
@@ -126,8 +104,14 @@ export class RouteImport {
         this.error.set('Non è stato possibile leggere il file. Sceglilo di nuovo.');
         return;
       }
+      const type = this.type();
       const name = this.name().trim();
-      const route = await this.api.import({ gpx, sport, ...(name && { name }) });
+      const route = await this.api.import({
+        gpx,
+        sport,
+        ...(type && { type }),
+        ...(name && { name }),
+      });
       // Nobody listens once the page was left
       if (!this.destroyRef.destroyed) {
         this.imported.emit(route);

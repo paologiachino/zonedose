@@ -241,6 +241,41 @@ describe('RouteDetailPage', () => {
     expect(button('Modifica').disabled).toBe(false);
   });
 
+  it('says why a route by e-bike has no segments', async () => {
+    await open({ type: 'e_bike_fitness', segments: [] });
+    expect(text()).toContain('E-bike');
+    expect(text()).toContain('Le uscite in e-bike non contano per i segmenti.');
+    expect(text()).not.toContain('Nessuno dei tuoi segmenti');
+  });
+
+  it.each([
+    [null, ['Bici da strada'], { type: 'road_biking' }],
+    ['road_biking', ['Gravel'], { type: 'gravel_cycling' }],
+    ['road_biking', ['Non indicato'], { type: '' }],
+    ['road_biking', ['Altro'], { sport: 'other' }],
+    ['road_biking', ['Altro', 'Trail'], { sport: 'other', type: 'trail_running' }],
+    // There and back, the type is lost: it is said again, or taken away
+    ['road_biking', ['Altro', 'Ciclismo'], { type: '' }],
+  ])('changes the type from %s with %j', async (type, choices, body) => {
+    await open({ type });
+    await press('Modifica');
+    for (const choice of choices) {
+      await press(choice);
+    }
+    await press('Salva');
+    const req = backend.expectOne({ method: 'PATCH', url: '/api/routes/3' });
+    expect(req.request.body).toEqual(body);
+    req.flush(plannedRoute());
+    await settle(fixture);
+    // Read again: an e-bike has no segments, another bike has them
+    backend.expectOne('/api/routes/3').flush(plannedRouteDetail({ type: 'gravel_cycling' }));
+    await settle(fixture);
+    weather(3);
+    await settle(fixture);
+    expect(text()).toContain('Gravel');
+    expect(el().querySelector('form')).toBeNull();
+  });
+
   it('sends nothing when nothing changed, and no empty name', async () => {
     await open();
     await press('Modifica');

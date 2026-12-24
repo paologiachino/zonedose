@@ -17,13 +17,14 @@ namespace Zonedose.Routes.Controllers;
 ///
 /// <list type="bullet">
 /// <item>GET    /api/routes: the routes, latest imported first, without their lines.</item>
-/// <item>POST   /api/routes: {"gpx", "sport", "name"}: a route from the text of a GPX
+/// <item>POST   /api/routes: {"gpx", "sport", "type", "name"}: a route from the text of a GPX
 /// file, which is not kept. Without a name, that of the file. 413 over 5 MB, 422 for
-/// a file that is not a usable GPX, a wrong sport or a bad name.</item>
+/// a file that is not a usable GPX, a wrong sport or type, or a bad name.</item>
 /// <item>GET    /api/routes/{routeId}: one route with its line and the person's segments on it.</item>
 /// <item>GET    /api/routes/{routeId}/conditions: the weather measured near its start, highest
 /// point and finish. 204 without a weather service, 503 if it does not answer.</item>
-/// <item>PATCH  /api/routes/{routeId}: {"name", "sport"}, at least one.</item>
+/// <item>PATCH  /api/routes/{routeId}: {"name", "sport", "type"}, at least one. An empty type
+/// takes it away, and so does another sport.</item>
 /// <item>DELETE /api/routes/{routeId}: deletes it (204).</item>
 /// </list>
 /// </summary>
@@ -65,6 +66,10 @@ public sealed class RoutesController(
         {
             return InvalidSport();
         }
+        if (!IsTypeOf(body.Sport!, body.Type))
+        {
+            return InvalidType(body.Sport!);
+        }
         if (body.Name is not null && ValidName(body.Name) is null)
         {
             return InvalidName();
@@ -82,7 +87,7 @@ public sealed class RoutesController(
         try
         {
             var id = await routes.AddAsync(user!.UserId, ValidName(body.Name) ?? Shortened(gpx.Name) ?? DefaultName, body.Sport!,
-                gpx.Line, climb?.Gain, climb?.Loss, clock.GetUtcNow(), ct);
+                body.Type is "" ? null : body.Type, gpx.Line, climb?.Gain, climb?.Loss, clock.GetUtcNow(), ct);
             return await DetailAsync(user.UserId, id, ct) is { } detail ? Created($"/api/routes/{id}", detail) : Missing();
         }
         catch (AccountDeletedException)
@@ -140,9 +145,9 @@ public sealed class RoutesController(
         {
             return error;
         }
-        if (body is null or { Name: null, Sport: null })
+        if (body is null or { Name: null, Sport: null, Type: null })
         {
-            return Invalid("name or sport is required");
+            return Invalid("name, sport or type is required");
         }
         if (body.Sport is not null && !RouteSports.All.Contains(body.Sport))
         {
@@ -153,7 +158,21 @@ public sealed class RoutesController(
         {
             return InvalidName();
         }
-        return await routes.UpdateAsync(user!.UserId, routeId, name, body.Sport, ct)
+        var sport = body.Sport;
+        if (body.Type is { Length: > 0 } type)
+        {
+            // Written with the sport it belongs to, or one changed meanwhile would be left with it
+            sport ??= (await routes.GetAsync(user!.UserId, routeId, ct))?.Route.Sport;
+            if (sport is null)
+            {
+                return Missing();
+            }
+            if (!IsTypeOf(sport, type))
+            {
+                return InvalidType(sport);
+            }
+        }
+        return await routes.UpdateAsync(user!.UserId, routeId, name, sport, body.Type, ct)
             && await routes.GetAsync(user.UserId, routeId, ct) is var (route, _)
             ? Ok(ToOut(route))
             : Missing();
@@ -181,7 +200,7 @@ public sealed class RoutesController(
             [.. line.Longitudes.Zip(line.Latitudes, (lon, lat) => new[] { lon, lat })],
             line.DistancesMeters,
             line.AltitudesMeters,
-            [.. (await segments.FindAsync(userId, route.Sport, line, ct)).Select(found => ToOut(found.Segment, found.Stretch))]);
+            [.. (await segments.FindAsync(userId, route.Sport, route.Type, line, ct)).Select(found => ToOut(found.Segment, found.Stretch))]);
     }
 
     /// <summary>The name without spaces around it; null if nothing is left, it is too long or has control characters.</summary>
@@ -199,8 +218,11 @@ public sealed class RoutesController(
         return name[..length].TrimEnd();
     }
 
+    /// <summary>None at all, null or empty, is right for every sport.</summary>
+    private static bool IsTypeOf(string sport, string? type) => string.IsNullOrEmpty(type) || RouteSports.TypesOf(sport).Contains(type);
+
     private static RouteOut ToOut(StoredRoute r) =>
-        new(r.Id, r.Name, r.Sport, r.LengthMeters, r.GainMeters, r.LossMeters, r.ImportedAt);
+        new(r.Id, r.Name, r.Sport, r.Type, r.LengthMeters, r.GainMeters, r.LossMeters, r.ImportedAt);
 
     private static RouteSegmentOut ToOut(StoredSegment s, CoveredStretch on) =>
         new(s.Id, s.Name, s.Kind, s.LengthMeters, s.AverageGrade, s.Passes, s.BestSeconds, on.FromMeters, on.ToMeters, on.FromPoint, on.ToPoint);
@@ -208,6 +230,10 @@ public sealed class RoutesController(
     private ObjectResult Invalid(string detail) => Problem(statusCode: StatusCodes.Status422UnprocessableEntity, detail: detail);
 
     private ObjectResult InvalidSport() => Invalid($"sport must be one of {string.Join(", ", RouteSports.All)}");
+
+    private ObjectResult InvalidType(string sport) => Invalid(RouteSports.TypesOf(sport) is { Count: > 0 } types
+        ? $"type must be empty or one of {string.Join(", ", types)}"
+        : $"{sport} has no types");
 
     private ObjectResult InvalidName() => Invalid($"name must have 1 to {MaxNameLength} characters, on one line");
 
@@ -218,18 +244,21 @@ public sealed class RoutesController(
 public sealed record RouteImportIn(
     [property: JsonPropertyName("gpx")] string? Gpx,
     [property: JsonPropertyName("sport")] string? Sport,
+    [property: JsonPropertyName("type")] string? Type,
     [property: JsonPropertyName("name")] string? Name);
 
 /// <summary>The body of PATCH /api/routes/{routeId}: what is null stays as it is.</summary>
 public sealed record RouteChangeIn(
     [property: JsonPropertyName("name")] string? Name,
-    [property: JsonPropertyName("sport")] string? Sport);
+    [property: JsonPropertyName("sport")] string? Sport,
+    [property: JsonPropertyName("type")] string? Type);
 
 /// <summary>A planned route, lengths in metres; gain and loss are null when the file had no altitudes.</summary>
 public record RouteOut(
     [property: JsonPropertyName("id")] long Id,
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("sport")] string Sport,
+    [property: JsonPropertyName("type")] string? Type,
     [property: JsonPropertyName("length_m")] double LengthMeters,
     [property: JsonPropertyName("gain_m")] double? GainMeters,
     [property: JsonPropertyName("loss_m")] double? LossMeters,

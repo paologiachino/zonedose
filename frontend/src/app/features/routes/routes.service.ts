@@ -12,6 +12,8 @@ export interface PlannedRoute {
   id: number;
   name: string;
   sport: RouteSport;
+  /** What kind of ride, ski or walk (a Garmin type, as in the activities); null when not said. */
+  type: string | null;
   length_m: number;
   /** Null when the file had no altitudes, like the loss. */
   gain_m: number | null;
@@ -102,6 +104,8 @@ export interface NewRoute {
   /** The text of the GPX file. */
   gpx: string;
   sport: RouteSport;
+  /** One of those of the sport. */
+  type?: string;
   /** Without it, the name in the file. */
   name?: string;
 }
@@ -143,7 +147,11 @@ export class RoutesService {
     return firstValueFrom(this.http.post<PlannedRouteDetail>(BASE, route));
   }
 
-  update(id: number, changes: { name?: string; sport?: RouteSport }): Promise<PlannedRoute> {
+  /** Without a type, another sport takes away the one there was; an empty one takes it away too. */
+  update(
+    id: number,
+    changes: { name?: string; sport?: RouteSport; type?: string },
+  ): Promise<PlannedRoute> {
     return firstValueFrom(this.http.patch<PlannedRoute>(`${BASE}/${id}`, changes));
   }
 

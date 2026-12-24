@@ -2,8 +2,10 @@
 
 import { HttpErrorResponse } from '@angular/common/http';
 
+import type { ChipOption } from '../../shared/ui/chip-group';
+import { activityTypeLabel } from '../activities/format';
 import { SEGMENT_SPORT_LABELS, SEGMENT_SPORTS } from '../segments/segments.format';
-import type { RouteSport } from './routes.service';
+import type { PlannedRoute, RouteSport } from './routes.service';
 
 /** The largest file and the longest name the backend accepts. */
 export const MAX_GPX_MEGABYTES = 5;
@@ -15,6 +17,29 @@ export const ROUTE_SPORT_LABELS: Record<RouteSport, string> = {
   ...SEGMENT_SPORT_LABELS,
   other: 'Altro',
 };
+
+const named = (value: string): ChipOption => ({ value, label: activityTypeLabel(value) });
+
+export const E_BIKE = 'e_bike_fitness';
+
+/** The kinds of each sport (RouteSports in the backend), named as in the activities. */
+export const ROUTE_TYPES: Record<RouteSport, readonly ChipOption[]> = {
+  cycling: ['road_biking', 'gravel_cycling', 'mountain_biking', E_BIKE].map(named),
+  // Next to the name of the sport, which their full names repeat
+  cross_country_skiing: [
+    { value: 'cross_country_classic_skiing', label: 'Classico' },
+    { value: 'skate_skiing', label: 'Pattinato' },
+  ],
+  hiking: [],
+  other: ['street_running', 'trail_running', 'walking', 'snow_shoe', 'backcountry_skiing'].map(
+    named,
+  ),
+};
+
+/** "Bici da strada" if the person said so, or else "Ciclismo". */
+export function routeKind(route: Pick<PlannedRoute, 'sport' | 'type'>): string {
+  return route.type ? activityTypeLabel(route.type) : ROUTE_SPORT_LABELS[route.sport];
+}
 
 export const TOO_LARGE = `Il file è troppo grande: al massimo ${MAX_GPX_MEGABYTES} MB.`;
 

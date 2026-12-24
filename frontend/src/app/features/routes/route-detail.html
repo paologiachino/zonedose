@@ -38,15 +38,12 @@
             (input)="typeName($any($event.target).value)"
           />
         </label>
-        <div class="flex min-w-0 flex-col gap-1.5">
-          <p class="text-[13px] font-bold">Sport</p>
-          <app-chip-group
-            label="Sport"
-            [options]="sports"
-            [selected]="d.sport"
-            (selectedChange)="chooseSport($event)"
-          />
-        </div>
+        <app-route-sport
+          [sport]="d.sport"
+          (sportChange)="chooseSport($event)"
+          [type]="d.type"
+          (typeChange)="chooseType($event)"
+        />
         <div class="flex flex-wrap gap-2">
           <button type="submit" [class]="ui.primary" [disabled]="busy() || !d.name.trim()">
             Salva
@@ -64,7 +61,7 @@
     }
 
     <p>
-      <span [class]="ui.badge">{{ sportLabels[r.sport] }}</span>
+      <span [class]="ui.badge">{{ kind(r) }}</span>
     </p>
 
     <app-figure-list [figures]="figures()" />
@@ -134,6 +131,8 @@
         </ol>
       } @else if (r.sport === 'other') {
         <p class="text-muted">Per questo sport non ci sono segmenti.</p>
+      } @else if (r.type === eBike) {
+        <p class="text-muted">Le uscite in e-bike non contano per i segmenti.</p>
       } @else {
         <p class="text-muted">
           Nessuno dei tuoi segmenti è su questo percorso. Contano quelli dello stesso sport,

@@ -14,7 +14,7 @@ namespace Zonedose.Web.Tests;
 [Collection(OrchardCollection.Name)]
 public sealed class RoutesTests(OrchardFixture orchard)
 {
-    private sealed record RouteOut(long Id, string Name, string Sport, double Length_m, double? Gain_m, double? Loss_m, DateTimeOffset Imported_at,
+    private sealed record RouteOut(long Id, string Name, string Sport, string? Type, double Length_m, double? Gain_m, double? Loss_m, DateTimeOffset Imported_at,
         double[][]? Coordinates, double[]? Distance_m, double?[]? Altitude_m);
 
     private const string Path = "/api/routes";
@@ -165,6 +165,68 @@ public sealed class RoutesTests(OrchardFixture orchard)
         Assert.Equal(HttpStatusCode.NotFound, (await user.GetAsync(url, Token)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await user.SendApiAsync(HttpMethod.Delete, url)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await user.SendApiAsync(HttpMethod.Patch, url, new { name = "Gone" })).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("cycling", "gravel_cycling")]
+    [InlineData("cross_country_skiing", "skate_skiing")]
+    [InlineData("other", "trail_running")]
+    [InlineData("hiking", null)]
+    // Nothing chosen
+    [InlineData("cycling", "")]
+    public async Task A_route_can_have_a_type_of_its_sport(string sport, string? type)
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (user, _) = await orchard.ActiveUserAsync();
+        var expected = type is "" ? null : type;
+
+        var response = await user.PostAsync(Path, new { gpx = Gpx(), sport, type });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var route = (await response.Content.ReadFromJsonAsync<RouteOut>(Token))!;
+        Assert.Equal((sport, expected), (route.Sport, route.Type));
+        Assert.Equal(expected, Assert.Single(await ListAsync(user)).Type);
+        Assert.Equal(2224, route.Length_m, 1.0);
+    }
+
+    [Theory]
+    // Of another sport, of a sport without types, of none, not written as it is
+    [InlineData("cycling", "skate_skiing")]
+    [InlineData("hiking", "hiking")]
+    [InlineData("other", "surfing")]
+    [InlineData("cycling", "Road_Biking")]
+    public async Task A_type_of_another_sport_is_refused(string sport, string type)
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (user, _) = await orchard.ActiveUserAsync();
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await user.PostAsync(Path, new { gpx = Gpx(), sport, type })).StatusCode);
+        Assert.Empty(await ListAsync(user));
+    }
+
+    [Fact]
+    public async Task The_type_is_changed_and_goes_away_with_its_sport()
+    {
+        Assert.SkipWhen(OrchardFixture.Skip, OrchardFixture.SkipReason);
+        var (user, _) = await orchard.ActiveUserAsync();
+        var url = $"{Path}/{(await ImportedAsync(user)).Id}";
+        async Task<string> ChangeAsync(object change)
+        {
+            var response = await user.SendApiAsync(HttpMethod.Patch, url, change);
+            var route = (await user.GetFromJsonAsync<RouteOut>(url, Token))!;
+            return $"{(int)response.StatusCode} {route.Sport} {route.Type ?? "-"}";
+        }
+
+        Assert.Equal("200 cycling road_biking", await ChangeAsync(new { type = "road_biking" }));
+        Assert.Equal("200 cycling road_biking", await ChangeAsync(new { name = "Another" }));
+        Assert.Equal("200 cycling road_biking", await ChangeAsync(new { sport = "cycling" }));
+        Assert.Equal("422 cycling road_biking", await ChangeAsync(new { type = "skate_skiing" }));
+        Assert.Equal("422 cycling road_biking", await ChangeAsync(new { sport = "other", type = "road_biking" }));
+        Assert.Equal("200 cycling -", await ChangeAsync(new { type = "" }));
+        Assert.Equal("200 other trail_running", await ChangeAsync(new { sport = "other", type = "trail_running" }));
+        Assert.Equal("200 cycling -", await ChangeAsync(new { sport = "cycling" }));
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await user.SendApiAsync(HttpMethod.Patch, $"{Path}/999999999", new { type = "road_biking" })).StatusCode);
     }
 
     [Fact]
