@@ -25,7 +25,7 @@ import {
 } from '../../shared/ui/ui-classes';
 import { ElevationProfileView } from '../activities/elevation-profile';
 import { formatDistance, formatDuration, formatNumber } from '../activities/format';
-import { MapPlace, TrackMap } from '../activities/track-map';
+import { TrackMap } from '../activities/track-map';
 import type { GarminTrack } from '../garmin/garmin.service';
 import { formatGrade } from '../segments/segments.format';
 import { ConditionsStore } from './conditions.store';
@@ -83,13 +83,7 @@ export class RouteDetailPage {
   protected readonly mapHover = signal<number | null>(null);
 
   /** The weather stations the section below takes its values from. */
-  protected readonly stations = computed<MapPlace[]>(() =>
-    this.weather
-      .stations()
-      .flatMap(({ id, number, name, at }) =>
-        at ? [{ id, number, label: `Stazione meteo ${number}: ${name}`, at }] : [],
-      ),
-  );
+  protected readonly stations = this.weather.places;
   /** The one whose popover is open on the map. */
   protected readonly station = signal<number | null>(null);
 

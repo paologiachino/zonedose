@@ -97,6 +97,7 @@ export function routeConditions(
 ): RouteConditions {
   return {
     can_read_stations,
+    site_url: 'https://weather-site.test/',
     source: {
       name: 'Synthetic source',
       url: 'https://source.test/',

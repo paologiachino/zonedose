@@ -43,6 +43,7 @@ public sealed class RouteConditionsTests(OrchardFixture orchard) : IDisposable
         var answer = await user.GetFromJsonAsync<JsonElement>(await ImportedAsync(user) + "/conditions", Token);
 
         Assert.True(answer.GetProperty("can_read_stations").GetBoolean());
+        Assert.Equal("https://weather-site.test/", answer.GetProperty("site_url").GetString());
         Assert.Equal("CC BY 4.0", answer.GetProperty("source").GetProperty("licence").GetString());
         var points = answer.GetProperty("points").EnumerateArray().ToArray();
         Assert.Equal(["start", "highest", "finish"], points.Select(p => p.GetProperty("roles")[0].GetString()));
@@ -283,13 +284,23 @@ public sealed class RouteConditionsTests(OrchardFixture orchard) : IDisposable
     public void A_wrong_address_stops_the_start(string value) =>
         Assert.Contains("ZONEDOSE_WEATHER_URL", Assert.Throws<InvalidOperationException>(() => Configured(value)).Message, StringComparison.Ordinal);
 
-    private static ConfigurationManager Configured(string? address)
+    [Fact]
+    public void The_website_has_its_own_address()
+    {
+        Assert.Null(Configured("http://meteo-vda:8080")["OrchardCore:Zonedose:Routes:Weather:Site"]);
+        Assert.Equal("https://weather.test/", Configured(null, "https://weather.test")["OrchardCore:Zonedose:Routes:Weather:Site"]);
+        Assert.Contains("ZONEDOSE_WEATHER_SITE_URL",
+            Assert.Throws<InvalidOperationException>(() => Configured(null, "javascript:alert(1)")).Message, StringComparison.Ordinal);
+    }
+
+    private static ConfigurationManager Configured(string? address, string? site = null)
     {
         var configuration = new ConfigurationManager();
         configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ZONEDOSE_DB_CONNECTION"] = "Host=unused",
             ["ZONEDOSE_WEATHER_URL"] = address,
+            ["ZONEDOSE_WEATHER_SITE_URL"] = site,
         });
         ZonedoseConfiguration.Apply(configuration, migrate: false);
         return configuration;

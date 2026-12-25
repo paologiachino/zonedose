@@ -77,6 +77,7 @@ public class OrchardFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("ZONEDOSE_GOOGLE_CLIENT_SECRET", "test-secret");
         Environment.SetEnvironmentVariable("ZONEDOSE_ADMIN_EMAIL", AdminEmail);
         Environment.SetEnvironmentVariable("ZONEDOSE_WEATHER_URL", FakeWeather.Address.ToString());
+        Environment.SetEnvironmentVariable("ZONEDOSE_WEATHER_SITE_URL", "https://weather-site.test");
 
         // 1. Migrate step, with the migrator role
         Environment.SetEnvironmentVariable("ZONEDOSE_DB_CONNECTION", MigratorConnection);

@@ -3,6 +3,11 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
+import {
+  measured as measuredValue,
+  placeConditions,
+  routeConditions,
+} from '../../../testing/routes';
 import { activitySegment, segmentDetail } from '../../../testing/segments';
 import { settle } from '../../../testing/settle';
 import { syntheticTrack } from '../../../testing/track';
@@ -15,7 +20,8 @@ import type {
   Sport,
 } from '../garmin/garmin.service';
 import { ActivityDetail } from './activity-detail';
-import { TrackMapRenderer } from './track-map';
+import type { RouteConditions } from '../routes/routes.service';
+import { MapPlaces, TrackMapHandle, TrackMapRenderer } from './track-map';
 
 function detail(sport: Sport, type: string): GarminActivityDetail {
   return {
@@ -78,7 +84,11 @@ describe('ActivityDetail segments', () => {
   let fixture: ComponentFixture<ActivityDetail>;
   let charts: FakeChartRenderer;
 
+  /** What the map was last asked to show. */
+  let stations: MapPlaces | null;
+
   beforeEach(() => {
+    stations = null;
     charts = new FakeChartRenderer();
     TestBed.configureTestingModule({
       providers: [
@@ -86,7 +96,18 @@ describe('ActivityDetail segments', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: ChartRenderer, useValue: charts },
-        { provide: TrackMapRenderer, useValue: { render: async () => null } },
+        {
+          provide: TrackMapRenderer,
+          useValue: {
+            render: async (): Promise<TrackMapHandle> => ({
+              highlight: () => undefined,
+              position: () => undefined,
+              setMode: () => undefined,
+              places: (shown) => (stations = shown),
+              remove: () => undefined,
+            }),
+          },
+        },
       ],
     });
     backend = TestBed.inject(HttpTestingController);
@@ -103,6 +124,7 @@ describe('ActivityDetail segments', () => {
     type: string,
     track: GarminTrack | null = syntheticTrack(),
     measures: GarminMeasures | 404 | 500 = 404,
+    weather: RouteConditions | 503 | null = null,
   ): Promise<void> {
     fixture.componentRef.setInput('id', '5');
     await settle(fixture);
@@ -111,6 +133,15 @@ describe('ActivityDetail segments', () => {
       .expectOne('/api/garmin/activities/5/track')
       .flush(track, track ? undefined : { status: 404, statusText: 'Not Found' });
     await settle(fixture);
+    if (track) {
+      const request = backend.expectOne('/api/garmin/activities/5/conditions');
+      if (weather === 503) {
+        request.flush(null, { status: 503, statusText: 'Service Unavailable' });
+      } else {
+        request.flush(weather, weather ? undefined : { status: 204, statusText: 'No Content' });
+      }
+      await settle(fixture);
+    }
     if (!track) {
       const request = backend.expectOne('/api/garmin/activities/5/measures');
       if (typeof measures === 'number') {
@@ -243,5 +274,43 @@ describe('ActivityDetail segments', () => {
     await open('other', 'padel', null, 500);
     expect(el().querySelector('[role=alert]')?.textContent).toContain('i grafici');
     expect(el().querySelector('h1')?.textContent).toContain('Synthetic outing');
+  });
+
+  describe('the weather stations on the map', () => {
+    const none = placeConditions();
+    const temperature = { ...measuredValue(), value: 4, measured_at: new Date().toISOString() };
+    const near = { ...none, current: { ...none.current, temperature } };
+    const words = (node: Element) => node.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+
+    it('shows what each measures now, with its page and whose data they are', async () => {
+      await open('running', 'running', syntheticTrack(), 404, routeConditions([near]));
+
+      expect(stations?.places.map((p) => p.label)).toEqual(['Stazione meteo 1: Synthetic station']);
+      expect(words(el())).toContain("condizioni di adesso, non quelle dell'attività");
+      expect(words(el())).toContain('Synthetic source, CC BY 4.0');
+
+      stations!.pick(1);
+      await settle(fixture);
+      expect(words(stations!.content)).toContain('Synthetic station');
+      const link = [...stations!.content.querySelectorAll('a')].find((a) =>
+        words(a).startsWith('Dettagli'),
+      );
+      expect(link?.href).toBe('https://weather-site.test/stazioni/1');
+    });
+
+    it('has no link without a website', async () => {
+      const answer = { ...routeConditions([near]), site_url: null };
+      await open('running', 'running', syntheticTrack(), 404, answer);
+      stations!.pick(1);
+      await settle(fixture);
+      expect(words(stations!.content)).not.toContain('Dettagli');
+    });
+
+    it('keeps the page as it is when the service does not answer', async () => {
+      await open('running', 'running', syntheticTrack(), 404, 503);
+      expect(stations).toBeNull();
+      expect(words(el())).not.toContain('stazioni meteo');
+      expect(el().querySelector('app-track-map')).not.toBeNull();
+    });
   });
 });

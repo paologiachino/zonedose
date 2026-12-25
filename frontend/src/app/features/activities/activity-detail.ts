@@ -6,7 +6,7 @@ import { SectionMenu } from '../../shared/section-menu';
 import { FigureList } from '../../shared/ui/figure-list';
 import { FigureTile } from '../../shared/ui/figure-tile';
 import { PageBand } from '../../shared/ui/page-band';
-import { ALERT, badge } from '../../shared/ui/ui-classes';
+import { ALERT, badge, LINK } from '../../shared/ui/ui-classes';
 import {
   describeGarminError,
   GarminActivityDetail,
@@ -34,6 +34,8 @@ import {
 import { ActivitySegments } from '../segments/activity-segments';
 import { SegmentForm } from '../segments/segment-form';
 import { segmentSport } from '../segments/segments.format';
+import { ConditionsStore } from '../routes/conditions.store';
+import { StationPopover } from '../routes/station-popover';
 import { ComparePicker } from './compare-picker';
 import { PowerCurve, powerZoneStarts } from './power-curve';
 import { ElevationProfileView } from './elevation-profile';
@@ -69,16 +71,19 @@ function present(figures: Figure[]): Figure[] {
     PowerCurve,
     SectionMenu,
     SegmentForm,
+    StationPopover,
     TrackCharts,
     TrackMap,
     TrainingEffectPanel,
     VisibilitySwitch,
     ZoneBars,
   ],
+  providers: [ConditionsStore],
   templateUrl: './activity-detail.html',
 })
 export class ActivityDetail {
   private readonly api = inject(GarminService);
+  private readonly weather = inject(ConditionsStore);
 
   /** `:id` in the address, bound by the router. */
   readonly id = input.required<string>();
@@ -102,6 +107,11 @@ export class ActivityDetail {
    * which would pull the mark on the map away from the pointer.
    */
   protected readonly mapHover = signal<number | null>(null);
+  /** The weather stations near the track, with what they measure now. */
+  protected readonly stations = this.weather.places;
+  /** The one whose popover is open on the map. */
+  protected readonly station = signal<number | null>(null);
+  protected readonly weatherSource = computed(() => this.weather.answer()?.source);
   /** The charts along the track move their pointers together. */
   protected readonly group = computed(() => `activity-${this.id()}`);
 
@@ -109,6 +119,7 @@ export class ActivityDetail {
   protected readonly sportLabels = SPORT_LABELS;
   protected readonly badge = badge('dark');
   protected readonly alert = ALERT;
+  protected readonly link = LINK;
   protected readonly sectionHeading = 'text-[22px] font-bold';
 
   /** The page title: the activity's name or type, a placeholder while there is nothing to name. */
@@ -332,13 +343,18 @@ export class ActivityDetail {
     this.measures.set(undefined);
     this.measuresFailed.set(false);
     this.selection.set(null);
+    this.station.set(null);
+    this.weather.clear();
     this.hoverMap(null);
     try {
       if (Number.isSafeInteger(id)) {
         const [detail, track] = await Promise.all([this.api.activity(id), this.api.track(id)]);
         this.detail.set(detail);
         this.track.set(track);
-        if (detail && !track) {
+        if (detail && track) {
+          // On its own: the page does not wait for it
+          this.weather.show(id, 'activity');
+        } else if (detail) {
           void this.loadMeasures(id);
         }
       }
