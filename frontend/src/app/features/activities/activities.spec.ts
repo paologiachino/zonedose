@@ -692,6 +692,12 @@ describe('activities pages', () => {
     expect(page.textContent).not.toContain('Confronta con:');
   });
 
+  /** The weather is asked for once the track is there; here there is no service. */
+  const noWeather = (id: number) =>
+    backend
+      .expectOne(`/api/garmin/activities/${id}/conditions`)
+      .flush(null, { status: 204, statusText: 'No Content' });
+
   async function openDetail(
     id: number,
     found: GarminActivityDetail | null,
@@ -718,6 +724,9 @@ describe('activities pages', () => {
       backend
         .expectOne(`/api/garmin/activities/${id}/measures`)
         .flush({ detail: 'No measures' }, notFound);
+    }
+    if (found && track) {
+      noWeather(id);
     }
     await settle(harness);
     return harness.routeNativeElement as HTMLElement;

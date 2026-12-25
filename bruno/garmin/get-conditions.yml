@@ -1,0 +1,32 @@
+info:
+  name: Activity conditions
+  type: http
+  seq: 28
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/garmin/activities/:activity_id/conditions"
+  params:
+    - name: activity_id
+      value: "0"
+      type: path
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: neq
+      value: "500"
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  The weather measured now, not during the activity, near one of the signed-in user's
+  activities, by the stations of Valle d'Aosta. No forecasts.
+
+  The answer is that of Route conditions, for the start, the highest point and the finish
+  of the track.
+
+  `204` this installation has no weather service, `503` the service does not answer, `404`
+  not the user's activity or one without a track, `401` not signed in, `403` the account is
+  not active.

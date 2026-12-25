@@ -25,6 +25,7 @@ public sealed record TenantLayout(string Name, string SiteHost, string AdminHost
 /// <item>ZONEDOSE_ADMIN_EMAIL: the account created with this verified email is an
 /// active administrator (only at creation).</item>
 /// <item>ZONEDOSE_WEATHER_URL: the weather service (meteo-vda); empty, no weather.</item>
+/// <item>ZONEDOSE_WEATHER_SITE_URL: its website, as a browser reaches it; empty, no links to it.</item>
 /// </list>
 ///
 /// Orchard never stores the connection string in App_Data when it comes from
@@ -81,15 +82,17 @@ public static class ZonedoseConfiguration
         values["OrchardCore:Zonedose:Accounts:GoogleClientSecret"] = configuration["ZONEDOSE_GOOGLE_CLIENT_SECRET"];
         values["OrchardCore:Zonedose:Accounts:AdminEmail"] = configuration["ZONEDOSE_ADMIN_EMAIL"];
         // Section Zonedose:Routes:Weather
-        values["OrchardCore:Zonedose:Routes:Weather:Address"] = WeatherAddress(configuration["ZONEDOSE_WEATHER_URL"]);
+        values["OrchardCore:Zonedose:Routes:Weather:Address"] = WebAddress(configuration, "ZONEDOSE_WEATHER_URL");
+        values["OrchardCore:Zonedose:Routes:Weather:Site"] = WebAddress(configuration, "ZONEDOSE_WEATHER_SITE_URL");
 
         configuration.AddInMemoryCollection(values);
         return tenants;
     }
 
     /// <summary>With a slash at the end, so that a path in it is kept; null when not set.</summary>
-    private static string? WeatherAddress(string? value)
+    private static string? WebAddress(ConfigurationManager configuration, string variable)
     {
+        var value = configuration[variable];
         if (string.IsNullOrWhiteSpace(value))
         {
             return null;
@@ -97,6 +100,6 @@ public static class ZonedoseConfiguration
         return Uri.TryCreate(value.Trim().TrimEnd('/') + "/", UriKind.Absolute, out var address)
             && (address.Scheme == Uri.UriSchemeHttp || address.Scheme == Uri.UriSchemeHttps)
             ? address.ToString()
-            : throw new InvalidOperationException("ZONEDOSE_WEATHER_URL must be an http or https address: see .env.example.");
+            : throw new InvalidOperationException($"{variable} must be an http or https address: see .env.example.");
     }
 }

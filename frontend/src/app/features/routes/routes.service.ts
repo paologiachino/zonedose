@@ -101,10 +101,15 @@ export interface PlaceConditions {
   last_72_hours: PeriodConditions;
 }
 
-/** GET /api/routes/{id}/conditions: the places in the order met, and whose data they are. */
+/**
+ * GET /api/routes/{id}/conditions, and the same of an activity: the places in the order met,
+ * and whose data they are.
+ */
 export interface RouteConditions {
   /** Whether a station can be read again now. */
   can_read_stations: boolean;
+  /** The website of the weather service, ending with a slash; null without one. */
+  site_url: string | null;
   source: { name: string; url: string; licence: string; note: string };
   points: PlaceConditions[];
 }
@@ -156,6 +161,13 @@ export class RoutesService {
   /** The weather measured near a route; null where there is no weather service. */
   conditions(id: number): Promise<RouteConditions | null> {
     return firstValueFrom(this.http.get<RouteConditions | null>(`${BASE}/${id}/conditions`));
+  }
+
+  /** The weather of now near an activity already done; null where there is no weather service. */
+  activityConditions(id: number): Promise<RouteConditions | null> {
+    return firstValueFrom(
+      this.http.get<RouteConditions | null>(`/api/garmin/activities/${id}/conditions`),
+    );
   }
 
   /** Has a station read from the source now, which can take some seconds. */

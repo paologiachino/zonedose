@@ -19,7 +19,7 @@ now: cold at the top, rain or snow in the last days. It is the step left open by
 ## Non-goals
 
 - Forecasts (owner, 2026-12-24), warnings of danger, advice.
-- Weather on activities already done, or at each segment.
+- Weather at each segment. (On activities already done: added on 2026-12-25, see the end.)
 - Keeping measurements in Zonedose: `meteo-vda` has the archive.
 
 ## Anti-goals (a failure even if it works)
@@ -140,3 +140,19 @@ each case above.
 
 Real values appear only once the collection of `meteo-vda` is switched on, which
 is a separate decision of the owner.
+
+## The same on activities (2026-12-25)
+
+Approved by the owner on 2026-12-25: the conditions of **now**, on the map of an activity,
+with a link to the website of `meteo-vda` for the details.
+
+- `GET /api/garmin/activities/{id}/conditions`: as for a route, for the person's own
+  activities with a track; `404` for the others. The same places, and nothing else sent.
+- Only the numbered stations on the map and their popover, not the section with the
+  cards. The page says that it is the weather of now, not that of the activity, and
+  whose data they are.
+- The popover, on routes too, has "Dettagli su Meteo VdA": the page of that station. The
+  address comes from `ZONEDOSE_WEATHER_SITE_URL`, since the one Zonedose calls is internal
+  and no browser can open it. Empty: no link.
+- Considered and left for later: what was measured during the activity, from the
+  archive; it needs a change in `meteo-vda`. No forecasts.

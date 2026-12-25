@@ -28,7 +28,9 @@ docs: |-
   are within 1 km and 100 m of height), `from_start_m`, `elevation_m`, and as given by the
   weather service `current`, `last_24_hours`, `last_72_hours`. Every value has its station,
   with where that is (`latitude`, `longitude`; null from an older service), and its time; null is "no data", never zero. `source`: whose data they are, and their licence.
-  `can_read_stations`: whether Read station can work now.
+  `can_read_stations`: whether Read station can work now. `site_url`: the website of the
+  weather service (`ZONEDOSE_WEATHER_SITE_URL`), null without one; a station's page is
+  `stazioni/{id}` in it.
 
   `204` this installation has no weather service (`ZONEDOSE_WEATHER_URL`), `503` the service
   does not answer, `404` not the user's route, `401` not signed in, `403` the account is not
