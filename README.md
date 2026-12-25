@@ -49,8 +49,8 @@ The project was born as Sportlab (FastAPI and Angular, in the [`sportlab` reposi
 | 2 | Platform base: migrate step, roles, admin hostnames | done |
 | 3 | Authentication: Google, approval, roles, sessions | done |
 | 4 | Angular frontend on the new API, moved into this repository | done |
-| 5 | Garmin module: keys, sync, tracks, comparisons | in progress |
-| 6 | Deploy on the homelab (`zonedose.lacrete.casa`, LAN only, follows `main`) | in progress |
+| 5 | Garmin module: keys, sync, tracks, comparisons | done |
+| 6 | Deploy on the homelab (`zonedose.lacrete.casa`, LAN only, follows `main`) | done |
 | 7 | Cut-over: archive the `sportlab` repository; then blog and recipes | cut-over done |
 
 ## Layout
