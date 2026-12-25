@@ -1,5 +1,5 @@
 // Types only: MapLibre itself is loaded on demand
-import type { RasterSourceSpecification } from 'maplibre-gl';
+import type { MapOptions, RasterSourceSpecification } from 'maplibre-gl';
 
 /**
  * MapLibre runs a web worker from its own file, which it looks for next to its
@@ -38,3 +38,20 @@ export function baseSource(): RasterSourceSpecification {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
   };
 }
+
+/**
+ * How every map is moved, inside a page that scrolls: a pinch on the trackpad, or ⌘/Ctrl and
+ * the wheel, zoom; the wheel alone and one finger go on scrolling the page, and MapLibre
+ * says on the map what to do. On a phone the map takes two fingers.
+ */
+export const MAP_GESTURES = {
+  cooperativeGestures: true,
+  locale: {
+    'NavigationControl.ZoomIn': 'Ingrandisci',
+    'NavigationControl.ZoomOut': 'Rimpicciolisci',
+    'NavigationControl.ResetBearing': 'Riporta il nord in alto',
+    'CooperativeGesturesHandler.WindowsHelpText': 'Ctrl + rotella per ingrandire la mappa',
+    'CooperativeGesturesHandler.MacHelpText': '⌘ + scorrimento per ingrandire la mappa',
+    'CooperativeGesturesHandler.MobileHelpText': 'Usa due dita per spostare la mappa',
+  },
+} satisfies Partial<MapOptions>;

@@ -19,7 +19,7 @@ import {
 import type { GeoJSONSource, MapMouseEvent, Marker, Popup } from 'maplibre-gl';
 
 import { CORAL, NAVY, WHITE } from '../../shared/charts/palette';
-import { baseSource, loadMapLibre } from '../../shared/map/maplibre';
+import { baseSource, loadMapLibre, MAP_GESTURES } from '../../shared/map/maplibre';
 import type { TrackRange } from './elevation';
 
 /** A flat map, or the track on the terrain with the camera tilted. */
@@ -189,7 +189,7 @@ export class TrackMapRenderer {
     try {
       map = new maplibre.Map({
         container: element,
-        scrollZoom: false,
+        ...MAP_GESTURES,
         // Never collapsed to an "i" button: the OpenStreetMap credit stays visible
         attributionControl: { compact: false },
         ...('bounds' in view
