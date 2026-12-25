@@ -151,21 +151,7 @@ public sealed class RoutesController(
         {
             return Missing();
         }
-        if (!weather.IsConfigured)
-        {
-            return NoContent();
-        }
-        var places = RoutePlaces.Of(line);
-        try
-        {
-            var answer = await weather.ConditionsAsync(places, ct);
-            return Ok(new RouteConditionsOut(answer.CanReadStations, answer.Source, [.. places.Zip(answer.Points, (place, near) => new PlaceConditionsOut(
-                place.Roles, place.FromStartMeters, place.ElevationMeters, near.Current, near.Last24Hours, near.Last72Hours))]));
-        }
-        catch (WeatherUnavailableException)
-        {
-            return Problem(statusCode: StatusCodes.Status503ServiceUnavailable, detail: "The weather is not available");
-        }
+        return await this.ConditionsAsync(weather, line, ct);
     }
 
     [HttpPatch("{routeId:long}")]
@@ -328,21 +314,3 @@ public sealed record RouteDetailOut : RouteOut
     [JsonPropertyName("altitude_m")] public double?[] AltitudesMeters { get; }
     [JsonPropertyName("segments")] public RouteSegmentOut[] Segments { get; }
 }
-
-/// <summary>The weather measured near a route, with whose data they are.</summary>
-public sealed record RouteConditionsOut(
-    [property: JsonPropertyName("can_read_stations")] bool CanReadStations,
-    [property: JsonPropertyName("source")] WeatherSource Source,
-    [property: JsonPropertyName("points")] PlaceConditionsOut[] Points);
-
-/// <summary>
-/// A place of the route, in the order met, and what was measured near it. Its roles are
-/// <c>start</c>, <c>highest</c>, <c>finish</c>: more than one when they are close.
-/// </summary>
-public sealed record PlaceConditionsOut(
-    [property: JsonPropertyName("roles")] IReadOnlyList<string> Roles,
-    [property: JsonPropertyName("from_start_m")] double FromStartMeters,
-    [property: JsonPropertyName("elevation_m")] double? ElevationMeters,
-    [property: JsonPropertyName("current")] CurrentConditions Current,
-    [property: JsonPropertyName("last_24_hours")] PeriodConditions Last24Hours,
-    [property: JsonPropertyName("last_72_hours")] PeriodConditions Last72Hours);

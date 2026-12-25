@@ -79,8 +79,23 @@
               [coordinates]="t.coordinates"
               [highlight]="selection()"
               [position]="mapHover() ?? hover()"
+              [places]="stations()"
+              [(place)]="station"
               (hover)="hoverMap($event)"
-            />
+            >
+              <app-station-popover [station]="station()" />
+            </app-track-map>
+            @if (stations().length > 0) {
+              <p class="text-sm text-muted">
+                I numeri sono le stazioni meteo: toccane una per le condizioni di adesso, non quelle
+                dell'attività.
+                @if (weatherSource(); as s) {
+                  Dati non validati:
+                  <a [href]="s.url" target="_blank" rel="noopener" [class]="link">{{ s.name }}</a>,
+                  {{ s.licence }}
+                }
+              </p>
+            }
             <app-elevation-profile
               [track]="t"
               [group]="group()"

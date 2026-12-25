@@ -79,8 +79,9 @@ services:
       ZONEDOSE_GOOGLE_CLIENT_ID: ${ZONEDOSE_GOOGLE_CLIENT_ID:-}
       ZONEDOSE_GOOGLE_CLIENT_SECRET: ${ZONEDOSE_GOOGLE_CLIENT_SECRET:-}
       ZONEDOSE_ADMIN_EMAIL: ${ZONEDOSE_ADMIN_EMAIL:-}
-      # Weather near a planned route; empty: none
+      # Weather near a planned route or an activity; empty: none
       ZONEDOSE_WEATHER_URL: ${ZONEDOSE_WEATHER_URL:-}
+      ZONEDOSE_WEATHER_SITE_URL: ${ZONEDOSE_WEATHER_SITE_URL:-}
     ports:
       - "127.0.0.1:8080:8080"
     volumes: *dotnet-volumes

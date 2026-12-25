@@ -55,6 +55,9 @@ public sealed class WeatherClient : IDisposable
     /// <summary>Whether this installation has a weather service.</summary>
     public bool IsConfigured => _options.Address is not null;
 
+    /// <summary>The service's website, for the links of the page; null without one.</summary>
+    public Uri? Site => _options.Site;
+
     /// <summary>The conditions near each place, in the same order.</summary>
     /// <exception cref="WeatherUnavailableException">There is no usable answer.</exception>
     public async Task<WeatherAnswer> ConditionsAsync(IReadOnlyList<RoutePlace> places, CancellationToken ct)

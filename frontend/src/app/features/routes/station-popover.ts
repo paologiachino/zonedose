@@ -1,5 +1,6 @@
 import { Component, computed, inject, input } from '@angular/core';
 
+import { LINK } from '../../shared/ui/ui-classes';
 import { ConditionsStore } from './conditions.store';
 import { StationRefresh } from './station-refresh';
 
@@ -19,6 +20,18 @@ import { StationRefresh } from './station-refresh';
           }
           @if (s.measured) {
             <p class="text-xs text-muted">Misurato {{ s.measured }}</p>
+          }
+          @if (site(); as url) {
+            <p class="mt-1 text-sm">
+              <a
+                [href]="url + 'stazioni/' + s.id"
+                target="_blank"
+                rel="noopener"
+                aria-describedby="popover-station"
+                [class]="link"
+                >Dettagli su Meteo VdA</a
+              >
+            </p>
           }
         </div>
         <dl class="divide-y divide-hairline border-y border-hairline">
@@ -43,6 +56,9 @@ export class StationPopover {
   readonly station = input.required<number | null>();
 
   private readonly store = inject(ConditionsStore);
+  protected readonly link = LINK;
+  /** The website with a page for each station. */
+  protected readonly site = computed(() => this.store.answer()?.site_url);
   protected readonly report = computed(() =>
     this.store.stations().find((s) => s.id === this.station()),
   );
