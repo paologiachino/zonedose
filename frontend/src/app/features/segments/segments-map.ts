@@ -18,7 +18,7 @@ import type { GeoJSONSource, LayerSpecification, Marker } from 'maplibre-gl';
 
 import { CORAL, NAVY, WHITE } from '../../shared/charts/palette';
 import { NAME_LINK } from '../../shared/ui/ui-classes';
-import { baseSource, loadMapLibre } from '../../shared/map/maplibre';
+import { baseSource, loadMapLibre, MAP_GESTURES } from '../../shared/map/maplibre';
 import { trackView } from '../activities/track-map';
 import { SEGMENT_SPORT_LABELS } from './segments.format';
 import type { SegmentSport } from './segments.service';
@@ -130,7 +130,7 @@ export class SegmentsMapRenderer {
     try {
       map = new maplibre.Map({
         container: element,
-        scrollZoom: false,
+        ...MAP_GESTURES,
         attributionControl: { compact: false },
         style: {
           version: 8,

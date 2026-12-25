@@ -14,7 +14,8 @@ wants to see the route on the terrain, tilted and rotated, in 3D.
   where the route lies on the terrain (relief, hillshade, tilt, rotation).
 - In 2D the map looks and behaves as today: OpenStreetMap tiles, the route
   line, green start and red finish circles with their tooltips, fitted to the
-  route, no scroll-wheel zoom.
+  route, no scroll-wheel zoom. (Changed on 2026-12-25, for every map: a pinch on the
+  trackpad, or ⌘/Ctrl and the wheel, zoom; the wheel alone scrolls the page.)
 - No account, key or token with a map provider; nothing to pay.
 
 ## Non-goals
