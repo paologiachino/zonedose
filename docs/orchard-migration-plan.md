@@ -1,10 +1,10 @@
 # Zonedose: Orchard Core + Angular platform, migration plan
 
-Status: phase 0 done (2026-11-21), decision: go. Results in [spike/README.md](../spike/README.md), decisions in [docs/decisions](decisions/).
+Status: phases 0 to 6 and the cut-over from Sportlab done (2026-12-25); next, the new sites of phase 7. Phase 0 (2026-11-21), decision: go. Results in [spike/README.md](../spike/README.md), decisions in [docs/decisions](decisions/).
 
 Naming: the sports site formerly called Sportlab is now **Zonedose** (name and available domain). In this plan "Zonedose" is the site and the platform.
 
-**Zonedose replaces Sportlab entirely** (owner's decision, 2026-11-22): the Angular frontend moved into this repository in phase 4 with its git history, nothing new goes into the `sportlab` repository, and it is archived (read-only) at the cut-over. The infrastructure moved to the `homelab` repository in phase 6 (stack `zonedose`, own PostGIS); `sportlab-infra` and the `sportlab-postgres` container are retired at the cut-over.
+**Zonedose replaces Sportlab entirely** (owner's decision, 2026-11-22): the Angular frontend moved into this repository in phase 4 with its git history, and the `sportlab` repository is archived (read-only) since the cut-over (2026-12-25). The infrastructure moved to the `homelab` repository in phase 6 (stack `zonedose`, own PostGIS); `sportlab-infra` is archived too, and the `sportlab-postgres` container is stopped.
 
 ## 1. Goal
 
@@ -107,6 +107,8 @@ Done (2026-12-20): the Google OAuth client of this environment is in place, the 
 No separate staging environment (owner's decision, 2026-12-24): until the site is declared production-ready it holds test data only, so it plays that part itself. The question comes back when it is about to hold real data.
 
 ### Phase 7: cut-over and new sites
+
+Cut-over: done (2026-12-25). Only the stopped `sportlab-postgres` container and its volume are still to be deleted.
 
 - [Parity checklist](parity-checklist.md) signed off on `zonedose.lacrete.casa` (there is no separate staging environment, see phase 6), then retire the FastAPI backend and archive the `sportlab` repository (read-only, kept for its history); retire `sportlab-infra` and the `sportlab-postgres` container (empty Sportlab databases).
 - Blog and recipes as new tenants.

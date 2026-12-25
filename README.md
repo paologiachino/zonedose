@@ -27,7 +27,7 @@ Zonedose runs on [Orchard Core](https://orchardcore.net/) (headless, .NET 10) wi
 | Blog | to come | phase 7 |
 | Recipes | to come | phase 7 |
 
-The project was born as Sportlab (FastAPI and Angular, in the `sportlab` repository). Zonedose replaces it entirely: the Angular frontend moved here with its history, the backend is rebuilt on Orchard Core, and the `sportlab` repository is archived at the cut-over. The steps follow the [migration plan](docs/orchard-migration-plan.md) and the [decision records](docs/decisions/).
+The project was born as Sportlab (FastAPI and Angular, in the [`sportlab` repository](https://github.com/paologiachino/sportlab), archived on 2026-12-25). Zonedose replaced it entirely: the Angular frontend moved here with its history and the backend was rebuilt on Orchard Core. The steps follow the [migration plan](docs/orchard-migration-plan.md) and the [decision records](docs/decisions/).
 
 ## Stack
 
@@ -51,7 +51,7 @@ The project was born as Sportlab (FastAPI and Angular, in the `sportlab` reposit
 | 4 | Angular frontend on the new API, moved into this repository | done |
 | 5 | Garmin module: keys, sync, tracks, comparisons | in progress |
 | 6 | Deploy on the homelab (`zonedose.lacrete.casa`, LAN only, follows `main`) | in progress |
-| 7 | Cut-over: archive the `sportlab` repository; then blog and recipes | |
+| 7 | Cut-over: archive the `sportlab` repository; then blog and recipes | cut-over done |
 
 ## Layout
 

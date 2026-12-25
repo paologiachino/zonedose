@@ -77,5 +77,5 @@ Archiving can be undone; deleting cannot. Each step is the owner's decision.
 - [x] Say in the README of `sportlab` and of `sportlab-infra` that Zonedose replaces them, with a link.
 - [x] Archive `sportlab` and `sportlab-infra` on GitHub (`sportlab-infra` has no unmerged work). Done on 2026-12-25; the owner chose not to wait for the "After a day" check, since archiving can be undone.
 - [ ] On the homelab, remove the `sportlab-postgres` container, its volume `sportlab-db_sportlab_pgdata` and `/opt/sportlab`. The owner stopped the container on 2026-12-25. Checked before that, on 2026-12-24: its databases (`sportlab_staging`, `sportlab_prod`, `postgres`) hold only PostGIS's own tables. Check again right before deleting.
-- [ ] In Google Cloud, keep the project and the **development client**: Zonedose uses it on `localhost` ([google-oauth.md](google-oauth.md)). Delete only Sportlab clients for staging or production, if any.
-- [ ] Update `CLAUDE.md`, the README and the [migration plan](orchard-migration-plan.md): cut-over done.
+- [x] In Google Cloud, keep the project and the **development client**: Zonedose uses it on `localhost` ([google-oauth.md](google-oauth.md)). Done on 2026-12-25: the owner deleted `sportlab staging`, the only client nothing used.
+- [x] Update `CLAUDE.md`, the README and the [migration plan](orchard-migration-plan.md): cut-over done.
