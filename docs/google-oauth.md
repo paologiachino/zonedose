@@ -2,7 +2,7 @@
 
 Zonedose signs people in with Google. The application needs an OAuth client created in Google Cloud: its **client ID** and **client secret** go into `ZONEDOSE_GOOGLE_CLIENT_ID` and `ZONEDOSE_GOOGLE_CLIENT_SECRET`. This is done once per environment, by hand, in the Google Cloud console. The flow in the code is described in [decision 0001](decisions/0001-auth-model.md).
 
-The Sportlab project already has a Google Cloud project with clients: its development client already accepts `http://localhost:4200/api/auth/google/callback`, so it works for Zonedose as is. Create new clients the same way when needed (Sportlab's `docs/google-oauth.md` describes the console step by step: Branding, Audience, Data access, Clients).
+The Google Cloud project was made for Sportlab and is still the one in use, with two Zonedose clients: one for development, on `localhost` (renamed from `sportlab development` on 2026-12-25, same ID and secret), and `zonedose production`, for the homelab. The project still has Sportlab's name: do not delete it. Create new clients the same way when needed (the archived [Sportlab repository](https://github.com/paologiachino/sportlab)'s `docs/google-oauth.md` describes the console step by step: Branding, Audience, Data access, Clients).
 
 ## Clients and redirect URIs
 
