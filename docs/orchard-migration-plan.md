@@ -108,7 +108,7 @@ No separate staging environment (owner's decision, 2026-12-24): until the site i
 
 ### Phase 7: cut-over and new sites
 
-Cut-over: done (2026-12-25). Only the stopped `sportlab-postgres` container and its volume are still to be deleted.
+Cut-over: done (2026-12-25), the old `sportlab-postgres` database deleted included.
 
 - [Parity checklist](parity-checklist.md) signed off on `zonedose.lacrete.casa` (there is no separate staging environment, see phase 6), then retire the FastAPI backend and archive the `sportlab` repository (read-only, kept for its history); retire `sportlab-infra` and the `sportlab-postgres` container (empty Sportlab databases).
 - Blog and recipes as new tenants.
