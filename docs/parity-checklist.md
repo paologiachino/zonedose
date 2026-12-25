@@ -33,7 +33,7 @@ They run in CI on every pull request. Backend tests are in `tests/Zonedose.Web.T
 
 These need a browser and real Google accounts. Use a second Google account that Zonedose does not know yet.
 
-The owner did the first nine on 2026-12-24, all as described; "After a day" is for the day after.
+The owner did the first nine on 2026-12-24 and the last on the morning of 2026-12-25, all as described.
 
 - [x] **Sign-in**: the owner signs in with Google and lands on the dashboard.
 - [x] **Cookie**: in the browser's developer tools the session cookie is named `__Host-zonedose_session` and is marked Secure, HttpOnly and `SameSite=Strict`. The tests cover only the development cookie, which has no `Secure`.
@@ -44,7 +44,7 @@ The owner did the first nine on 2026-12-24, all as described; "After a day" is f
 - [x] **Last administrator**: with a single administrator left, demoting or disabling them is refused with a readable message. (By hand only the demotion, so as not to risk a lockout; disabling is covered by `AdminUsersTests`.)
 - [x] **Disable**: the administrator disables the second account while it is signed in. Its next action leads to the login page, and a new sign-in is refused with the "disabled" message.
 - [x] **Two tabs**: with two tabs open, logging out in one signs out the other at its next action.
-- [ ] **After a day**: the owner comes back the next day and is still signed in.
+- [x] **After a day**: the owner comes back the next day and is still signed in.
 
 Already checked from the LAN on 2026-12-24, signed out: the site and `/api/health` answer 200; `/api/auth/me` and `/api/admin/users` answer 401; a `POST` without `X-Requested-With` answers 403; the sign-in redirects to Google with PKCE, `state` and the right redirect URI.
 
@@ -76,6 +76,6 @@ Archiving can be undone; deleting cannot. Each step is the owner's decision.
 - [x] Close the 12 open pull requests of `sportlab`: 11 from Dependabot, and #43, the staging deploy plan that Zonedose's deploy replaced. The unmerged branch `feature/zonedose-backend` was the frontend change that phase 4 brought here.
 - [x] Say in the README of `sportlab` and of `sportlab-infra` that Zonedose replaces them, with a link.
 - [x] Archive `sportlab` and `sportlab-infra` on GitHub (`sportlab-infra` has no unmerged work). Done on 2026-12-25; the owner chose not to wait for the "After a day" check, since archiving can be undone.
-- [ ] On the homelab, remove the `sportlab-postgres` container, its volume `sportlab-db_sportlab_pgdata` and `/opt/sportlab`. Checked on 2026-12-24: the container runs, and its databases (`sportlab_staging`, `sportlab_prod`, `postgres`) hold only PostGIS's own tables. Check again right before deleting.
+- [ ] On the homelab, remove the `sportlab-postgres` container, its volume `sportlab-db_sportlab_pgdata` and `/opt/sportlab`. The owner stopped the container on 2026-12-25. Checked before that, on 2026-12-24: its databases (`sportlab_staging`, `sportlab_prod`, `postgres`) hold only PostGIS's own tables. Check again right before deleting.
 - [ ] In Google Cloud, keep the project and the **development client**: Zonedose uses it on `localhost` ([google-oauth.md](google-oauth.md)). Delete only Sportlab clients for staging or production, if any.
 - [ ] Update `CLAUDE.md`, the README and the [migration plan](orchard-migration-plan.md): cut-over done.
