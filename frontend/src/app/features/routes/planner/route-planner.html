@@ -1,0 +1,369 @@
+@if (state() !== 'ready') {
+  <main class="mx-auto flex max-w-5xl flex-col gap-6 px-3.5 py-6 sm:px-6 md:px-10">
+    <app-page-header [trail]="['Allenamento', 'Percorsi', heading()]" [heading]="heading()" />
+    @if (state() === 'loading') {
+      <p class="text-muted">Caricamento…</p>
+    } @else if (closed(); as message) {
+      <p [class]="ui.alert" role="alert">{{ message }}</p>
+      <p>
+        @if (state() === 'imported') {
+          <a [routerLink]="exit()" [class]="ui.link">Torna al percorso</a>
+        } @else {
+          <a routerLink="/routes" [class]="ui.link">Tutti i percorsi</a>
+        }
+      </p>
+    }
+  </main>
+} @else {
+  <!-- The map is the page, under the top bar and its border. From a tablet up the boxes are over
+     it; --credits is the room of its credits, and of the logo that some styles want, which nothing
+     may cover. On a phone there is one panel under the map, which gets shorter when it opens. -->
+  <main
+    class="relative isolate flex h-[calc(100dvh-4.25rem-1px)] flex-col overflow-hidden [--credits:2rem] has-[img[alt=Maptoolkit]]:[--credits:4.5rem] md:h-[calc(100dvh-3.5rem-1px)]"
+  >
+    <app-planner-map
+      class="min-h-0 flex-1 md:absolute md:inset-0"
+      [view]="view()"
+      [segments]="layers.segments()"
+      [places]="layers.places()"
+      [place]="place()?.id ?? null"
+      (placePicked)="pickPlace($event)"
+      [line]="line()?.coordinates ?? []"
+      [position]="mapHover() ?? hover()"
+      (added)="add($event)"
+      (inserted)="insert($event)"
+      (moved)="move($event.index, $event.place)"
+      (opened)="toggle($event)"
+      [pois]="pois.visible()"
+      (picked)="pick($event)"
+      (hover)="hoverMap($event)"
+      (sought)="goTo($event)"
+    />
+
+    <div
+      class="pointer-events-none absolute top-2 left-2 flex max-h-[calc(100%-5rem)] flex-col flex-wrap content-start gap-1.5 *:pointer-events-auto md:top-3 md:right-16 md:left-90 md:max-h-none md:w-fit md:flex-row md:gap-2"
+      role="group"
+      aria-label="Strumenti"
+      #tools
+    >
+      @for (t of toolbar(); track t.label) {
+        <button
+          type="button"
+          [class]="t.on ? ui.toolOn : ui.tool"
+          [attr.aria-pressed]="t.on"
+          [disabled]="t.disabled"
+          (click)="t.run()"
+        >
+          <svg aria-hidden="true" viewBox="0 0 20 20" class="h-5 w-5 md:hidden" fill="none">
+            <path
+              [attr.d]="t.icon"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span class="max-md:sr-only">{{ t.label }}</span>
+        </button>
+      }
+    </div>
+
+    @if (wide()) {
+      <div
+        #left
+        class="pointer-events-none absolute inset-y-0 left-0 flex w-90 flex-col gap-3 overflow-y-auto p-3"
+      >
+        <app-map-box [heading]="heading()" [main]="true">
+          <ng-container [ngTemplateOutlet]="details" />
+          <div foot class="flex gap-2 border-t border-hairline px-4 py-3">
+            <button type="submit" form="route-form" [class]="ui.primary" [disabled]="!canSave()">
+              {{ saving() ? 'Salvo…' : 'Salva' }}
+            </button>
+            <a [routerLink]="exit()" [class]="ui.secondary">Esci</a>
+          </div>
+        </app-map-box>
+      </div>
+      <div
+        #bottom
+        class="pointer-events-none absolute right-3 bottom-(--credits) left-90 flex max-h-[calc(100%-var(--credits)-7rem)] flex-col gap-2 overflow-y-auto"
+      >
+        <ng-container [ngTemplateOutlet]="touched" />
+        <ng-container [ngTemplateOutlet]="messages" />
+        <app-map-box
+          class="shrink-0"
+          heading="Profilo altimetrico"
+          [figures]="figures()"
+          [dimmed]="stale()"
+          [attr.aria-busy]="legs.pending()"
+          data-result
+        >
+          <ng-container [ngTemplateOutlet]="profile" />
+        </app-map-box>
+      </div>
+    } @else {
+      <h1 class="sr-only">{{ heading() }}</h1>
+      <div
+        class="flex max-h-[65%] shrink-0 flex-col gap-2 overflow-y-auto p-2 empty:hidden"
+        [class.hidden]="!above()"
+      >
+        <ng-container [ngTemplateOutlet]="touched" />
+        <ng-container [ngTemplateOutlet]="messages" />
+      </div>
+      <!-- What was touched takes its place -->
+      <section
+        aria-label="Percorso"
+        class="shrink-0 border-t border-line bg-white shadow-raised"
+        [class.hidden]="touching()"
+        [attr.aria-busy]="legs.pending()"
+        data-result
+      >
+        <div class="flex items-center gap-3 px-3.5 py-2">
+          <button
+            type="button"
+            class="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 text-left text-sm font-bold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
+            aria-controls="planner-panel"
+            [attr.aria-expanded]="raised()"
+            (click)="raised.set(!raised())"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 16 16"
+              class="h-3.5 w-3.5 shrink-0"
+              [class.rotate-180]="!raised()"
+              fill="none"
+            >
+              <path d="m3 6 5 5 5-5" stroke="currentColor" stroke-width="2" />
+            </svg>
+            <span class="transition-opacity" [class.opacity-50]="stale()">
+              @if (figures(); as f) {
+                <app-figure-row [figures]="f" />
+              } @else {
+                {{ heading() }}
+              }
+            </span>
+          </button>
+          <button
+            type="button"
+            [class]="ui.primary"
+            [disabled]="!worthSaving()"
+            (click)="saveOrAsk($event)"
+          >
+            {{ saving() ? 'Salvo…' : 'Salva' }}
+          </button>
+        </div>
+        <div id="planner-panel" [class.hidden]="!raised()">
+          <app-chip-group
+            class="px-3.5 pb-2"
+            label="Parti del pannello"
+            [options]="tabs()"
+            [selected]="tab()"
+            (selectedChange)="tab.set($any($event))"
+          />
+          <!-- Of one height, or the map would change with every tab -->
+          <div class="h-[32dvh] overflow-y-auto px-3.5 pb-4">
+            <div [class.hidden]="tab() !== 'details'">
+              <ng-container [ngTemplateOutlet]="details" />
+            </div>
+            <div
+              class="transition-opacity"
+              [class.opacity-50]="stale()"
+              [class.hidden]="tab() !== 'profile'"
+            >
+              <ng-container [ngTemplateOutlet]="profile" />
+            </div>
+          </div>
+        </div>
+      </section>
+    }
+
+    <ng-template #details>
+      <form id="route-form" class="flex flex-col gap-3" (submit)="save($event)">
+        <label [class]="ui.fieldLabel">
+          <span>Nome del percorso</span>
+          <input
+            type="text"
+            [class]="ui.input"
+            [attr.maxlength]="maxName"
+            [value]="name()"
+            (input)="name.set($any($event.target).value)"
+          />
+        </label>
+        <app-route-sport [(sport)]="sport" [(type)]="type" />
+        @if (sportMissing()) {
+          <p role="alert" class="text-sm text-danger">
+            Scegli prima lo sport: decide quali strade e sentieri preferire.
+          </p>
+        } @else if (sport() === 'cross_country_skiing') {
+          <p class="text-sm text-muted">
+            Le piste battute non sono distinte dai sentieri: dove il tracciato non è quello giusto,
+            usa la linea dritta.
+          </p>
+        }
+        @if (tooLong()) {
+          <p role="alert" class="text-sm text-danger">
+            Il percorso è troppo lungo per essere salvato: dividilo in due.
+          </p>
+        }
+        @if (track() && !name().trim()) {
+          <p class="text-sm text-muted">Per salvarlo manca il nome del percorso.</p>
+        }
+        @if (saveError(); as message) {
+          <p role="alert" class="text-sm text-danger">{{ message }}</p>
+        }
+      </form>
+      <h2 class="mt-4 text-sm font-bold">Punti ({{ points().length }})</h2>
+      <p class="text-sm text-muted">
+        @if (points().length === 0) {
+          Tocca la mappa per mettere i punti: la linea segue strade e sentieri.
+        } @else {
+          Trascina un punto, sulla mappa per spostarlo o qui per cambiare l’ordine. Toccando la
+          linea ne aggiungi uno in mezzo.
+        }
+        @if (layers.segments().length > 0) {
+          In blu i tuoi segmenti.
+        }
+        @if (back().length > 0) {
+          A strisce la via del ritorno.
+        }
+      </p>
+      <app-point-list
+        class="mt-2"
+        [points]="points()"
+        [notes]="notes()"
+        (reordered)="reorder($event)"
+        (centred)="centre($event)"
+        (removed)="remove($event)"
+      />
+      @if (!wide()) {
+        <a [routerLink]="exit()" class="mt-3" [class]="ui.secondary">Esci</a>
+      }
+    </ng-template>
+    <ng-template #profile>
+      @if (track(); as t) {
+        @if (hasAltitudes()) {
+          <app-elevation-profile
+            [track]="t"
+            [selectable]="false"
+            [bare]="true"
+            [marks]="marks()"
+            [pointer]="mapHover()"
+            (hover)="hover.set($event)"
+          />
+        } @else {
+          <p class="text-sm text-muted">Di questo percorso non si conoscono le quote.</p>
+        }
+      } @else {
+        <p class="text-sm text-muted">
+          {{
+            legs.pending()
+              ? 'Cerco la strada…'
+              : 'Il profilo altimetrico compare dal secondo punto.'
+          }}
+        </p>
+      }
+    </ng-template>
+    <!-- The menu of a point, or a point of interest -->
+    <ng-template #touched>
+      @if (menu(); as m) {
+        <div
+          role="group"
+          [attr.aria-label]="m.label"
+          class="flex flex-wrap items-center gap-2 rounded-2xl border border-hairline bg-white p-3 shadow-raised"
+          [class]="over"
+        >
+          <span class="text-sm font-bold">{{ m.label }}</span>
+          @if (m.name) {
+            <span class="min-w-0 text-sm wrap-break-word">{{ m.name }}</span>
+          }
+          @if (m.index > 0) {
+            <button
+              type="button"
+              [class]="chip(m.straight)"
+              [attr.aria-pressed]="m.straight"
+              (click)="toggleStraight(m.index)"
+            >
+              Linea dritta fin qui
+            </button>
+          }
+          <button type="button" [class]="ui.secondary" (click)="keep(m.index)">
+            Salva come POI
+          </button>
+          <button type="button" [class]="ui.danger" (click)="remove(m.index)">Rimuovi</button>
+          <button
+            type="button"
+            aria-label="Chiudi"
+            class="px-1 text-lg leading-none text-muted hover:text-navy"
+            (click)="closeMenu()"
+          >
+            ×
+          </button>
+        </div>
+      } @else if (card(); as poi) {
+        <app-poi-card
+          [class]="over"
+          [lookOnly]="true"
+          [poi]="poi"
+          [passing]="full() ? 'full' : 'yes'"
+          (passed)="add($event, poi.name)"
+          (closed)="closeMenu()"
+        />
+      } @else if (place(); as p) {
+        <div
+          role="group"
+          [attr.aria-label]="p.label"
+          class="relative rounded-2xl border border-hairline bg-white p-3 text-sm shadow-raised"
+          [class]="over"
+        >
+          <app-place-popover [place]="p.id" />
+          <button
+            type="button"
+            aria-label="Chiudi"
+            class="absolute top-2 right-2 px-2 text-lg leading-none text-muted hover:text-navy"
+            (click)="closeMenu()"
+          >
+            ×
+          </button>
+        </div>
+      } @else if (form(); as f) {
+        <app-poi-form [class]="over" [target]="f" (saved)="kept($event)" (closed)="closeMenu()" />
+      }
+    </ng-template>
+    <ng-template #messages>
+      @if (notice(); as text) {
+        <p
+          role="status"
+          class="rounded-2xl bg-white px-4 py-2.5 text-sm font-bold text-ok shadow"
+          [class]="over"
+        >
+          {{ text }}
+        </p>
+      } @else if (full()) {
+        <p class="rounded-2xl bg-white px-4 py-2.5 text-sm shadow" [class]="over">
+          Hai messo {{ maxPoints }} punti, il massimo per un percorso.
+        </p>
+      }
+      @if (problems().length > 0) {
+        <div role="alert" class="shrink-0" [class]="ui.alert + ' pointer-events-auto'">
+          <ul class="flex flex-col gap-2">
+            @for (p of problems(); track p.leg) {
+              <li class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <span>{{ p.text }}</span>
+                @if (p.canBeStraight) {
+                  <button type="button" [class]="ui.secondary" (click)="toggleStraight(p.leg + 1)">
+                    Usa una linea dritta
+                  </button>
+                }
+              </li>
+            }
+          </ul>
+          @if (canRetry()) {
+            <p class="mt-2 flex flex-wrap items-center gap-3">
+              I tuoi punti restano dove sono.
+              <button type="button" [class]="ui.secondary" (click)="legs.retry()">Riprova</button>
+            </p>
+          }
+        </div>
+      }
+    </ng-template>
+  </main>
+}

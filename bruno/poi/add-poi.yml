@@ -1,0 +1,36 @@
+info:
+  name: Add point of interest
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/poi"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Synthetic hut",
+        "kind": "hut",
+        "note": "Only its owner reads this",
+        "lon": 7.25,
+        "lat": 45.5,
+        "altitude_m": 2580,
+        "osm_ref": null
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: neq
+      value: "500"
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  Saves a place, private. `note`, `altitude_m` and `osm_ref` (like `node/123`) can be null.
+
+  `201` with it as in the list. `200` with the one already there, when the user has saved the same
+  `osm_ref`. `422` a name empty or over 100 characters, an unknown kind, a note over 1,000
+  characters, a wrong place or altitude, or more than 1,000 of them; `401` not signed in, `403` the account is not active.

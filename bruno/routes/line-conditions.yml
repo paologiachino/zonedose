@@ -1,0 +1,36 @@
+info:
+  name: Line conditions
+  type: http
+  seq: 14
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/routes/conditions"
+  body:
+    type: json
+    data: |-
+      {
+        "points": [
+          { "lon": 7.32, "lat": 45.737, "altitude_m": 580, "from_start_m": 0 },
+          { "lon": 7.314, "lat": 45.687, "altitude_m": 1540, "from_start_m": 9200 }
+        ]
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: neq
+      value: "500"
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  The weather measured near a line that is not a saved route: one being drawn, or a segment.
+  `points`: its start, its highest point if known, its finish, in the order met; two or three,
+  never the whole line. `altitude_m` can be null. They are neither kept nor logged.
+
+  The answer is that of Route conditions.
+
+  `422` not two or three places in order, `204` this installation has no weather service, `503`
+  the service does not answer, `401` not signed in, `403` the account is not active.

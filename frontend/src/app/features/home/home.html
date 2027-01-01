@@ -1,0 +1,367 @@
+<main class="mx-auto flex max-w-7xl flex-col gap-6 px-3.5 py-6 sm:px-6 md:px-10">
+  <!-- The recovery block sits in a navy band, like the landing hero: data drawn in coral -->
+  <app-page-band
+    data-testid="recovery-band"
+    [trail]="['Allenamento', 'Dashboard']"
+    [heading]="heading()"
+    [subtitle]="'Recupero e allenamento degli ultimi ' + period() + ' giorni'"
+  >
+    <app-segmented
+      bandActions
+      label="Periodo"
+      [options]="periodOptions"
+      [selected]="period()"
+      (selectedChange)="choosePeriod($event)"
+    />
+
+    @switch (garmin.state()) {
+      @case ('disconnected') {
+        <section class="rounded-2xl bg-navy-raised p-6 text-white">
+          <p>Collega il tuo Garmin per vedere recupero e attività</p>
+          <a
+            routerLink="/profile"
+            class="mt-4 inline-block rounded-lg bg-coral px-4 py-2 text-sm font-bold text-navy hover:bg-coral/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            >Collega Garmin</a
+          >
+        </section>
+      }
+      @default {
+        @if (garmin.state() === 'error') {
+          <p
+            role="alert"
+            class="rounded-lg border border-coral/60 bg-navy-raised px-4 py-3 text-sm"
+          >
+            <a
+              routerLink="/profile"
+              class="font-semibold text-white underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >Sincronizzazione Garmin non riuscita →</a
+            >
+          </p>
+        }
+
+        @if (dailyFailed()) {
+          <p class="rounded-2xl bg-navy-raised p-4 text-sm text-white">
+            Non riesco a leggere i dati di salute. Riprova più tardi.
+          </p>
+        } @else if (summary(); as s) {
+          <section
+            aria-labelledby="recovery-heading"
+            class="flex flex-col gap-4 transition-opacity"
+            [class.opacity-60]="dailyLoading()"
+          >
+            <h2 id="recovery-heading" class="text-[22px] font-bold">Recupero</h2>
+            <div class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+              <app-metric-card
+                label="HRV notte"
+                [value]="num(s.hrv.lastNight?.value)"
+                [unit]="s.hrv.lastNight ? 'ms' : null"
+                [detail]="hrvDetail()"
+                [link]="dayPage('hrv', s.hrv.lastNight)"
+              >
+                @if (hrvBadge(); as badge) {
+                  <span
+                    badge
+                    class="rounded-md px-[7px] py-0.5 text-[11px] font-bold whitespace-nowrap {{
+                      badge.classes
+                    }}"
+                    >{{ badge.label }}</span
+                  >
+                }
+                <app-sparkline [values]="hrvSeries()" label="HRV notte nel periodo" />
+              </app-metric-card>
+
+              <app-metric-card
+                label="Sonno"
+                [value]="num(s.sleep.score?.value)"
+                [unit]="s.sleep.score ? '/100' : null"
+                [detail]="sleepDetail()"
+                [link]="dayPage('sleep', s.sleep.score)"
+              >
+                @if (sleepBadge(); as badge) {
+                  <span
+                    badge
+                    class="rounded-md px-[7px] py-0.5 text-[11px] font-bold whitespace-nowrap {{
+                      neutralBadge
+                    }}"
+                    >{{ badge }}</span
+                  >
+                }
+                @if (sleepStages().length > 0) {
+                  <div class="mb-1 flex h-2.5 overflow-hidden rounded-full" aria-hidden="true">
+                    @for (stage of sleepStages(); track stage.key) {
+                      <div [class]="stage.classes" [style.width.%]="stage.percent"></div>
+                    }
+                  </div>
+                }
+              </app-metric-card>
+
+              <app-metric-card
+                label="Body Battery"
+                [value]="num(s.bodyBattery.high?.value)"
+                [unit]="s.bodyBattery.high ? 'massimo' : null"
+                [detail]="batteryDetail()"
+                [link]="dayPage('body-battery', s.bodyBattery.high)"
+              >
+                @if (s.bodyBattery.charged !== null) {
+                  <span
+                    badge
+                    class="rounded-md px-[7px] py-0.5 text-[11px] font-bold whitespace-nowrap {{
+                      neutralBadge
+                    }}"
+                    >+{{ s.bodyBattery.charged }} notte</span
+                  >
+                }
+                <app-sparkline
+                  [values]="batterySeries()"
+                  label="Body Battery massima nel periodo"
+                />
+              </app-metric-card>
+
+              <app-metric-card
+                label="FC a riposo"
+                [value]="num(s.restingHr.value?.value)"
+                [unit]="s.restingHr.value ? 'bpm' : null"
+                [detail]="restingDetail()"
+                [link]="dayPage('heart-rate', s.restingHr.value)"
+              >
+                @if (restingDelta(); as delta) {
+                  <span
+                    badge
+                    class="rounded-md px-[7px] py-0.5 text-[11px] font-bold whitespace-nowrap {{
+                      delta.classes
+                    }}"
+                    >{{ delta.text }}</span
+                  >
+                }
+                <app-sparkline [values]="restingSeries()" label="FC a riposo nel periodo" />
+              </app-metric-card>
+            </div>
+
+            <section aria-label="Altri valori" class="flex flex-wrap gap-2.5 text-sm">
+              @for (chip of chips(); track chip.label) {
+                <div class="rounded-lg border border-navy-line bg-navy-panel px-4 py-2">
+                  <span class="font-semibold text-muted-on-navy">{{ chip.label }}</span>
+                  <b class="ml-2 font-bold">{{ num(chip.value?.value) }}</b>
+                  @if (chip.value) {
+                    <span class="ml-1 font-medium text-muted-on-navy">{{ dayOf(chip.value) }}</span>
+                  }
+                </div>
+              }
+            </section>
+
+            @if (daily()?.days.length === 0) {
+              <p class="text-sm text-muted-on-navy">Nessun dato nel periodo</p>
+            }
+
+            <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
+              <div class="min-w-0 rounded-2xl border border-navy-line bg-navy-panel p-5">
+                <div class="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 class="text-lg font-bold">HRV notturno</h3>
+                  @if (hrvRange(); as range) {
+                    <span class="text-[13px] font-semibold text-muted-on-navy">{{ range }}</span>
+                  }
+                </div>
+                <div class="mt-3">
+                  <app-hrv-trend
+                    [values]="hrvSeries()"
+                    [dates]="dates()"
+                    [low]="s.hrv.low"
+                    [high]="s.hrv.high"
+                    [weeklyAvg]="s.hrv.weeklyAvg"
+                  />
+                </div>
+              </div>
+              <div class="min-w-0 rounded-2xl border border-navy-line bg-navy-panel p-5">
+                <h3 class="mb-2 text-lg font-bold">Sonno per notte</h3>
+                <app-sleep-bars [nights]="nights()" />
+              </div>
+            </div>
+          </section>
+        } @else {
+          <div
+            aria-busy="true"
+            aria-label="Caricamento"
+            class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4"
+          >
+            @for (n of [1, 2, 3, 4]; track n) {
+              <div class="h-44 animate-pulse rounded-2xl bg-navy-raised"></div>
+            }
+          </div>
+        }
+      }
+    }
+  </app-page-band>
+
+  @if (garmin.state() !== 'loading' && garmin.state() !== 'disconnected') {
+    <!-- Training on paper: data in navy, today's bar the only coral -->
+    <section
+      data-testid="training"
+      aria-labelledby="training-heading"
+      class="flex flex-col gap-4 text-navy"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="training-heading" class="text-[22px] font-bold">Allenamento</h2>
+        <app-chip-group
+          label="Sport"
+          [options]="sportOptions()"
+          [selected]="sport()"
+          (selectedChange)="chooseSportValue($event)"
+        />
+      </div>
+
+      @if (trainingFailed()) {
+        <p class="rounded-2xl bg-white p-4 text-sm shadow-raised">
+          Non riesco a leggere le attività del periodo.
+        </p>
+      } @else if (training(); as t) {
+        <div
+          data-testid="training-figures"
+          class="flex flex-col gap-4 transition-opacity"
+          [class.opacity-60]="trainingLoading()"
+        >
+          <div data-testid="training-totals" class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+            @for (
+              total of [
+                { label: 'Distanza', value: km(t.distanceM), detail: outings(t.count) },
+                { label: 'Dislivello', value: metres(t.elevationM), detail: 'positivo' },
+                { label: 'Tempo', value: hoursMinutes(t.durationS), detail: 'totale' },
+                { label: 'Uscite', value: '' + t.count, detail: activeDays(t) },
+              ];
+              track total.label
+            ) {
+              <app-figure-tile
+                [label]="total.label"
+                [value]="total.value"
+                [detail]="total.detail"
+              />
+            }
+          </div>
+
+          @if (t.count === 0) {
+            <p class="text-sm text-muted">Nessuna attività nel periodo</p>
+          } @else {
+            <div class="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+              <div class="min-w-0 rounded-2xl bg-white p-5 shadow-raised">
+                <div class="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 class="text-lg font-bold">Distanza per giorno</h3>
+                  @if (t.weekly) {
+                    <span class="text-[13px] font-semibold text-muted"
+                      >per settimana, da lunedì</span
+                    >
+                  }
+                </div>
+                <div
+                  data-testid="distance-bars"
+                  role="img"
+                  [attr.aria-label]="barsLabel(t)"
+                  class="mt-4 flex h-52 items-end gap-1 sm:gap-3"
+                >
+                  @for (bar of t.bars; track bar.key; let odd = $odd) {
+                    <div
+                      class="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5"
+                    >
+                      <span
+                        class="text-[11px] font-bold whitespace-nowrap sm:text-[13px]"
+                        [class.max-sm:hidden]="t.bars.length > 7"
+                        >{{ bar.meters > 0 ? km(bar.meters) : '—' }}</span
+                      >
+                      <div
+                        data-testid="bar"
+                        class="w-full max-w-12 rounded-t-[5px] rounded-b-[2px]"
+                        [class]="bar.current ? 'bg-coral' : 'bg-navy'"
+                        [style.height.px]="barHeight(bar, t)"
+                      ></div>
+                      <span
+                        class="text-[11px] font-semibold whitespace-nowrap text-muted sm:text-[13px]"
+                        [class.max-sm:invisible]="t.bars.length > 7 && odd"
+                        >{{ bar.label }}</span
+                      >
+                    </div>
+                  }
+                </div>
+              </div>
+
+              <div data-testid="sport-times" class="min-w-0 rounded-2xl bg-white p-5 shadow-raised">
+                <h3 class="text-lg font-bold">Tempo per sport</h3>
+                <ul class="mt-4 flex flex-col gap-3.5">
+                  @for (s of t.bySport; track s.sport) {
+                    <li class="flex flex-col gap-1.5">
+                      <div class="flex justify-between gap-3 text-sm font-semibold">
+                        <p>{{ sportLabels[s.sport] }}</p>
+                        <p class="shrink-0 text-muted">{{ hoursMinutes(s.seconds) }}</p>
+                      </div>
+                      <div class="h-2.5 overflow-hidden rounded-lg bg-pearl" aria-hidden="true">
+                        <div class="h-full rounded-lg bg-navy" [style.width.%]="s.percent"></div>
+                      </div>
+                    </li>
+                  }
+                </ul>
+              </div>
+            </div>
+          }
+        </div>
+      } @else {
+        <div
+          aria-busy="true"
+          aria-label="Caricamento"
+          class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4"
+        >
+          @for (n of [1, 2, 3, 4]; track n) {
+            <div class="h-28 animate-pulse rounded-2xl bg-white/70"></div>
+          }
+        </div>
+      }
+
+      <div data-testid="latest" class="min-w-0 rounded-2xl bg-white px-5 pt-5 pb-2 shadow-raised">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-lg font-bold">Ultime attività</h3>
+          <a
+            routerLink="/activities"
+            class="text-[15px] font-bold text-coral-deep underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
+            >Tutte le attività →</a
+          >
+        </div>
+        @if (latestFailed()) {
+          <p class="my-3 text-sm">Non riesco a leggere le attività.</p>
+        } @else if (latest(); as list) {
+          @if (list.length === 0) {
+            <p class="my-3 text-sm text-muted">Nessuna attività ancora</p>
+          } @else {
+            <div class="mt-2">
+              @for (a of list; track a.id) {
+                <a
+                  [routerLink]="['/activities', a.id]"
+                  class="grid grid-cols-1 gap-2 border-t border-line py-3.5 hover:bg-pearl/60 md:grid-cols-[minmax(0,2.4fr)_repeat(4,minmax(0,1fr))] md:items-center md:gap-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
+                >
+                  <div class="flex min-w-0 items-center gap-3">
+                    <app-sport-icon class="h-7 w-7" [sport]="a.sport" [type]="a.type" />
+                    <div class="flex min-w-0 flex-col items-start gap-1.5">
+                      <span class="max-w-full font-bold wrap-break-word">{{
+                        activityName(a)
+                      }}</span>
+                      <span class="flex flex-wrap items-center gap-2.5">
+                        <span class="rounded-md bg-pearl px-2 py-0.5 text-xs font-bold">{{
+                          sportLabels[a.sport]
+                        }}</span>
+                        <span class="text-[13px] font-medium text-muted">{{
+                          activityDate(a)
+                        }}</span>
+                      </span>
+                    </div>
+                  </div>
+                  <!-- One wrapping line on phones; columns of the row's grid from md -->
+                  <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm font-semibold md:contents">
+                    <span>{{ duration(a.duration_s) }}</span>
+                    <span>{{ distance(a.distance_m) }}</span>
+                    <span>{{ measure(a.average_hr, 'bpm') }}</span>
+                    <span>{{ measure(a.elevation_gain_m, 'm') }}</span>
+                  </div>
+                </a>
+              }
+            </div>
+          }
+        }
+      </div>
+    </section>
+  }
+</main>

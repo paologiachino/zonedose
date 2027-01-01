@@ -1,0 +1,369 @@
+@if (largeTrack(); as t) {
+  <app-full-map [heading]="heading()" [figures]="few()" [charts]="chartChoices()">
+    <app-track-map
+      [coordinates]="t.coordinates"
+      [highlight]="picker.range()"
+      [position]="mapHover() ?? hover() ?? picker.start()"
+      [segments]="layers.segments()"
+      [places]="webcams()"
+      [(place)]="openPlace"
+      [pois]="metOnMap()"
+      [poisFromFar]="true"
+      [expandable]="true"
+      (picked)="pick($event)"
+      (hover)="hoverMap($event)"
+    >
+      <app-place-popover [place]="openPlace()" />
+    </app-track-map>
+    <ng-template #details>
+      @if (detail(); as d) {
+        <p class="pb-3 text-sm text-muted">
+          {{ d.activity.start_time | date: 'EEEE d MMMM y, HH:mm' }} ·
+          {{ typeLabel(d.activity.type) }}
+        </p>
+        @if (withoutWarmup(); as w) {
+          <app-warmup-switch class="pb-3" [seconds]="w.warmup_s" [(on)]="leaveWarmup" />
+        }
+        <app-box-section heading="Dati" [open]="true"
+          ><ng-template><app-figure-list [bare]="true" [figures]="data()" /></ng-template
+        ></app-box-section>
+        @if (laps(); as l) {
+          <app-box-section [heading]="'Lap (' + l.laps.length + ')'"
+            ><ng-template
+              ><app-lap-table
+                [laps]="l"
+                [sport]="d.activity.sport"
+                (changed)="lapsChanged($event)" /></ng-template
+          ></app-box-section>
+        }
+        @if (hasSegments()) {
+          <app-box-section heading="Segmenti"
+            ><ng-template
+              ><app-activity-segments [activityId]="d.activity.id" [bare]="true" /></ng-template
+          ></app-box-section>
+        }
+        @if (zoneBoxes().length > 0) {
+          <app-box-section heading="Tempo nelle zone"
+            ><ng-template
+              ><div class="flex flex-col gap-3">
+                @for (box of zoneBoxes(); track box.title) {
+                  <app-zone-bars
+                    [title]="box.title"
+                    [zones]="box.zones"
+                    [colours]="box.colours"
+                    [figures]="box.figures"
+                  />
+                }</div></ng-template
+          ></app-box-section>
+        }
+        @if (power().length > 0) {
+          <app-box-section heading="Potenza"
+            ><ng-template
+              ><app-figure-list [bare]="true" [figures]="power()" />
+              @if (curvePower(); as p) {
+                <app-power-curve class="mt-2 block" [sport]="d.activity.sport" [power]="p" />
+              }</ng-template
+          ></app-box-section>
+        }
+        @if (form().length > 0) {
+          <app-box-section heading="Cadenza e tecnica"
+            ><ng-template><app-figure-list [bare]="true" [figures]="form()" /></ng-template
+          ></app-box-section>
+        }
+        @if (hasMet()) {
+          <app-box-section [heading]="'POI incrociati (' + met().length + ')'"
+            ><ng-template
+              ><app-met-list
+                [bare]="true"
+                [met]="met()"
+                [open]="poi()?.key ?? null"
+                (picked)="pickMet($event)" /></ng-template
+          ></app-box-section>
+        }
+        @if (attachments.count() > 0) {
+          <app-box-section [heading]="'Foto e post (' + attachments.count() + ')'"
+            ><ng-template
+              ><app-photos-and-posts [readonly]="true" columns="grid-cols-4" /></ng-template
+          ></app-box-section>
+        }
+      }
+    </ng-template>
+    <ng-template #chart let-key>
+      @if (key === 'altitude') {
+        <app-elevation-profile
+          [track]="t"
+          [selectable]="hasSegments()"
+          [selected]="picker.range()"
+          [bare]="true"
+          [marks]="lapMarks()"
+          [pointer]="mapHover()"
+          (selection)="picker.select($event)"
+          (hover)="hover.set($event)"
+        />
+      } @else if (charts(); as c) {
+        @for (s of c.series; track s.key) {
+          @if (s.key === key) {
+            <app-line-chart
+              [axis]="c.axis"
+              [series]="s"
+              [bare]="true"
+              height="9.5rem"
+              [indexes]="c.indexes"
+              [xRange]="c.xRange"
+              [marks]="measureMarks()"
+              [warmupEnd]="warmupEnd()"
+              [pointer]="mapHover()"
+              (hover)="hover.set($event)"
+            />
+          }
+        }
+      }
+    </ng-template>
+    <ng-template #touched>
+      @if (hasSegments() && picker.active()) {
+        @if (detail(); as d) {
+          <app-segment-form
+            class="pointer-events-auto w-full max-w-xl"
+            [activityId]="d.activity.id"
+            [track]="t"
+            (created)="reloadSegments()"
+          />
+        }
+      }
+      @if (adding.active()) {
+        <app-add-poi-panel class="pointer-events-auto w-full max-w-xl" (saved)="added($event)" />
+      }
+      @if (card(); as p) {
+        <app-poi-card
+          class="pointer-events-auto w-full max-w-xl"
+          [lookOnly]="true"
+          [poi]="p"
+          (closed)="closePoi()"
+        />
+      }
+    </ng-template>
+  </app-full-map>
+} @else {
+  <main class="mx-auto flex max-w-5xl flex-col gap-6 px-3.5 py-6 sm:px-6 md:px-10">
+    <!-- The activity opens in a navy band, like the dashboard's recovery block -->
+    <app-page-band
+      class="relative overflow-hidden"
+      [trail]="['Allenamento', 'Attività', heading()]"
+      [heading]="heading()"
+    >
+      <!-- A block with one root element: projected by its selector, onto the title's row -->
+      @if (detail(); as d) {
+        <div bandActions class="flex flex-wrap items-start gap-3">
+          <app-visibility-switch [activity]="d.activity" />
+          @if (track()) {
+            <app-plan-similar kind="activity" [tourId]="d.activity.id" [onNavy]="true" />
+          }
+          <app-compare-picker [activity]="d.activity" />
+        </div>
+      }
+      @if (detail(); as d) {
+        <p
+          class="-mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[15px] text-muted-on-navy"
+        >
+          <span [class]="badge">{{ sportLabels[d.activity.sport] }}</span>
+          <span
+            >{{ d.activity.start_time | date: 'EEEE d MMMM y, HH:mm' }} ·
+            {{ typeLabel(d.activity.type) }}</span
+          >
+        </p>
+        @if (withoutWarmup(); as w) {
+          <app-warmup-switch
+            class="text-white"
+            [onNavy]="true"
+            [seconds]="w.warmup_s"
+            [(on)]="leaveWarmup"
+          />
+        }
+        @if (band().tiles.length > 0) {
+          <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+            @for (f of band().tiles; track f.label) {
+              <app-figure-tile tone="dark" [label]="f.label" [value]="f.value" [unit]="f.unit" />
+            }
+          </div>
+        }
+        @if (training().length > 0) {
+          <app-training-effect [training]="d.training" [whole]="rest() !== null" />
+        }
+        @if (profilePath(); as path) {
+          <div data-test="profile-room" aria-hidden="true" class="h-6"></div>
+          <!-- Decorative: the profile itself is drawn, and described, further down -->
+          <svg
+            aria-hidden="true"
+            class="pointer-events-none absolute inset-x-0 bottom-0 h-16 w-full"
+            viewBox="0 0 1000 60"
+            preserveAspectRatio="none"
+          >
+            <path
+              [attr.d]="path"
+              fill="none"
+              stroke="#ff5a4e"
+              stroke-opacity="0.35"
+              stroke-width="2"
+              vector-effect="non-scaling-stroke"
+            />
+          </svg>
+        }
+      }
+    </app-page-band>
+
+    @if (error(); as message) {
+      <p role="alert" [class]="alert">{{ message }}</p>
+    }
+
+    @if (loading()) {
+      <p class="text-muted">Caricamento…</p>
+    } @else if (detail(); as d) {
+      <app-section-menu />
+
+      <app-figure-list heading="Altri dati" [figures]="band().rest" />
+
+      @if (form().length > 0) {
+        <app-page-section key="form" [headingClass]="sectionHeading" heading="Cadenza e tecnica"
+          ><ng-template
+            ><div class="flex flex-col gap-2">
+              <app-figure-list [figures]="form()" /></div></ng-template
+        ></app-page-section>
+      }
+
+      @if (track(); as t) {
+        <app-page-section key="track" [headingClass]="sectionHeading" heading="Percorso"
+          ><ng-template
+            ><div class="flex flex-col gap-2">
+              <app-track-map
+                [coordinates]="t.coordinates"
+                [highlight]="picker.range()"
+                [position]="mapHover() ?? hover() ?? picker.start()"
+                [segments]="layers.segments()"
+                [places]="webcams()"
+                [(place)]="openPlace"
+                [pois]="metOnMap()"
+                [poisFromFar]="true"
+                [expandable]="true"
+                (picked)="pick($event)"
+                (hover)="hoverMap($event)"
+              >
+                <app-place-popover [place]="openPlace()" />
+              </app-track-map>
+              <app-add-poi-panel [hint]="true" (saved)="added($event)" />
+              @if (hasSegments()) {
+                <app-segment-form
+                  [activityId]="d.activity.id"
+                  [track]="t"
+                  [offer]="true"
+                  (created)="reloadSegments()"
+                />
+              }
+              @if (card(); as p) {
+                <app-poi-card [poi]="p" (closed)="closePoi()" />
+              }
+              @if (hasMet()) {
+                <app-met-list
+                  [met]="met()"
+                  [open]="poi()?.key ?? null"
+                  (picked)="pickMet($event)"
+                />
+              }
+              <app-elevation-profile
+                [track]="t"
+                [group]="group()"
+                [marks]="lapMarks()"
+                [pointer]="mapHover()"
+                [selected]="picker.range()"
+                (selection)="picker.select($event)"
+                (hover)="hover.set($event)"
+              /></div></ng-template
+        ></app-page-section>
+      }
+
+      @if (charts(); as c) {
+        <app-page-section key="measures" [headingClass]="sectionHeading" heading="Andamento"
+          ><ng-template
+            ><app-track-charts
+              [charts]="c"
+              [group]="group()"
+              [selection]="picker.range()"
+              [marks]="measureMarks()"
+              [warmupEnd]="warmupEnd()"
+              [pointer]="hasProfile() ? null : mapHover()"
+              (hover)="hover.set($event)" /></ng-template
+        ></app-page-section>
+      } @else if (measuresFailed()) {
+        <p role="alert" [class]="alert">
+          Non è stato possibile caricare i grafici di questa attività: ricarica la pagina.
+        </p>
+      } @else if (measures() === null) {
+        <p class="text-muted">
+          Il file di questa attività non è ancora stato scaricato da Garmin: i grafici, e il
+          percorso se c'è, arrivano con le prossime sincronizzazioni.
+        </p>
+      } @else if (measures()) {
+        <p class="text-muted">
+          Per questa attività Garmin non ha né un percorso GPS né misure nel tempo da mostrare.
+        </p>
+      }
+
+      @if (laps(); as l) {
+        <app-page-section key="laps" [headingClass]="sectionHeading" heading="Lap"
+          ><ng-template
+            ><app-lap-table
+              [laps]="l"
+              [sport]="d.activity.sport"
+              (changed)="lapsChanged($event)" /></ng-template
+        ></app-page-section>
+      } @else if (lapsPending()) {
+        <p class="text-muted">
+          I lap di questa attività arrivano da Garmin con le prossime sincronizzazioni.
+        </p>
+      } @else if (lapsFailed()) {
+        <p role="alert" [class]="alert">
+          Non è stato possibile caricare i lap di questa attività: ricarica la pagina.
+        </p>
+      }
+
+      @if (track() && hasSegments()) {
+        <app-activity-segments [activityId]="d.activity.id" />
+      }
+
+      @if (zoneBoxes().length > 0) {
+        <app-page-section key="zones" [headingClass]="sectionHeading" heading="Tempo nelle zone"
+          ><ng-template
+            ><div class="flex flex-col gap-2">
+              <div class="grid gap-4 sm:grid-cols-2">
+                @for (box of zoneBoxes(); track box.title) {
+                  <app-zone-bars
+                    [title]="box.title"
+                    [zones]="box.zones"
+                    [colours]="box.colours"
+                    [figures]="box.figures"
+                  />
+                }
+              </div></div></ng-template
+        ></app-page-section>
+      }
+
+      @if (power().length > 0) {
+        <app-page-section key="power" [headingClass]="sectionHeading" heading="Potenza"
+          ><ng-template
+            ><div class="flex flex-col gap-2">
+              <app-figure-list [figures]="power()" />
+              @if (curvePower(); as p) {
+                <app-power-curve [sport]="d.activity.sport" [power]="p" />
+              }</div></ng-template
+        ></app-page-section>
+      }
+
+      <app-page-section key="photos" [headingClass]="sectionHeading" heading="Foto e post"
+        ><ng-template><app-photos-and-posts /></ng-template
+      ></app-page-section>
+    } @else if (!error()) {
+      <p class="text-muted">
+        Non c'è un'attività con questo indirizzo: forse è stata cancellata su Garmin.
+      </p>
+    }
+  </main>
+}

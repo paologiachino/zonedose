@@ -1,0 +1,85 @@
+/* Global styles: Tailwind's base layer, components and utility classes */
+@import 'tailwindcss';
+
+/*
+ * Fonts are bundled with the app (no request to Google Fonts): only the weights we use.
+ * Inter is the text and display font (400 to 700, no heavier weight); Sora stays only for the logo's wordmark.
+ */
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/inter/700.css';
+@import '@fontsource/sora/600.css';
+
+/*
+ * Zonedose theme, "Corallo" palette. Each token becomes Tailwind classes (bg-navy, text-coral, font-display...).
+ * 60-30-10 by role:
+ * - 60: paper is the page, pearl the surfaces (cards, alternating sections, top bar), line the thin borders;
+ * - 30: navy is the structure (text, hero, footer, the dashboard's recovery band, active states);
+ * - 10: coral for the main action of a screen and the logo mark.
+ * Coral is also the data colour inside the dashboard's navy band (sparklines, HRV, deepest sleep stage), and
+ * only there; in the training charts it marks today. It never appears in zone charts or legends: zones are
+ * navy shades, Z1 lightest (HR_ZONE_RAMP and POWER_ZONE_RAMP in shared/charts/palette.ts).
+ * Text on coral is navy, never white (white on coral is about 3.1:1, below WCAG AA).
+ * Links and accent text on light backgrounds use coral-deep (5.5:1 on pearl).
+ */
+@theme {
+  --color-paper: #fbfaf7;
+  --color-pearl: #f4f1ea;
+  --color-pearl-deep: #e9e4d8;
+  --color-line: #e6e0d3;
+  --color-navy: #151b2c;
+  /* Inside the dashboard's navy band: raised cards, chart panels and chips, their borders, the HRV normal range */
+  --color-navy-raised: #1f2840;
+  --color-navy-panel: #1a2236;
+  --color-navy-line: #2c3550;
+  --color-navy-track: #232c45;
+  /* Secondary text: on paper and pearl (5.1:1 or better), and on navy */
+  --color-muted: #6b6558;
+  --color-muted-on-navy: #b3b8c6;
+  --color-coral: #ff5a4e;
+  --color-coral-deep: #b42e25;
+  /* The second sleep stage on navy, next to coral */
+  --color-coral-soft: #ffa79f;
+  /* Sleep stages and positive badges on the navy band */
+  --color-sleep-rem: #7f8aa8;
+  --color-sleep-awake: #e6e3dc;
+  --color-ok-glow: #4ade80;
+  --color-ok-on-navy: #86efac;
+  /* Positive states only. Text on its own 15% tint (bg-ok/15 text-ok) is 4.7:1 or better on white, pearl and pearl-deep. */
+  --color-ok: #146040;
+  /* Destructive buttons and error boxes on paper */
+  --color-danger: #b42318;
+  --color-danger-line: #f1c4bf;
+  /* Card borders and row separators */
+  --color-hairline: #ece7dc;
+  /* A list row chosen for comparison */
+  --color-chosen: #fff6f5;
+
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-logo: 'Sora', ui-sans-serif, sans-serif;
+
+  /* Cards and panels: 14 px. Buttons and menu items stay rounded-lg (8 px), badges rounded-md (6 px). */
+  --radius-2xl: 0.875rem;
+  /* The dashboard's navy band: 22 px, 20 px on phones */
+  --radius-band: 1.375rem;
+  --radius-band-sm: 1.25rem;
+  --shadow-band: 0 24px 48px -28px rgb(21 27 44 / 70%);
+  /* Raised white cards on paper (training block) */
+  --shadow-raised: 0 1px 2px rgb(21 27 44 / 5%), 0 10px 28px -14px rgb(21 27 44 / 22%);
+}
+
+/*
+ * The credits of a map, and its provider's logo, stay above a popover: their licences
+ * want them always in sight.
+ */
+.maplibregl-ctrl-bottom-right {
+  z-index: 4;
+}
+
+/* The buttons of the zoom, as large as those under them (MapButtons): a finger needs the room */
+.maplibregl-ctrl-group button {
+  width: 2.25rem;
+  height: 2.25rem;
+}

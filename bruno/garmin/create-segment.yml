@@ -1,0 +1,36 @@
+info:
+  name: Create segment
+  type: http
+  seq: 16
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/garmin/segments"
+  body:
+    type: json
+    data: |-
+      {
+        "activity_id": 0,
+        "from": 0,
+        "to": 100,
+        "name": "My segment"
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: neq
+      value: "500"
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  Creates a segment from a stretch of one of the signed-in user's activities:
+  `from` and `to` are positions in its track (see Get track), counted from 0. The
+  answer (`201`) is the segment as Get segment returns it, already with the passes
+  of the past activities of the same sport.
+
+  `404` no such activity, or it has no track; `422` a sport without segments, a
+  stretch under 300 m or not inside the track, a name missing or over 100
+  characters; `401` not signed in, `403` the account is not active.

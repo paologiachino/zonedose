@@ -1,0 +1,36 @@
+info:
+  name: Change point of interest
+  type: http
+  seq: 3
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/api/poi/:poi_id"
+  params:
+    - name: poi_id
+      value: "0"
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Synthetic hut",
+        "kind": "hut",
+        "note": null,
+        "shared": false
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: neq
+      value: "500"
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  Changes one of the user's own, all these fields together; its place stays. `shared`, always
+  required: whether the other active users see it, without the note. A `home` is never shared (`422`).
+
+  `200` with it. `404` not the user's, `422` as in Add; `401` not signed in, `403` the account is not active.

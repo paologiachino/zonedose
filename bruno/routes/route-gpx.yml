@@ -1,0 +1,27 @@
+info:
+  name: Route GPX
+  type: http
+  seq: 13
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/routes/:route_id/gpx"
+  params:
+    - name: route_id
+      value: "0"
+      type: path
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: neq
+      value: "500"
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  The route as a GPX 1.1 file to download, imported or drawn: name, line and altitudes, without
+  times.
+
+  `404` not the user's route, `401` not signed in, `403` the account is not active.

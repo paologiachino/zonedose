@@ -1,0 +1,37 @@
+info:
+  name: Route leg
+  type: http
+  seq: 10
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/routes/legs"
+  body:
+    type: json
+    data: |-
+      {
+        "from": [7.32, 45.737],
+        "to": [7.314, 45.687],
+        "sport": "cycling",
+        "type": "road_biking"
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: neq
+      value: "500"
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  The way between two points of a route being drawn, `[longitude, latitude]`, at most 100 km
+  apart. `sport` and the optional `type` as in Import route: they decide which roads and paths
+  are preferred. Nothing is kept.
+
+  The answer: `coordinates`, and `altitude_m` aligned with them, null where not known.
+
+  `422` a wrong request, or with a `code`: `no_way` there is no way between them,
+  `outside_area` the engine has no data there; `503` the engine does not answer or there is
+  none; `401` not signed in, `403` the account is not active.

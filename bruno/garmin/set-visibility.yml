@@ -1,0 +1,39 @@
+info:
+  name: Set activity visibility
+  type: http
+  seq: 11
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/api/garmin/activities/:activity_id"
+  params:
+    - name: activity_id
+      value: "0"
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "visibility": "private"
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: neq
+      value: "500"
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  Sets who may see one of the signed-in user's activities: `public` (other
+  approved Zonedose accounts) or `private`. Returns the activity as List
+  activities does, with its `visibility`.
+
+  A public activity is visible to others only while the user's sharing consent
+  is active (see Get sharing); without it the choice is kept and counts once the
+  user consents. Garmin syncs never change it.
+
+  `404` not the user's activity, `422` another value, `401` not signed in,
+  `403` the account is not active.

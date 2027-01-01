@@ -1,0 +1,78 @@
+<main class="mx-auto flex max-w-5xl flex-col gap-6 px-3.5 py-6 sm:px-6 md:px-10">
+  <app-page-header
+    [trail]="['Allenamento', 'Percorsi', 'Mappa dei POI']"
+    heading="Mappa dei POI"
+    subtitle="I luoghi che vale la pena raggiungere: i tuoi, quelli condivisi e quelli di OpenStreetMap."
+  >
+    <a routerLink="/routes" [class]="ui.secondary">Tutti i percorsi</a>
+  </app-page-header>
+
+  <section aria-label="Mappa" class="flex flex-col gap-3">
+    <app-poi-map
+      [pois]="store.visible()"
+      [mark]="mark()"
+      [places]="layers.places()"
+      [place]="place()?.id ?? null"
+      (placePicked)="pickPlace($event)"
+      (picked)="pick($event)"
+      (touched)="touch($event)"
+    />
+    @if (card(); as poi) {
+      <app-poi-card [poi]="poi" (closed)="close()" />
+    } @else if (place(); as p) {
+      <div
+        role="group"
+        [attr.aria-label]="p.label"
+        class="relative max-w-md rounded-2xl border border-hairline bg-white p-4 text-sm"
+      >
+        <app-place-popover [place]="p.id" />
+        <button
+          type="button"
+          aria-label="Chiudi"
+          class="absolute top-2 right-2 px-2 text-lg leading-none text-muted hover:text-navy"
+          (click)="close()"
+        >
+          ×
+        </button>
+      </div>
+    } @else if (form(); as place) {
+      <app-poi-form [target]="place" (saved)="saved($event)" (closed)="close()" />
+    } @else if (mark()) {
+      <div
+        role="group"
+        aria-label="Punto sulla mappa"
+        class="flex flex-wrap items-center gap-2 rounded-2xl border border-hairline bg-white p-3"
+      >
+        <button type="button" [class]="ui.primary" (click)="write()">Salva un POI qui</button>
+        <button type="button" [class]="ui.secondary" (click)="close()">Annulla</button>
+      </div>
+    } @else if (notice(); as text) {
+      <p role="status" class="text-sm font-bold text-ok">{{ text }}</p>
+    } @else {
+      <p class="text-sm text-muted">
+        Scegli cosa vedere dal pulsante sotto lo zoom: i segni compaiono da vicino. Tocca un segno
+        per la sua scheda, o un punto vuoto della mappa per salvarne uno tuo.
+      </p>
+    }
+  </section>
+
+  <section aria-labelledby="own-title" class="flex flex-col gap-3">
+    <h2 id="own-title" class="text-[22px] font-bold">I miei POI</h2>
+    @if (store.ownState() === 'failed') {
+      <div role="alert" class="flex flex-wrap items-center gap-3" [class]="ui.alert">
+        I tuoi POI non sono arrivati dal server.
+        <button type="button" [class]="ui.secondary" (click)="store.loadOwn()">Riprova</button>
+      </div>
+    }
+    @if (store.own().length > 0) {
+      <app-poi-list [pois]="store.own()" (centered)="center($event)" />
+    } @else if (store.ownState() === 'ready') {
+      <p class="rounded-2xl border border-dashed border-line p-4 text-muted">
+        Non ne hai ancora. Tocca un punto vuoto della mappa e premi «Salva un POI qui», oppure tocca
+        un rifugio, un colle, una cima o un lago e salvalo.
+      </p>
+    } @else if (store.ownState() !== 'failed') {
+      <p class="text-muted">Caricamento…</p>
+    }
+  </section>
+</main>

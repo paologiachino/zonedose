@@ -1,0 +1,26 @@
+info:
+  name: Delete key
+  type: http
+  seq: 3
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/api/garmin/key"
+  headers:
+    - name: X-Requested-With
+      value: XMLHttpRequest
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: neq
+      value: "500"
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  Forgets the signed-in user's Garmin key.
+
+  `204` deleted, `404` no key saved, `401` not signed in, `403` the account
+  is not active.

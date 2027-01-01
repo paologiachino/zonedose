@@ -1,0 +1,44 @@
+info:
+  name: Draw route
+  type: http
+  seq: 11
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/routes/drawn"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Synthetic drawing",
+        "sport": "cycling",
+        "type": "road_biking",
+        "points": [
+          { "lon": 7.25, "lat": 45.5, "straight": false, "at": 0 },
+          { "lon": 7.25, "lat": 45.52, "straight": true, "at": 2 }
+        ],
+        "coordinates": [[7.25, 45.5], [7.25, 45.51], [7.25, 45.52]],
+        "altitude_m": [600, 650, null]
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: neq
+      value: "500"
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  Saves a route drawn on the map, as sent: the line on the screen (`coordinates` as
+  `[longitude, latitude]`, at most 50,000, with `altitude_m` aligned, null where not known) and
+  the 2 to 100 `points` placed by hand. `straight`: the leg that ends there is a straight line;
+  `at`: its position in `coordinates`, increasing from the first to the last; the optional
+  `back`: that leg is of the way back, which the maps show with stripes; the optional `name`:
+  the point of interest it is on, at most 100 characters. `sport` and the
+  optional `type` as in Import route. Length, gain and loss are worked out by the server.
+
+  `201` with the route as Get route returns it. `422` anything not right, also a name empty or
+  over 100 characters, or two points more than 100 km apart; `401` not signed in, `403` the
+  account is not active.

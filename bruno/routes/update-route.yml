@@ -1,0 +1,37 @@
+info:
+  name: Update route
+  type: http
+  seq: 4
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/api/routes/:route_id"
+  params:
+    - name: route_id
+      value: "0"
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Another name",
+        "sport": "cycling",
+        "type": "gravel_cycling"
+      }
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: neq
+      value: "500"
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  Changes the name, the sport or the type of one of the signed-in user's planned
+  routes, and returns it as List routes does. The types are those of Import route; an
+  empty one takes it away, and so does another sport without a type.
+
+  `404` not the user's route; `422` none of the three, another sport, a type of another
+  sport, a name empty or over 100 characters; `401` not signed in, `403` the account is not active.

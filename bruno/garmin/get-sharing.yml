@@ -1,0 +1,29 @@
+info:
+  name: Get sharing
+  type: http
+  seq: 12
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/garmin/sharing"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: neq
+      value: "500"
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  The signed-in user's consent to share their activities with the other approved
+  Zonedose accounts: `consented_at` (null without consent, after withdrawing it,
+  or when it was given to an older version of the explanation) and
+  `default_visibility`, the visibility new activities get while it is active
+  (`public` until the user picks another).
+
+  Others would see the route without its first and last 200 m, distance, times,
+  speed, elevation, power and cadence; never heart rate or other health data.
+
+  `401` not signed in, `403` the account is not active.

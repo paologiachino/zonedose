@@ -1,0 +1,39 @@
+info:
+  name: Get laps
+  type: http
+  seq: 28
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/garmin/activities/:activity_id/laps"
+  params:
+    - name: activity_id
+      value: "0"
+      type: path
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: neq
+      value: "500"
+
+settings:
+  encodeUrl: true
+
+docs: |-
+  The laps the watch recorded, in order: `number`, `start_s`, `elapsed_s` (with
+  the pauses), `timer_s` (without), `distance_m`, `average_hr`, `max_hr`,
+  `average_power_w`, `max_power_w`, `average_cadence_rpm`, `elevation_gain_m`,
+  `elevation_loss_m` and `intensity` (`active`, `rest`, `warmup`, `cooldown`,
+  `recovery`, `interval`). Null where the file has none.
+
+  `start_s` is on the same clock as the `seconds` of Get track, or of Get
+  measures for an activity without a track; it is negative for a lap begun
+  before the first position. `pending` is true while Garmin counts laps that are
+  still to be fetched with a sync.
+
+  `warmup_laps` is how many laps from the start are warm-up: those chosen with
+  Set warm-up laps, otherwise those the file calls `warmup`.
+
+  `404` the activity is not the user's; `401` not signed in, `403` the account
+  is not active.

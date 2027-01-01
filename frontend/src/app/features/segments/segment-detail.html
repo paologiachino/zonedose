@@ -1,0 +1,311 @@
+@if (largeTrack(); as t) {
+  <app-full-map [heading]="heading()" [figures]="few()" [charts]="chartChoices()">
+    <app-track-map
+      [coordinates]="t.coordinates"
+      [position]="hover()"
+      [segments]="layers.segments()"
+      [places]="layers.places()"
+      [(place)]="openPlace"
+      [pois]="pois()"
+      [expandable]="true"
+      (picked)="poi.set($event)"
+    >
+      <app-place-popover [place]="openPlace()" />
+    </app-track-map>
+    <ng-template #details>
+      @if (segment(); as s) {
+        <p class="flex flex-wrap gap-2 pb-3">
+          <span [class]="ui.badge">{{ sportLabels[s.sport] }}</span>
+          @if (terrain(s); as kind) {
+            <span class="inline-flex items-center gap-1 {{ ui.badge }}">
+              <app-terrain-icon class="h-3.5 w-3.5" [terrain]="kind" />{{ terrainLabels[kind] }}
+            </span>
+          }
+        </p>
+        <app-box-section heading="Dati" [open]="true"
+          ><ng-template><app-figure-list [bare]="true" [figures]="figures()" /></ng-template
+        ></app-box-section>
+        <app-box-section heading="I tuoi passaggi" [open]="true"
+          ><ng-template>
+            @if (s.ranking.length === 0) {
+              <p class="text-sm text-muted">Nessun passaggio su questo segmento.</p>
+            } @else {
+              <ol class="divide-y divide-hairline text-sm">
+                @for (p of s.ranking; track p.activity_id + '-' + p.number) {
+                  <li class="flex items-center gap-3 py-2">
+                    <span
+                      class="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold {{
+                        place(p.rank)
+                      }}"
+                      >{{ p.rank }}</span
+                    >
+                    <span class="min-w-0 flex-1">
+                      <a [routerLink]="['/activities', p.activity_id]" [class]="ui.nameLink">{{
+                        p.start_time | date: 'd MMM y'
+                      }}</a>
+                      @if (hasLaps(p.activity_id)) {
+                        <span class="text-muted"> · giro {{ p.number }}</span>
+                      }
+                      <span class="block text-xs text-muted">{{
+                        passSpeed(s.sport, p.average_speed_mps)
+                      }}</span>
+                    </span>
+                    <span class="shrink-0 text-right tabular-nums">
+                      <span class="block font-bold">{{ duration(p.seconds) }}</span>
+                      @if (p.rank > 1) {
+                        <span class="block text-xs text-muted">{{ gap(p.behind_s) }}</span>
+                      }
+                    </span>
+                  </li>
+                }
+              </ol>
+            }
+          </ng-template></app-box-section
+        >
+      }
+    </ng-template>
+    <ng-template #chart let-key>
+      @if (key === 'altitude') {
+        <app-elevation-profile
+          [track]="t"
+          [selectable]="false"
+          [bare]="true"
+          (hover)="hover.set($event)"
+        />
+      } @else if (segment(); as s) {
+        <app-segment-times [ranking]="s.ranking" height="11rem" />
+      }
+    </ng-template>
+    <ng-template #touched>
+      @if (poi(); as p) {
+        <app-poi-card
+          class="pointer-events-auto w-full max-w-xl"
+          [lookOnly]="true"
+          [poi]="p"
+          (closed)="poi.set(null)"
+        />
+      }
+    </ng-template>
+  </app-full-map>
+} @else {
+  <main class="mx-auto flex max-w-5xl flex-col gap-6 px-3.5 py-6 sm:px-6 md:px-10">
+    <app-page-header [trail]="['Allenamento', 'Segmenti', heading()]" [heading]="heading()">
+      @if (segment(); as s) {
+        <app-plan-similar kind="segment" [tourId]="s.id" />
+        @if (s.status !== 'proposed') {
+          <button
+            type="button"
+            [class]="ui.secondary"
+            [disabled]="busy()"
+            [attr.aria-expanded]="draft() !== null"
+            (click)="startRenaming(s.name)"
+          >
+            Rinomina
+          </button>
+          <button
+            type="button"
+            [class]="ui.secondary"
+            [disabled]="busy() || moving()"
+            (click)="startMoving()"
+          >
+            Modifica inizio e fine
+          </button>
+          <button type="button" [class]="ui.danger" [disabled]="busy()" (click)="remove()">
+            Elimina
+          </button>
+        }
+      }
+    </app-page-header>
+
+    @if (loadError() ?? actionError(); as message) {
+      <p role="alert" [class]="ui.alert">
+        {{ message }}
+      </p>
+    }
+
+    @if (loading()) {
+      <p class="text-muted">Caricamento…</p>
+    } @else if (segment(); as s) {
+      @if (s.status === 'proposed') {
+        <section aria-label="Proposta" class="flex flex-col gap-3 rounded-2xl bg-pearl p-4">
+          <p class="text-sm">
+            Zonedose ti propone questo tratto perché lo ripeti. Vuoi farne un segmento?
+          </p>
+          <app-proposal-answer
+            [proposal]="s"
+            (confirmed)="confirmed($event)"
+            (dismissed)="dismissed()"
+          />
+        </section>
+      }
+      @if (draft() !== null) {
+        <form class="flex flex-wrap items-end gap-2" (submit)="rename($event)">
+          <label class="min-w-0 grow {{ ui.fieldLabel }}">
+            <span>Nome del segmento</span>
+            <input
+              type="text"
+              [class]="ui.input"
+              [attr.maxlength]="maxName"
+              [value]="draft()"
+              (input)="draft.set($any($event.target).value)"
+            />
+          </label>
+          <button type="submit" [class]="ui.primary" [disabled]="busy() || !draft()?.trim()">
+            Salva
+          </button>
+          <button
+            type="button"
+            [class]="ui.secondary"
+            [disabled]="busy()"
+            (click)="draft.set(null)"
+          >
+            Annulla
+          </button>
+        </form>
+      }
+
+      <p class="flex flex-wrap gap-2">
+        <span [class]="ui.badge">{{ sportLabels[s.sport] }}</span>
+        @if (terrain(s); as t) {
+          <span class="inline-flex items-center gap-1 {{ ui.badge }}">
+            <app-terrain-icon class="h-3.5 w-3.5" [terrain]="t" />{{ terrainLabels[t] }}
+          </span>
+        }
+      </p>
+
+      <app-figure-list [figures]="figures()" />
+
+      @if (track(); as t) {
+        <section aria-labelledby="track-title" class="flex flex-col gap-2">
+          <h2 id="track-title" [class]="ui.heading">Percorso</h2>
+          @if (notice(); as message) {
+            <p
+              role="status"
+              class="rounded-2xl border border-hairline bg-white px-4 py-3 text-sm text-ok"
+            >
+              {{ message }}
+            </p>
+          }
+          @if (moving()) {
+            <app-segment-ends
+              [segment]="s"
+              (saved)="moved($event)"
+              (cancelled)="moving.set(false)"
+            />
+          } @else {
+            <app-track-map
+              [coordinates]="t.coordinates"
+              [position]="hover()"
+              [segments]="layers.segments()"
+              [places]="layers.places()"
+              [(place)]="openPlace"
+              [pois]="pois()"
+              [expandable]="true"
+              (picked)="poi.set($event)"
+            >
+              <app-place-popover [place]="openPlace()" />
+            </app-track-map>
+            @if (poi(); as p) {
+              <app-poi-card [poi]="p" (closed)="poi.set(null)" />
+            }
+            <app-elevation-profile [track]="t" [selectable]="false" (hover)="hover.set($event)" />
+          }
+        </section>
+      }
+
+      <section aria-labelledby="ranking-title" class="flex flex-col gap-2">
+        <h2 id="ranking-title" [class]="ui.heading">I tuoi passaggi</h2>
+        @if (!s.complete) {
+          <p role="status" class="rounded-2xl bg-pearl px-4 py-3 text-sm text-navy">
+            Il confronto con le attività passate non è ancora finito: prosegue da solo ogni ora e
+            altri passaggi possono aggiungersi.
+          </p>
+        }
+        @if (s.ranking.length === 0) {
+          <p class="text-muted">Nessun passaggio su questo segmento.</p>
+        } @else {
+          <div class="overflow-x-auto rounded-2xl border border-hairline bg-white shadow-raised">
+            <table class="w-full text-sm whitespace-nowrap">
+              <caption class="sr-only">
+                Passaggi dal più veloce al più lento
+              </caption>
+              <thead class="border-b border-hairline text-left text-xs text-muted">
+                <tr>
+                  <th scope="col" class="px-3 py-2 text-right font-normal">#</th>
+                  <th scope="col" class="px-3 py-2 font-normal">Data</th>
+                  <th scope="col" class="px-3 py-2 text-right font-normal">Tempo</th>
+                  <th scope="col" class="px-3 py-2 text-right font-normal">Dal migliore</th>
+                  <th scope="col" class="px-3 py-2 text-right font-normal">In movimento</th>
+                  <th scope="col" class="px-3 py-2 text-right font-normal">
+                    {{ s.sport === 'hiking' ? 'Passo' : 'Velocità' }}
+                  </th>
+                  @if (hasPower()) {
+                    <th scope="col" class="px-3 py-2 text-right font-normal">Potenza</th>
+                  }
+                </tr>
+              </thead>
+              <tbody class="tabular-nums">
+                @for (p of s.ranking; track p.activity_id + '-' + p.number) {
+                  <tr class="border-b border-hairline last:border-0">
+                    <td class="px-3 py-2 text-right">
+                      <span
+                        class="inline-flex size-7 items-center justify-center rounded-full text-xs font-bold {{
+                          place(p.rank)
+                        }}"
+                        >{{ p.rank }}</span
+                      >
+                    </td>
+                    <td class="px-3 py-2">
+                      <a [routerLink]="['/activities', p.activity_id]" [class]="ui.nameLink">{{
+                        p.start_time | date: 'd MMM y'
+                      }}</a>
+                      @if (hasLaps(p.activity_id)) {
+                        <span class="text-muted"> · giro {{ p.number }}</span>
+                      }
+                      @if (s.sport === 'cross_country_skiing') {
+                        <span class="block text-xs text-muted">{{
+                          typeLabel(p.activity_type)
+                        }}</span>
+                      }
+                    </td>
+                    <td class="px-3 py-2 text-right font-bold">{{ duration(p.seconds) }}</td>
+                    <td class="px-3 py-2 text-right">{{ gap(p.behind_s) }}</td>
+                    <td class="px-3 py-2 text-right">{{ duration(p.moving_s) }}</td>
+                    <td class="px-3 py-2 text-right">
+                      {{ passSpeed(s.sport, p.average_speed_mps) }}
+                    </td>
+                    @if (hasPower()) {
+                      <td class="px-3 py-2 text-right">{{ number(p.average_power_w, 'W') }}</td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <p class="text-xs text-muted">
+            La classifica usa il tempo con le soste. Differenze di uno o due secondi rientrano
+            nell'errore del GPS.
+          </p>
+        }
+      </section>
+
+      @if (s.ranking.length > 1) {
+        <section aria-labelledby="times-title" class="flex flex-col gap-2">
+          <h2 id="times-title" [class]="ui.heading">Tempi per data</h2>
+          <figure [class]="ui.chartFrame">
+            <figcaption class="mb-1 text-xs text-muted">
+              Distacco dal tuo tempo migliore, in rosso: più bassa la colonna, più veloce il
+              passaggio
+            </figcaption>
+            <app-segment-times [ranking]="s.ranking" />
+          </figure>
+        </section>
+      }
+    } @else if (!loadError()) {
+      <p class="text-muted">
+        Non c'è un segmento con questo indirizzo: forse è stato eliminato.
+        <a routerLink="/segments" [class]="ui.link">Tutti i segmenti</a>
+      </p>
+    }
+  </main>
+}
