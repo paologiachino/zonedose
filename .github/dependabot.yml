@@ -23,14 +23,20 @@ updates:
       - dependency-name: "OrchardCore.*"
         update-types: ["version-update:semver-major"]
 
+  # The .NET images follow global.json and the target framework: a new major is a
+  # planned upgrade of all of them together, with Orchard Core.
   - package-ecosystem: docker
     directory: "/"
     schedule:
       interval: monthly
     target-branch: staging
+    ignore:
+      - dependency-name: "dotnet/*"
+        update-types: ["version-update:semver-major"]
 
   # Frontend dependencies (frontend/package-lock.json). Angular packages move
   # together, so they arrive in one pull request; majors go through ng update.
+  # A TypeScript major waits for the Angular version that supports it.
   - package-ecosystem: npm
     directory: "/frontend"
     schedule:
@@ -44,4 +50,6 @@ updates:
           - "angular-eslint"
     ignore:
       - dependency-name: "@angular/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
