@@ -19,7 +19,7 @@ RUN dotnet publish src/Zonedose.Web/Zonedose.Web.csproj -c Release -o /app --no-
 RUN find /app/runtimes -name 'libSkiaSharp*' \
     -not -path '*/linux-x64/*' -not -path '*/linux-arm64/*' -delete
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+FROM mcr.microsoft.com/dotnet/aspnet:11.0
 WORKDIR /app
 COPY --from=build /app .
 # Tenant settings and per-tenant data protection keys live in App_Data:
